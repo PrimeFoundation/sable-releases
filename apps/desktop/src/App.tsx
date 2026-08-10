@@ -103,7 +103,7 @@ export function App() {
           />
         )}
         {view === "memory" && <MemoryView memories={s.memories} />}
-        {view === "tasks" && <TasksView />}
+        {view === "tasks" && <TasksView tasks={s.tasks} />}
         {view === "agents" && <AgentsView agents={s.agents} />}
         {view === "tools" && <ToolsView tools={s.tools} />}
         {view === "system" && (
@@ -120,7 +120,11 @@ export function App() {
         )}
       </main>
 
-      <RightCore status={s.status} activity={s.activity} tasksActive={0} />
+      <RightCore
+        status={s.status}
+        activity={s.activity}
+        tasksActive={s.tasks.filter((t) => t.status === "running").length}
+      />
 
       {s.pendingPermission && (
         <PermissionPrompt pending={s.pendingPermission} onDecide={s.resolvePermission} />

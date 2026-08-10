@@ -9,6 +9,7 @@ import type {
   ProviderId,
   SableEvent,
   SystemStatus,
+  Task,
 } from "@sable/core";
 
 export type PendingPermission = PermissionRequest & { resolve: (granted: boolean) => void };
@@ -50,6 +51,7 @@ export function useSable() {
   const [initialized, setInitialized] = useState<boolean | null>(null);
   const [identity, setIdentity] = useState<IdentitySummary | null>(null);
   const [pendingPermission, setPendingPermission] = useState<PendingPermission | null>(null);
+  const [tasks, setTasks] = useState<Task[]>([]);
   const activeIdRef = useRef<string | null>(null);
   activeIdRef.current = activeId;
 
@@ -59,6 +61,10 @@ export function useSable() {
 
   const refreshMemories = useCallback(async () => {
     setMemories(await sable.listMemories());
+  }, []);
+
+  const refreshTasks = useCallback(() => {
+    setTasks(sable.listTasks());
   }, []);
 
   const refreshIdentity = useCallback(async () => {
@@ -209,6 +215,8 @@ export function useSable() {
       if (e.type === "STATE_CHANGED" || e.type === "MEMORY_STORED" || e.type.startsWith("TOOL"))
         void refreshStatus();
       if (e.type === "MEMORY_STORED") void refreshMemories();
+      // MODEL_DELTA/STREAM_START already returned above, so this never runs per token.
+      refreshTasks();
     });
 
     (async () => {
@@ -260,6 +268,7 @@ export function useSable() {
     refreshIdentity,
     pendingPermission,
     resolvePermission,
+    tasks,
     newConversation,
     openConversation,
     deleteConversation,

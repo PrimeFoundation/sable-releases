@@ -1,56 +1,99 @@
+import type { Task } from "@sable/core";
+
+function ago(t: number): string {
+  const s = Math.floor((Date.now() - t) / 1000);
+  if (s < 60) return `${s}s ago`;
+  if (s < 3600) return `${Math.floor(s / 60)}m ago`;
+  return `${Math.floor(s / 3600)}h ago`;
+}
+function ms(t: Task): string {
+  return `${((t.updatedAt - t.createdAt) / 1000).toFixed(1)}s`;
+}
+
 /**
- * The task workspace. Long-running, multi-step work will live here once agents
- * and tools can execute. Today Sable does single-turn work, so this shows the
- * intended presentation as a clearly-labelled preview rather than fake data.
+ * The task workspace. Every unit of Sable's work — model calls, tool use,
+ * approvals — is tracked here with a live step timeline. Longer multi-step
+ * agent jobs will surface the same way as they arrive.
  */
-export function TasksView() {
+export function TasksView({ tasks }: { tasks: Task[] }) {
+  const active = tasks.filter((t) => t.status === "running");
+  const past = tasks.filter((t) => t.status !== "running");
+
   return (
     <>
       <header className="work-head">
         <span className="crumb">Tasks</span>
         <span className="title">Task Workspace</span>
+        {active.length > 0 && (
+          <span className="pill" style={{ marginLeft: "auto" }}>
+            <span className="dot warn live" /> {active.length} active
+          </span>
+        )}
       </header>
       <div className="work-body">
         <div className="page">
           <div className="page-title">Tasks</div>
           <p className="page-lead">
-            When Sable runs multi-step work — research, planning, tool execution — it will appear
-            here as tracked tasks with live progress. No tasks are active yet.
+            Everything Sable does runs as a tracked task with a live timeline of steps and tools.
           </p>
 
-          <div className="group-label">Preview · illustrative</div>
-          <div className="task-card" style={{ opacity: 0.55 }}>
-            <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
-              <span className="dot warn" />
-              <span style={{ fontSize: 15, fontWeight: 500 }}>Research RTX 5070 market</span>
-              <span className="pill" style={{ marginLeft: "auto" }}>
-                Running
-              </span>
-            </div>
-            <div className="bar" style={{ marginTop: 16 }}>
-              <i style={{ width: "82%" }} />
-            </div>
-            <div className="task-grid">
-              <div>
-                <div className="k">Status</div>
-                <div className="v mono">████████░░ 82%</div>
-              </div>
-              <div>
-                <div className="k">Current action</div>
-                <div className="v">Comparing retailer pricing</div>
-              </div>
-              <div>
-                <div className="k">Tools</div>
-                <div className="v">Web Search · Browser</div>
-              </div>
-              <div>
-                <div className="k">Est. completion</div>
-                <div className="v mono">2m 14s</div>
-              </div>
-            </div>
-          </div>
+          {tasks.length === 0 && <div className="empty-state">No tasks yet. Start a conversation.</div>}
+
+          {active.length > 0 && <div className="group-label">Active</div>}
+          {active.map((t) => (
+            <TaskCard key={t.id} task={t} active />
+          ))}
+
+          {past.length > 0 && <div className="group-label">Recent</div>}
+          {past.slice(0, 20).map((t) => (
+            <TaskCard key={t.id} task={t} />
+          ))}
         </div>
       </div>
     </>
+  );
+}
+
+function TaskCard({ task, active }: { task: Task; active?: boolean }) {
+  const dot = task.status === "running" ? "warn" : task.status === "failed" ? "err" : "ok";
+  return (
+    <div className={active ? "task-card" : "card"} style={{ marginBottom: 12 }}>
+      <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
+        <span className={`dot ${dot}${active ? " live" : ""}`} />
+        <span style={{ fontSize: active ? 15 : 14, fontWeight: 500, flex: 1 }}>{task.label}</span>
+        <span className="pill">{task.status === "running" ? "Running" : task.status === "failed" ? "Failed" : "Done"}</span>
+      </div>
+
+      <div className="task-grid" style={{ marginTop: active ? 18 : 12 }}>
+        <div>
+          <div className="k">Current action</div>
+          <div className="v">{task.currentAction}</div>
+        </div>
+        <div>
+          <div className="k">Tools</div>
+          <div className="v">{task.tools.length ? task.tools.join(" · ") : "—"}</div>
+        </div>
+        <div>
+          <div className="k">Steps</div>
+          <div className="v mono">{task.steps.length}</div>
+        </div>
+        <div>
+          <div className="k">{task.status === "running" ? "Started" : "Duration"}</div>
+          <div className="v mono">{task.status === "running" ? ago(task.createdAt) : ms(task)}</div>
+        </div>
+      </div>
+
+      {active && task.steps.length > 0 && (
+        <div style={{ marginTop: 16, borderTop: "1px solid var(--line)", paddingTop: 12 }}>
+          {task.steps.slice(-6).map((s, i) => (
+            <div key={i} className="act-line" style={{ marginBottom: 6 }}>
+              <span className="mk" />
+              <span className="tm">{new Date(s.at).toLocaleTimeString([], { hour12: false })}</span>
+              <span className="tx">{s.detail}</span>
+            </div>
+          ))}
+        </div>
+      )}
+    </div>
   );
 }

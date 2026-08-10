@@ -33,7 +33,8 @@ export class Orchestrator {
 
   async runTurn(conversationId: string, text: string, signal?: AbortSignal): Promise<Message> {
     const traceId = createId("trace");
-    const task = this.d.tasks.create("chat-turn", traceId);
+    const label = text.replace(/\s+/g, " ").trim().slice(0, 60) || "Task";
+    const task = this.d.tasks.create(label, traceId);
 
     const userMessage: Message = {
       id: createId("msg"),

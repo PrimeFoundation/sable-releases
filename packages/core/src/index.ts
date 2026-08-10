@@ -71,5 +71,5 @@ export { ContextManager } from "./context/ContextManager.js";
 export { buildSystemPrompt } from "./context/persona.js";
 export type { PersonaContext } from "./context/persona.js";
 export { TaskManager } from "./tasks/TaskManager.js";
-export type { Task, TaskStatus } from "./tasks/TaskManager.js";
+export type { Task, TaskStatus, TaskStep } from "./tasks/TaskManager.js";
 export { Orchestrator } from "./orchestrator/Orchestrator.js";
