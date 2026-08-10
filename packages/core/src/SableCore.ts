@@ -16,7 +16,10 @@ import { PermissionManager, type PermissionBroker } from "./permissions/Permissi
 import { ProviderRegistry } from "./models/ProviderRegistry.js";
 import { OllamaProvider } from "./models/providers/OllamaProvider.js";
 import { MemorySystem } from "./memory/MemorySystem.js";
-import { MemoryReflector } from "./memory/MemoryReflector.js";
+import { MemoryReflector, classifyVisibility } from "./memory/MemoryReflector.js";
+import { ProfileManager, OWNER_PROFILE_ID, type Profile } from "./profiles/ProfileManager.js";
+import { Role } from "./identity/IdentityManager.js";
+import type { ActiveProfileInfo } from "./context/ContextManager.js";
 import { MemoryStorageAdapter, type StorageAdapter } from "./infrastructure/storage/StorageAdapter.js";
 import { ToolRegistry } from "./tools/ToolRegistry.js";
 import { SystemStatusTool } from "./tools/SystemStatusTool.js";
@@ -69,11 +72,13 @@ export class SableCore {
   private readonly reflector: MemoryReflector;
   private readonly orchestrator: Orchestrator;
   private readonly identity: IdentityManager;
+  private readonly profiles: ProfileManager;
   private readonly learnEnabled: boolean;
   private readonly startedAt = now();
   private lastState: ConnectionState | null = null;
   private readonly autoDetect: boolean;
   private creatorName: string | undefined;
+  private activeProfile: ActiveProfileInfo = { id: OWNER_PROFILE_ID, displayName: "Owner", isOwner: true };
 
   constructor(options: SableCoreOptions = {}) {
     this.logger = new Logger(options.logSinks);
@@ -85,11 +90,13 @@ export class SableCore {
     this.permissions = new PermissionManager(this.events, options.permissionBroker);
     this.memory = new MemorySystem(storage);
     this.identity = new IdentityManager(storage, this.events, this.logger);
+    this.profiles = new ProfileManager(storage, this.events);
     this.tools = new ToolRegistry(this.events, this.permissions);
     this.context = new ContextManager(
       this.memory,
       this.config.memory.maxWorkingMessages,
       () => this.creatorName,
+      () => this.activeProfile,
     );
     this.tasks = new TaskManager(this.events);
 
@@ -97,7 +104,15 @@ export class SableCore {
     this.tools.register(new SystemStatusTool(() => this.statusSnapshot() as unknown as Record<string, unknown>));
     this.tools.register(new CurrentTimeTool());
     this.tools.register(new CalculatorTool());
-    this.tools.register(new SaveNoteTool((text, category) => this.memory.addMemory(text, category)));
+    this.tools.register(
+      new SaveNoteTool((text, category) =>
+        this.memory.addMemory(text, {
+          category,
+          profileId: this.activeProfile.id,
+          visibility: classifyVisibility(text),
+        }),
+      ),
+    );
     // Web tools only exist when a host provides privileged network access.
     if (options.net) {
       this.tools.register(new WebFetchTool(options.net));
@@ -134,8 +149,16 @@ export class SableCore {
     // Load the established creator (if initialized) so the persona knows its
     // provenance. Never hard-coded — comes from the encrypted identity store.
     this.creatorName = await this.identity.creatorName();
+    await this.profiles.load();
+    if (this.creatorName) await this.profiles.syncOwner(this.creatorName);
+    await this.refreshActiveProfile();
     await this.autodetectProvider();
     this.refreshState();
+  }
+
+  private async refreshActiveProfile(): Promise<void> {
+    const p = await this.profiles.active();
+    if (p) this.activeProfile = { id: p.id, displayName: p.displayName, isOwner: p.isOwner };
   }
 
   // ---- Identity & ownership (see docs/OWNERSHIP.md) ----
@@ -145,6 +168,8 @@ export class SableCore {
   async initializeOwner(input: InitializeInput): Promise<{ recoveryCode: string }> {
     const result = await this.identity.initialize(input);
     this.creatorName = await this.identity.creatorName();
+    if (this.creatorName) await this.profiles.syncOwner(this.creatorName);
+    await this.refreshActiveProfile();
     this.refreshState();
     return result;
   }
@@ -165,6 +190,42 @@ export class SableCore {
   }
   transferOwnership(currentCredential: string, next: InitializeInput) {
     return this.identity.transferOwnership(currentCredential, next);
+  }
+
+  // --- Profiles (multi-user) ---
+  listProfiles(): Promise<Profile[]> {
+    return this.profiles.list();
+  }
+  getActiveProfile(): ActiveProfileInfo {
+    return this.activeProfile;
+  }
+  async createProfile(displayName: string, guest = false): Promise<Profile> {
+    // Only the owner may add profiles.
+    this.identity.requireOwner();
+    const p = await this.profiles.create(displayName, guest ? Role.GUEST : Role.USER);
+    this.events.emit("STATE_CHANGED", { profileCreated: p.id });
+    return p;
+  }
+  async removeProfile(id: string): Promise<boolean> {
+    this.identity.requireOwner();
+    if (id === OWNER_PROFILE_ID) return false;
+    await this.memory.clearMemories(id); // a removed profile's memory goes with it
+    const ok = await this.profiles.remove(id);
+    await this.refreshActiveProfile();
+    return ok;
+  }
+  /**
+   * Switch the active profile. Activating the OWNER profile requires an
+   * authenticated owner session — no one reaches owner context without the key.
+   */
+  async switchProfile(id: string): Promise<boolean> {
+    const target = await this.profiles.get(id);
+    if (!target) return false;
+    if (target.isOwner && !this.identity.ownerAuthenticated()) return false;
+    await this.profiles.setActive(id);
+    await this.refreshActiveProfile();
+    this.logger.info("sable.profile_switched", { profile: id });
+    return true;
   }
 
   /**
@@ -227,16 +288,16 @@ export class SableCore {
 
     const reply = await this.orchestrator.runTurn(conversationId, text, signal);
     this.refreshState();
-    // Learn from the exchange without making the user wait for it.
+    // Learn from the exchange (scoped to the active profile) without blocking.
     if (this.learnEnabled && !reply.metadata?.error) {
-      void this.reflector.reflect(text, reply.content, reply.id).catch(() => {});
+      void this.reflector.reflect(text, reply.content, reply.id, this.activeProfile.id).catch(() => {});
     }
     return reply;
   }
 
-  /** Everything Sable has learned about the user (most recent first). */
-  listMemories(limit?: number): Promise<MemoryEntry[]> {
-    return this.memory.listMemories(limit);
+  /** The active profile's own memory (most recent first). Each user sees theirs. */
+  listMemories(profileId?: string): Promise<MemoryEntry[]> {
+    return this.memory.listMemories({ profileId: profileId ?? this.activeProfile.id });
   }
 
   /** Registered tools, for the Tools view. */
@@ -263,15 +324,15 @@ export class SableCore {
     return this.tasks.list();
   }
 
-  /** Correct Sable's memory — owner-only, invoked via an admin command. */
+  /** Correct memory for the active profile — owner-only, via an admin command. */
   async forgetMemory(text: string): Promise<boolean> {
-    const removed = await this.memory.forgetMemory(text);
+    const removed = await this.memory.forgetMemory(text, this.activeProfile.id);
     if (removed) this.logger.info("memory.forgot", {});
     return removed;
   }
 
   async clearMemories(): Promise<void> {
-    await this.memory.clearMemories();
+    await this.memory.clearMemories(this.activeProfile.id);
     this.logger.info("memory.cleared", {});
   }
 
@@ -322,22 +383,26 @@ export class SableCore {
         return ok ? `🗑️ Forgotten: "${cmd.args}"` : `No stored memory matched "${cmd.args}".`;
       }
       case "remember": {
-        if (!cmd.args) return "Usage: /admin <key> remember [category] <text>";
-        const added = await this.memory.addMemory(cmd.args, cmd.category ?? "fact");
+        if (!cmd.args) return "Usage: /admin remember [category] <text>";
+        const added = await this.memory.addMemory(cmd.args, {
+          category: cmd.category ?? "fact",
+          profileId: this.activeProfile.id,
+          visibility: classifyVisibility(cmd.args),
+        });
         return added
           ? `🧠 Remembered${cmd.category ? ` (${cmd.category})` : ""}: "${cmd.args}"`
           : `Already known: "${cmd.args}".`;
       }
       case "wipe": {
-        const count = await this.memory.memoryCount();
+        const count = await this.memory.memoryCount({ profileId: this.activeProfile.id });
         await this.clearMemories();
-        return `🧹 Wiped all learned memory (${count} ${count === 1 ? "entry" : "entries"} removed). Identity and creator are unaffected.`;
+        return `🧹 Wiped ${this.activeProfile.displayName}'s learned memory (${count} ${count === 1 ? "entry" : "entries"} removed). Identity and creator are unaffected.`;
       }
       case "list": {
-        const entries = await this.memory.listMemories();
+        const entries = await this.memory.listMemories({ profileId: this.activeProfile.id });
         if (entries.length === 0) return "No learned memory yet.";
-        const lines = entries.map((e) => `• [${e.category}] ${e.text}`).join("\n");
-        return `🧠 Learned memory (${entries.length}):\n${lines}`;
+        const lines = entries.map((e) => `• [${e.category}·${e.visibility}] ${e.text}`).join("\n");
+        return `🧠 Learned memory for ${this.activeProfile.displayName} (${entries.length}):\n${lines}`;
       }
       case "help":
       default:
@@ -385,7 +450,8 @@ export class SableCore {
         ready: true,
         conversations: stats.conversations,
         messages: stats.messages,
-        facts: stats.facts,
+        // "Learned" reflects the active profile — each user's own memory.
+        facts: await this.memory.memoryCount({ profileId: this.activeProfile.id }),
       },
     };
   }

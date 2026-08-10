@@ -23,17 +23,26 @@ function stubProvider(content: string, demo = false): ModelProvider {
 
 describe("parseEntries", () => {
   it("extracts categorized objects", () => {
-    const raw = 'Sure: [{"category":"identity","text":"Named Alex"},{"category":"preference","text":"Dark mode"}]';
+    const raw =
+      'Sure: [{"category":"identity","text":"Named Alex","visibility":"public"},{"category":"preference","text":"Dark mode"}]';
     expect(parseEntries(raw)).toEqual([
-      { category: "identity", text: "Named Alex" },
-      { category: "preference", text: "Dark mode" },
+      { category: "identity", text: "Named Alex", visibility: "public" },
+      { category: "preference", text: "Dark mode", visibility: "private" },
     ]);
   });
   it("accepts bare strings as facts", () => {
-    expect(parseEntries('["likes coffee"]')).toEqual([{ category: "fact", text: "likes coffee" }]);
+    expect(parseEntries('["likes coffee"]')).toEqual([
+      { category: "fact", text: "likes coffee", visibility: "private" },
+    ]);
+  });
+  it("forces sensitive visibility for protected patterns", () => {
+    const r = parseEntries('[{"category":"identity","text":"My home address is 5 Main St","visibility":"public"}]');
+    expect(r[0]?.visibility).toBe("sensitive");
   });
   it("normalizes unknown categories to other and returns [] on junk", () => {
-    expect(parseEntries('[{"category":"weird","text":"x"}]')).toEqual([{ category: "other", text: "x" }]);
+    expect(parseEntries('[{"category":"weird","text":"x"}]')).toEqual([
+      { category: "other", text: "x", visibility: "private" },
+    ]);
     expect(parseEntries("no json")).toEqual([]);
   });
 });
@@ -77,7 +86,7 @@ describe("MemoryReflector", () => {
 describe("ContextManager memory injection", () => {
   it("weaves categorized memory into the system prompt", async () => {
     const memory = new MemorySystem(new MemoryStorageAdapter());
-    await memory.addMemory("User is named Sam", "identity");
+    await memory.addMemory("User is named Sam", { category: "identity" });
     await memory.setPref("userName", "Sam");
     const ctx = new ContextManager(memory, 40);
     const conv = await memory.create();
@@ -100,8 +109,8 @@ describe("ContextManager memory injection", () => {
 describe("Memory correction (owner-driven)", () => {
   it("forgets a specific memory and can be wiped", async () => {
     const memory = new MemorySystem(new MemoryStorageAdapter());
-    await memory.addMemory("User works as firefighter", "identity");
-    await memory.addMemory("User is a healthcare worker", "identity");
+    await memory.addMemory("User works as firefighter", { category: "identity" });
+    await memory.addMemory("User is a healthcare worker", { category: "identity" });
     expect(await memory.memoryCount()).toBe(2);
 
     expect(await memory.forgetMemory("user is a healthcare worker")).toBe(true);

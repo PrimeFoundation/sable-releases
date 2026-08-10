@@ -1,11 +1,13 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type {
+  ActiveProfileInfo,
   Conversation,
   IdentitySummary,
   InitializeInput,
   MemoryEntry,
   Message,
   PermissionRequest,
+  Profile,
   ProviderId,
   SableEvent,
   SystemStatus,
@@ -52,6 +54,8 @@ export function useSable() {
   const [identity, setIdentity] = useState<IdentitySummary | null>(null);
   const [pendingPermission, setPendingPermission] = useState<PendingPermission | null>(null);
   const [tasks, setTasks] = useState<Task[]>([]);
+  const [profiles, setProfiles] = useState<Profile[]>([]);
+  const [activeProfile, setActiveProfile] = useState<ActiveProfileInfo | null>(null);
   const activeIdRef = useRef<string | null>(null);
   activeIdRef.current = activeId;
 
@@ -66,6 +70,42 @@ export function useSable() {
   const refreshTasks = useCallback(() => {
     setTasks(sable.listTasks());
   }, []);
+
+  const refreshProfiles = useCallback(async () => {
+    setProfiles(await sable.listProfiles());
+    setActiveProfile(sable.getActiveProfile());
+  }, []);
+
+  const switchProfile = useCallback(
+    async (id: string) => {
+      const ok = await sable.switchProfile(id);
+      if (ok) {
+        await refreshProfiles();
+        await refreshMemories();
+        await refreshStatus();
+      }
+      return ok;
+    },
+    [refreshProfiles, refreshMemories, refreshStatus],
+  );
+
+  const createProfile = useCallback(
+    async (displayName: string, guest: boolean) => {
+      const p = await sable.createProfile(displayName, guest);
+      await refreshProfiles();
+      return p;
+    },
+    [refreshProfiles],
+  );
+
+  const removeProfile = useCallback(
+    async (id: string) => {
+      await sable.removeProfile(id);
+      await refreshProfiles();
+      await refreshMemories();
+    },
+    [refreshProfiles, refreshMemories],
+  );
 
   const refreshIdentity = useCallback(async () => {
     const sum = await sable.identitySummary();
@@ -215,6 +255,7 @@ export function useSable() {
       if (e.type === "STATE_CHANGED" || e.type === "MEMORY_STORED" || e.type.startsWith("TOOL"))
         void refreshStatus();
       if (e.type === "MEMORY_STORED") void refreshMemories();
+      if (e.type === "STATE_CHANGED") void refreshProfiles();
       // MODEL_DELTA/STREAM_START already returned above, so this never runs per token.
       refreshTasks();
     });
@@ -222,6 +263,7 @@ export function useSable() {
     (async () => {
       await sable.init();
       await refreshIdentity();
+      await refreshProfiles();
       const list = await sable.listConversations();
       if (list.length === 0) {
         const conv = await sable.createConversation();
@@ -269,6 +311,11 @@ export function useSable() {
     pendingPermission,
     resolvePermission,
     tasks,
+    profiles,
+    activeProfile,
+    switchProfile,
+    createProfile,
+    removeProfile,
     newConversation,
     openConversation,
     deleteConversation,

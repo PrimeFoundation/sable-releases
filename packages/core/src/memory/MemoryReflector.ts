@@ -3,26 +3,42 @@ import type { ModelProvider } from "../models/ModelProvider.js";
 import type { EventBus } from "../events/EventBus.js";
 import type { Logger } from "../logging/Logger.js";
 import { MEMORY_CATEGORIES, type MemoryCategory, type MemorySystem } from "./MemorySystem.js";
+import type { Visibility } from "../profiles/ProfileManager.js";
 
 const EXTRACT_SYSTEM =
   "You are Sable's memory subsystem. From one exchange, extract durable, reusable " +
-  "things about the USER worth remembering long-term, each tagged with a category.\n" +
+  "things about the USER worth remembering long-term, each tagged with a category and a visibility.\n" +
   "Categories: identity, preference, goal, project, relationship, event, skill, fact.\n" +
+  "Visibility — how sensitive the item is:\n" +
+  "  public = safe for anyone to know (e.g. first name, birthday, general interests)\n" +
+  "  private = ordinary personal info (default)\n" +
+  "  sensitive = must be protected (home address, phone, financial, health, credentials, precise location)\n" +
   "STRICT RULES:\n" +
-  "- Only record what the USER explicitly stated. Never infer, guess, generalize, or " +
-  "rephrase into a different meaning. If the user said 'firefighter', do not write 'healthcare worker'.\n" +
+  "- Only record what the USER explicitly stated. Never infer, guess, generalize, or rephrase into a different meaning.\n" +
   "- Copy specifics faithfully. Prefer the user's own wording.\n" +
   "- Ignore small talk, one-off questions, and anything about Sable itself.\n" +
   "- Deduplicate: do not emit two items that mean the same thing.\n" +
-  'Output ONLY a JSON array of objects like {"category":"preference","text":"..."} (max 8). ' +
+  '- When unsure about visibility, choose the more protective level.\n' +
+  'Output ONLY a JSON array like {"category":"preference","text":"...","visibility":"private"} (max 8). ' +
   "If nothing qualifies, output [].";
 
 const MAX_PER_TURN = 8;
 const MAX_FACT_LEN = 240;
 
+/** Patterns that force `sensitive` regardless of what the model tagged. */
+const SENSITIVE_PATTERN =
+  /\b(address|street|apt|apartment|zip ?code|postal|ssn|social security|passport|driver.?s? licen|credit card|debit card|bank|account (number|no)|routing number|password|passphrase|pin\b|api key|secret|medical|diagnos|prescription|phone number|\d{3}[-.\s]?\d{3}[-.\s]?\d{4})\b/i;
+
+export function classifyVisibility(text: string, modelChoice?: string): Visibility {
+  if (SENSITIVE_PATTERN.test(text)) return "sensitive";
+  if (modelChoice === "public" || modelChoice === "sensitive") return modelChoice;
+  return "private";
+}
+
 export interface ExtractedMemory {
   category: MemoryCategory;
   text: string;
+  visibility: Visibility;
 }
 
 /**
@@ -41,7 +57,12 @@ export class MemoryReflector {
     private readonly logger: Logger,
   ) {}
 
-  async reflect(userText: string, assistantText: string, traceId?: string): Promise<number> {
+  async reflect(
+    userText: string,
+    assistantText: string,
+    traceId?: string,
+    profileId?: string,
+  ): Promise<number> {
     const provider = this.getProvider();
     // The mock has no real comprehension; don't fabricate memories from it.
     if (provider.info.demo) return 0;
@@ -66,9 +87,13 @@ export class MemoryReflector {
 
       let learned = 0;
       for (const item of extracted) {
-        if (await this.memory.addMemory(item.text, item.category)) {
+        if (await this.memory.addMemory(item.text, { category: item.category, visibility: item.visibility, profileId })) {
           learned++;
-          this.events.emit("MEMORY_STORED", { fact: item.text, category: item.category }, traceId);
+          this.events.emit(
+            "MEMORY_STORED",
+            { fact: item.text, category: item.category, visibility: item.visibility },
+            traceId,
+          );
         }
       }
       if (learned > 0) this.logger.info("memory.learned", { count: learned });
@@ -108,6 +133,7 @@ export function parseEntries(raw: string): ExtractedMemory[] {
   for (const item of parsed) {
     let text: string | undefined;
     let category: string | undefined;
+    let visibility: string | undefined;
     if (typeof item === "string") {
       text = item;
       category = "fact";
@@ -116,12 +142,13 @@ export function parseEntries(raw: string): ExtractedMemory[] {
       if (typeof o.text === "string") {
         text = o.text;
         if (typeof o.category === "string") category = o.category;
+        if (typeof o.visibility === "string") visibility = o.visibility;
       }
     }
     if (!text) continue;
     const t = text.trim();
     if (!t || t.length > MAX_FACT_LEN) continue;
-    out.push({ text: t, category: normalizeCategory(category) });
+    out.push({ text: t, category: normalizeCategory(category), visibility: classifyVisibility(t, visibility) });
     if (out.length >= MAX_PER_TURN) break;
   }
   return out;

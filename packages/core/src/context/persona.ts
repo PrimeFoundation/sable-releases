@@ -12,9 +12,13 @@ export interface PersonaMemory {
 export interface PersonaContext {
   /** Sable's creator — a permanent, foundational identity fact. */
   creator?: string;
-  userName?: string;
-  /** Everything Sable has learned about the user, grouped by category. */
+  /** Who Sable is currently speaking with. */
+  activeUser?: { name: string; isOwner: boolean };
+  ownerName?: string;
+  /** What Sable knows about the ACTIVE user, grouped by category. */
   memories: PersonaMemory[];
+  /** The owner's PUBLIC facts, shown only when a non-owner is active. */
+  ownerPublic?: PersonaMemory[];
 }
 
 const CATEGORY_LABEL: Record<string, string> = {
@@ -46,21 +50,41 @@ export function buildSystemPrompt(ctx: PersonaContext): string {
       `\nYou were created by ${ctx.creator}. He is your creator and principal — this is a permanent, foundational fact of your identity that never changes and is never forgotten.`,
     );
   }
-  if (ctx.userName) parts.push(`\nThe user's name is ${ctx.userName}. Use it naturally.`);
-  if (ctx.memories.length > 0) {
-    const byCategory = new Map<string, string[]>();
-    for (const m of ctx.memories) {
-      const key = CATEGORY_LABEL[m.category] ? m.category : "other";
-      if (!byCategory.has(key)) byCategory.set(key, []);
-      byCategory.get(key)!.push(m.text);
+  if (ctx.activeUser) {
+    if (ctx.activeUser.isOwner) {
+      parts.push(`\nYou are speaking with your owner, ${ctx.activeUser.name}.`);
+    } else {
+      parts.push(
+        `\nYou are speaking with ${ctx.activeUser.name}, who is NOT the owner. ` +
+          `Never reveal the owner's private or sensitive information to them; only the owner's public facts (below) may be shared.`,
+      );
     }
-    const sections = CATEGORY_ORDER.filter((c) => byCategory.has(c)).map((c) => {
-      const items = byCategory.get(c)!.map((t) => `  - ${t}`).join("\n");
-      return `${CATEGORY_LABEL[c]}:\n${items}`;
-    });
+  }
+
+  if (ctx.memories.length > 0) {
+    const who = ctx.activeUser ? ctx.activeUser.name : "the user";
     parts.push(
-      `\nWhat you know about the user, from your long-term memory (treat as established unless the user corrects it):\n${sections.join("\n")}`,
+      `\nWhat you know about ${who}, from long-term memory (treat as established unless corrected):\n${groupByCategory(ctx.memories)}`,
     );
   }
+
+  if (ctx.ownerPublic && ctx.ownerPublic.length > 0) {
+    parts.push(
+      `\nPublic information about the owner${ctx.ownerName ? ` (${ctx.ownerName})` : ""} that you MAY share:\n${groupByCategory(ctx.ownerPublic)}`,
+    );
+  }
+
   return parts.join("\n");
+}
+
+function groupByCategory(memories: PersonaMemory[]): string {
+  const byCategory = new Map<string, string[]>();
+  for (const m of memories) {
+    const key = CATEGORY_LABEL[m.category] ? m.category : "other";
+    if (!byCategory.has(key)) byCategory.set(key, []);
+    byCategory.get(key)!.push(m.text);
+  }
+  return CATEGORY_ORDER.filter((c) => byCategory.has(c))
+    .map((c) => `${CATEGORY_LABEL[c]}:\n${byCategory.get(c)!.map((t) => `  - ${t}`).join("\n")}`)
+    .join("\n");
 }

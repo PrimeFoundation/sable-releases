@@ -57,6 +57,7 @@ export function MemoryView({ memories }: { memories: MemoryEntry[] }) {
                   <div className="mem-row" key={m.id}>
                     <span className="mem-cat">{cat}</span>
                     <span className="mem-text">{m.text}</span>
+                    <span className={`vis vis-${m.visibility}`}>{m.visibility}</span>
                   </div>
                 ))}
               </div>

@@ -23,7 +23,9 @@ const ITEMS: { view: View; label: string; icon: IconName }[] = [
 
 interface Props {
   view: View;
-  ownerName: string;
+  activeName: string;
+  activeRole: string;
+  onOpenProfiles: () => void;
   status: SystemStatus | null;
   conversations: Conversation[];
   activeId: string | null;
@@ -36,7 +38,9 @@ interface Props {
 
 export function LeftNav({
   view,
-  ownerName,
+  activeName,
+  activeRole,
+  onOpenProfiles,
   status,
   conversations,
   activeId,
@@ -113,14 +117,14 @@ export function LeftNav({
         ))}
       </div>
 
-      <div className="nav-foot">
-        <div className="avatar-sq">{ownerName.slice(0, 2).toUpperCase()}</div>
+      <button className="nav-foot" onClick={onOpenProfiles} title="Switch profile">
+        <div className="avatar-sq">{activeName.slice(0, 2).toUpperCase()}</div>
         <div className="who">
-          <div className="n">{ownerName}</div>
-          <div className="s">Operator</div>
+          <div className="n">{activeName}</div>
+          <div className="s">{activeRole}</div>
         </div>
         <span className={`dot ${stateDot} live`} title={`Sable ${stateLabel}`} style={{ marginLeft: "auto" }} />
-      </div>
+      </button>
     </nav>
   );
 }

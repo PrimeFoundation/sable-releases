@@ -3,6 +3,7 @@ import { useSable } from "./state/useSable";
 import { LeftNav, type View } from "./components/LeftNav";
 import { RightCore } from "./components/RightCore";
 import { PermissionPrompt } from "./components/PermissionPrompt";
+import { ProfilesModal } from "./components/ProfilesModal";
 import { SableMark } from "./components/icons";
 import { InitializationView } from "./views/InitializationView";
 import { HomeView } from "./views/HomeView";
@@ -18,6 +19,7 @@ export function App() {
   const s = useSable();
   const [view, setView] = useState<View>("home");
   const [showCeremony, setShowCeremony] = useState(false);
+  const [profilesOpen, setProfilesOpen] = useState(false);
 
   // Show the first-run ceremony until the user finishes it (initialized flips
   // true mid-ceremony, so we keep it up via local state until they enter).
@@ -70,7 +72,9 @@ export function App() {
     <div className="shell">
       <LeftNav
         view={view}
-        ownerName={s.ownerName}
+        activeName={s.activeProfile?.displayName ?? s.ownerName}
+        activeRole={s.activeProfile?.isOwner ? "Owner" : "User"}
+        onOpenProfiles={() => setProfilesOpen(true)}
         status={s.status}
         conversations={s.conversations}
         activeId={s.activeId}
@@ -82,7 +86,9 @@ export function App() {
       />
 
       <main className="work">
-        {view === "home" && <HomeView ownerName={s.ownerName} status={s.status} onSubmit={startFromHome} />}
+        {view === "home" && (
+          <HomeView ownerName={s.activeProfile?.displayName ?? s.ownerName} status={s.status} onSubmit={startFromHome} />
+        )}
         {view === "session" && (
           <SessionView
             conversation={active}
@@ -128,6 +134,19 @@ export function App() {
 
       {s.pendingPermission && (
         <PermissionPrompt pending={s.pendingPermission} onDecide={s.resolvePermission} />
+      )}
+
+      {profilesOpen && (
+        <ProfilesModal
+          profiles={s.profiles}
+          active={s.activeProfile}
+          identity={s.identity}
+          onSwitch={s.switchProfile}
+          onCreate={s.createProfile}
+          onRemove={s.removeProfile}
+          onVerifyOwner={s.verifyOwner}
+          onClose={() => setProfilesOpen(false)}
+        />
       )}
     </div>
   );

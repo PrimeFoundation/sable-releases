@@ -1,6 +1,9 @@
 import type { Conversation, Message } from "@sable/shared";
 import { createId, deriveTitle, now } from "@sable/shared";
 import type { StorageAdapter } from "../infrastructure/storage/StorageAdapter.js";
+import { OWNER_PROFILE_ID, type Visibility } from "../profiles/ProfileManager.js";
+
+export type { Visibility } from "../profiles/ProfileManager.js";
 
 /**
  * Four memory faces are defined as interfaces so their implementations can
@@ -51,7 +54,23 @@ export interface MemoryEntry {
   id: string;
   text: string;
   category: MemoryCategory;
+  /** How widely this memory may be shared across profiles. */
+  visibility: Visibility;
+  /** Which profile this memory belongs to / is about. */
+  profileId: string;
   createdAt: number;
+}
+
+export interface AddMemoryOptions {
+  category?: MemoryCategory;
+  visibility?: Visibility;
+  profileId?: string;
+}
+
+export interface MemoryQuery {
+  profileId?: string;
+  visibility?: Visibility;
+  limit?: number;
 }
 
 export interface LongTermMemory {
@@ -59,18 +78,19 @@ export interface LongTermMemory {
   remember(key: string, value: unknown): Promise<void>;
   recall(key: string): Promise<unknown>;
   /**
-   * Record a durable memory. Sable NEVER forgets on its own — memory is
-   * unbounded and permanent. Duplicates are skipped. Returns true if new.
+   * Record a durable memory, scoped to a profile with a visibility. Sable NEVER
+   * forgets on its own — memory is unbounded and permanent. Duplicates within a
+   * profile are skipped. Returns true if new.
    */
-  addMemory(text: string, category?: MemoryCategory): Promise<boolean>;
-  /** Recent memory texts (for context injection); omit limit for all. */
-  listMemoryTexts(limit?: number): Promise<string[]>;
-  /** Full memory entries, most recent first; omit limit for all. */
-  listMemories(limit?: number): Promise<MemoryEntry[]>;
-  memoryCount(): Promise<number>;
-  /** User-driven correction only: remove one memory, or wipe all of them. */
-  forgetMemory(text: string): Promise<boolean>;
-  clearMemories(): Promise<void>;
+  addMemory(text: string, opts?: AddMemoryOptions): Promise<boolean>;
+  /** Recent memory texts (for context injection). */
+  listMemoryTexts(query?: MemoryQuery): Promise<string[]>;
+  /** Full memory entries, most recent first. */
+  listMemories(query?: MemoryQuery): Promise<MemoryEntry[]>;
+  memoryCount(query?: MemoryQuery): Promise<number>;
+  /** Owner-driven correction only. Scope to a profile when given. */
+  forgetMemory(text: string, profileId?: string): Promise<boolean>;
+  clearMemories(profileId?: string): Promise<void>;
 }
 
 export interface PreferenceStore {
@@ -177,57 +197,77 @@ export class MemorySystem
   }
 
   /**
-   * Record a durable memory, skipping duplicates. There is deliberately NO cap
-   * and NO trimming: Sable never forgets on its own. Returns true if new.
+   * Record a durable memory, skipping duplicates within the same profile. No cap
+   * and no trimming: Sable never forgets on its own. Returns true if new.
    */
-  async addMemory(text: string, category: MemoryCategory = "fact"): Promise<boolean> {
+  async addMemory(text: string, opts: AddMemoryOptions = {}): Promise<boolean> {
     const clean = text.trim();
     if (!clean) return false;
+    const profileId = opts.profileId ?? OWNER_PROFILE_ID;
     const entries = await this.entries();
     const norm = normalizeFact(clean);
-    if (entries.some((e) => normalizeFact(e.text) === norm)) return false;
-    entries.push({ id: createId("mem"), text: clean, category, createdAt: now() });
+    if (entries.some((e) => e.profileId === profileId && normalizeFact(e.text) === norm)) return false;
+    entries.push({
+      id: createId("mem"),
+      text: clean,
+      category: opts.category ?? "fact",
+      visibility: opts.visibility ?? "private",
+      profileId,
+      createdAt: now(),
+    });
     await this.storage.set(FACTS_KEY, entries);
     return true;
   }
 
-  /** Most-recent memory texts first; omit `limit` for the entire store. */
-  async listMemoryTexts(limit?: number): Promise<string[]> {
-    return (await this.listMemories(limit)).map((e) => e.text);
+  /** Most-recent memory texts first, filtered by the query. */
+  async listMemoryTexts(query?: MemoryQuery): Promise<string[]> {
+    return (await this.listMemories(query)).map((e) => e.text);
   }
 
-  /** Most-recent memory entries first; omit `limit` for the entire store. */
-  async listMemories(limit?: number): Promise<MemoryEntry[]> {
-    const entries = await this.entries();
-    const slice = limit != null ? entries.slice(-limit) : entries;
-    return slice.slice().reverse();
+  /** Most-recent memory entries first, filtered by profile/visibility. */
+  async listMemories(query?: MemoryQuery): Promise<MemoryEntry[]> {
+    let entries = await this.entries();
+    if (query?.profileId) entries = entries.filter((e) => e.profileId === query.profileId);
+    if (query?.visibility) entries = entries.filter((e) => e.visibility === query.visibility);
+    const reversed = entries.slice().reverse();
+    return query?.limit != null ? reversed.slice(0, query.limit) : reversed;
   }
 
-  async memoryCount(): Promise<number> {
-    return (await this.entries()).length;
+  async memoryCount(query?: MemoryQuery): Promise<number> {
+    return (await this.listMemories(query)).length;
   }
 
-  /** Remove any memory matching `text` (normalized). User-driven correction only. */
-  async forgetMemory(text: string): Promise<boolean> {
+  /** Remove any memory matching `text` (optionally within one profile). */
+  async forgetMemory(text: string, profileId?: string): Promise<boolean> {
     const norm = normalizeFact(text);
     const entries = await this.entries();
-    const kept = entries.filter((e) => normalizeFact(e.text) !== norm);
+    const kept = entries.filter(
+      (e) => !(normalizeFact(e.text) === norm && (!profileId || e.profileId === profileId)),
+    );
     if (kept.length === entries.length) return false;
     await this.storage.set(FACTS_KEY, kept);
     return true;
   }
 
-  async clearMemories(): Promise<void> {
-    await this.storage.set(FACTS_KEY, []);
+  async clearMemories(profileId?: string): Promise<void> {
+    if (!profileId) {
+      await this.storage.set(FACTS_KEY, []);
+      return;
+    }
+    const kept = (await this.entries()).filter((e) => e.profileId !== profileId);
+    await this.storage.set(FACTS_KEY, kept);
   }
 
   private async entries(): Promise<MemoryEntry[]> {
     const raw = (await this.storage.get<Partial<MemoryEntry>[]>(FACTS_KEY)) ?? [];
-    // Migrate older entries that predate categories.
+    // Migrate older entries: pre-profile memories belong to the Owner and are
+    // private by default (never leaked to other profiles until reclassified).
     return raw.map((e) => ({
       id: e.id ?? createId("mem"),
       text: e.text ?? "",
       category: e.category ?? "fact",
+      visibility: e.visibility ?? "private",
+      profileId: e.profileId ?? OWNER_PROFILE_ID,
       createdAt: e.createdAt ?? now(),
     }));
   }

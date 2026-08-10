@@ -35,8 +35,13 @@ export type {
   PreferenceStore,
   MemoryEntry,
   MemoryCategory,
+  MemoryQuery,
+  Visibility,
 } from "./memory/MemorySystem.js";
-export { MemoryReflector, parseEntries } from "./memory/MemoryReflector.js";
+export { MemoryReflector, parseEntries, classifyVisibility } from "./memory/MemoryReflector.js";
+export { ProfileManager, OWNER_PROFILE_ID } from "./profiles/ProfileManager.js";
+export type { Profile } from "./profiles/ProfileManager.js";
+export type { ActiveProfileInfo } from "./context/ContextManager.js";
 export { parseAdminCommand, ADMIN_PREFIX } from "./admin/AdminCommands.js";
 export type { AdminCommand } from "./admin/AdminCommands.js";
 
