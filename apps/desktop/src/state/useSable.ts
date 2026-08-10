@@ -5,10 +5,13 @@ import type {
   InitializeInput,
   MemoryEntry,
   Message,
+  PermissionRequest,
   ProviderId,
   SableEvent,
   SystemStatus,
 } from "@sable/core";
+
+export type PendingPermission = PermissionRequest & { resolve: (granted: boolean) => void };
 import { sable, nativeInfo } from "../bridge/sable";
 
 export interface ActivityItem {
@@ -46,6 +49,7 @@ export function useSable() {
   const [ownerName, setOwnerName] = useState("Operator");
   const [initialized, setInitialized] = useState<boolean | null>(null);
   const [identity, setIdentity] = useState<IdentitySummary | null>(null);
+  const [pendingPermission, setPendingPermission] = useState<PendingPermission | null>(null);
   const activeIdRef = useRef<string | null>(null);
   activeIdRef.current = activeId;
 
@@ -86,6 +90,21 @@ export function useSable() {
     sable.lockOwner();
     await refreshIdentity();
   }, [refreshIdentity]);
+
+  const resolvePermission = useCallback((granted: boolean) => {
+    setPendingPermission((p) => {
+      p?.resolve(granted);
+      return null;
+    });
+  }, []);
+
+  // Register a permission broker that asks the owner before any escalated
+  // capability (CREATE/MODIFY/EXECUTE/EXTERNAL_ACTION) runs — security before autonomy.
+  useEffect(() => {
+    sable.setPermissionBroker({
+      request: (req) => new Promise<boolean>((resolve) => setPendingPermission({ ...req, resolve })),
+    });
+  }, []);
 
   const refreshConversations = useCallback(async () => {
     setConversations(await sable.listConversations());
@@ -239,6 +258,8 @@ export function useSable() {
     verifyOwner,
     lockOwner,
     refreshIdentity,
+    pendingPermission,
+    resolvePermission,
     newConversation,
     openConversation,
     deleteConversation,

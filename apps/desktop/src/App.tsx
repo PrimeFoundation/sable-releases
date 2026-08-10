@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from "react";
 import { useSable } from "./state/useSable";
 import { LeftNav, type View } from "./components/LeftNav";
 import { RightCore } from "./components/RightCore";
+import { PermissionPrompt } from "./components/PermissionPrompt";
 import { SableMark } from "./components/icons";
 import { InitializationView } from "./views/InitializationView";
 import { HomeView } from "./views/HomeView";
@@ -120,6 +121,10 @@ export function App() {
       </main>
 
       <RightCore status={s.status} activity={s.activity} tasksActive={0} />
+
+      {s.pendingPermission && (
+        <PermissionPrompt pending={s.pendingPermission} onDecide={s.resolvePermission} />
+      )}
     </div>
   );
 }

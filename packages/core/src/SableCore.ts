@@ -20,6 +20,7 @@ import { MemoryReflector } from "./memory/MemoryReflector.js";
 import { MemoryStorageAdapter, type StorageAdapter } from "./infrastructure/storage/StorageAdapter.js";
 import { ToolRegistry } from "./tools/ToolRegistry.js";
 import { SystemStatusTool } from "./tools/SystemStatusTool.js";
+import { CurrentTimeTool, CalculatorTool, SaveNoteTool } from "./tools/builtins.js";
 import { AgentRegistry } from "./agents/AgentRegistry.js";
 import { GeneralAgent } from "./agents/GeneralAgent.js";
 import { ContextManager } from "./context/ContextManager.js";
@@ -87,8 +88,11 @@ export class SableCore {
     );
     this.tasks = new TaskManager(this.events);
 
-    // Register the built-in tool and agent.
+    // Register the built-in tools and the default agent.
     this.tools.register(new SystemStatusTool(() => this.statusSnapshot() as unknown as Record<string, unknown>));
+    this.tools.register(new CurrentTimeTool());
+    this.tools.register(new CalculatorTool());
+    this.tools.register(new SaveNoteTool((text, category) => this.memory.addMemory(text, category)));
     this.agents.register(new GeneralAgent(), true);
 
     // Apply configured provider + any injected credentials.
