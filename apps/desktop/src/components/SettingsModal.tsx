@@ -1,0 +1,120 @@
+import { useState } from "react";
+import type { ProviderId, SystemStatus } from "@sable/core";
+import type { NativeInfo } from "../state/useSable";
+
+interface Props {
+  status: SystemStatus | null;
+  native: NativeInfo | undefined;
+  onProvider: (id: ProviderId) => void;
+  onConfigure: (id: ProviderId, apiKey: string, model?: string) => void;
+  onClose: () => void;
+}
+
+const PROVIDERS: { id: ProviderId; label: string; note: string }[] = [
+  { id: "mock", label: "Demo / Mock (default)", note: "Deterministic offline responses. No network, no key." },
+  { id: "openai", label: "OpenAI", note: "Requires an API key. Calls api.openai.com." },
+  { id: "anthropic", label: "Anthropic", note: "Requires an API key. Calls api.anthropic.com." },
+  { id: "local", label: "Local Model", note: "OpenAI-compatible endpoint (Ollama, LM Studio, …)." },
+];
+
+export function SettingsModal({ status, native, onProvider, onConfigure, onClose }: Props) {
+  const current = (status?.model.provider ?? "mock") as ProviderId;
+  const [provider, setProvider] = useState<ProviderId>(current);
+  const [apiKey, setApiKey] = useState("");
+  const [model, setModel] = useState("");
+
+  const info = PROVIDERS.find((p) => p.id === provider)!;
+
+  const apply = () => {
+    onProvider(provider);
+    if (provider !== "mock" && (apiKey || model)) {
+      onConfigure(provider, apiKey, model || undefined);
+    }
+    onClose();
+  };
+
+  return (
+    <div className="overlay" onClick={onClose}>
+      <div className="modal" onClick={(e) => e.stopPropagation()}>
+        <div className="modal-head">
+          <h2>Settings</h2>
+          <button className="close-x" onClick={onClose}>
+            ×
+          </button>
+        </div>
+
+        <div className="modal-body">
+          <div className="demo-banner">
+            <strong style={{ color: "var(--accent)" }}>Demo mode is active.</strong> Sable's
+            intelligence is currently simulated. Selecting a real provider below routes messages to a
+            live model through the exact same pipeline — no other part of Sable changes.
+          </div>
+
+          <div className="field">
+            <label>Model Provider</label>
+            <select value={provider} onChange={(e) => setProvider(e.target.value as ProviderId)}>
+              {PROVIDERS.map((p) => (
+                <option key={p.id} value={p.id}>
+                  {p.label}
+                </option>
+              ))}
+            </select>
+            <span className="help">{info.note}</span>
+          </div>
+
+          {provider !== "mock" && (
+            <>
+              {provider !== "local" && (
+                <div className="field">
+                  <label>API Key</label>
+                  <input
+                    type="password"
+                    placeholder="Stored in memory only — never written to disk"
+                    value={apiKey}
+                    onChange={(e) => setApiKey(e.target.value)}
+                  />
+                  <span className="help">
+                    Kept in memory for this session only. Not persisted, not logged.
+                  </span>
+                </div>
+              )}
+              <div className="field">
+                <label>{provider === "local" ? "Endpoint / Model" : "Model (optional)"}</label>
+                <input
+                  placeholder={provider === "local" ? "model name" : "leave blank for default"}
+                  value={model}
+                  onChange={(e) => setModel(e.target.value)}
+                />
+              </div>
+            </>
+          )}
+
+          <div className="field">
+            <label>Runtime</label>
+            <div className="kv-grid">
+              <span className="k">App</span>
+              <span className="v">Sable v{status?.system.version ?? "0.1.0"}</span>
+              <span className="k">Platform</span>
+              <span className="v">{native?.platform ?? "web"}</span>
+              <span className="k">Electron</span>
+              <span className="v">{native?.electron ?? "—"}</span>
+              <span className="k">Chromium</span>
+              <span className="v">{native?.chrome ?? "—"}</span>
+              <span className="k">Node</span>
+              <span className="v">{native?.node ?? "—"}</span>
+            </div>
+          </div>
+        </div>
+
+        <div className="modal-foot">
+          <button className="btn" onClick={onClose}>
+            Cancel
+          </button>
+          <button className="btn primary" onClick={apply}>
+            Apply
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+}

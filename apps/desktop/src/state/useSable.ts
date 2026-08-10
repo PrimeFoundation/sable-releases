@@ -1,0 +1,210 @@
+import { useCallback, useEffect, useRef, useState } from "react";
+import type {
+  Conversation,
+  Message,
+  ProviderId,
+  SableEvent,
+  SystemStatus,
+} from "@sable/core";
+import { sable, nativeInfo } from "../bridge/sable";
+
+export interface ActivityItem {
+  id: number;
+  type: SableEvent["type"];
+  time: number;
+  label: string;
+}
+
+export interface NativeInfo {
+  appVersion: string;
+  electron: string;
+  chrome: string;
+  node: string;
+  platform: string;
+  arch: string;
+}
+
+let activityCounter = 0;
+
+export function useSable() {
+  const [ready, setReady] = useState(false);
+  const [conversations, setConversations] = useState<Conversation[]>([]);
+  const [activeId, setActiveId] = useState<string | null>(null);
+  const [messages, setMessages] = useState<Message[]>([]);
+  const [status, setStatus] = useState<SystemStatus | null>(null);
+  const [activity, setActivity] = useState<ActivityItem[]>([]);
+  const [sending, setSending] = useState(false);
+  const [native, setNative] = useState<NativeInfo | undefined>();
+  const activeIdRef = useRef<string | null>(null);
+  activeIdRef.current = activeId;
+
+  const refreshStatus = useCallback(async () => {
+    setStatus(await sable.systemStatus());
+  }, []);
+
+  const refreshConversations = useCallback(async () => {
+    setConversations(await sable.listConversations());
+  }, []);
+
+  const openConversation = useCallback(async (id: string) => {
+    setActiveId(id);
+    setMessages(await sable.getMessages(id));
+  }, []);
+
+  const newConversation = useCallback(async () => {
+    const conv = await sable.createConversation();
+    await refreshConversations();
+    await openConversation(conv.id);
+    return conv;
+  }, [refreshConversations, openConversation]);
+
+  const deleteConversation = useCallback(
+    async (id: string) => {
+      await sable.deleteConversation(id);
+      const list = await sable.listConversations();
+      setConversations(list);
+      if (activeIdRef.current === id) {
+        if (list[0]) await openConversation(list[0].id);
+        else await newConversation();
+      }
+    },
+    [openConversation, newConversation],
+  );
+
+  const send = useCallback(
+    async (text: string) => {
+      const id = activeIdRef.current;
+      const trimmed = text.trim();
+      if (!id || !trimmed || sending) return;
+      setSending(true);
+      // Optimistic user bubble.
+      const optimistic: Message = {
+        id: `local_${Date.now()}`,
+        conversationId: id,
+        role: "user",
+        content: trimmed,
+        createdAt: Date.now(),
+      };
+      setMessages((m) => [...m, optimistic]);
+      try {
+        await sable.sendMessage(id, trimmed);
+      } finally {
+        setMessages(await sable.getMessages(id));
+        await refreshConversations();
+        await refreshStatus();
+        setSending(false);
+      }
+    },
+    [sending, refreshConversations, refreshStatus],
+  );
+
+  const setProvider = useCallback(
+    async (provider: ProviderId) => {
+      sable.setProvider(provider);
+      await refreshStatus();
+    },
+    [refreshStatus],
+  );
+
+  const configureProvider = useCallback(
+    (provider: ProviderId, apiKey: string, model?: string) => {
+      sable.configureProvider(provider, { apiKey, model });
+    },
+    [],
+  );
+
+  // Boot.
+  useEffect(() => {
+    let disposed = false;
+    const off = sable.events.onAny((e) => {
+      setActivity((prev) => {
+        const item: ActivityItem = {
+          id: ++activityCounter,
+          type: e.type,
+          time: e.timestamp,
+          label: describe(e),
+        };
+        return [item, ...prev].slice(0, 60);
+      });
+      if (e.type === "STATE_CHANGED" || e.type.startsWith("TOOL")) void refreshStatus();
+    });
+
+    (async () => {
+      await sable.init();
+      const list = await sable.listConversations();
+      if (list.length === 0) {
+        const conv = await sable.createConversation();
+        list.push(conv);
+      }
+      if (disposed) return;
+      setConversations(list);
+      await openConversation(list[0]!.id);
+      await refreshStatus();
+      setNative((await nativeInfo()) as NativeInfo | undefined);
+      setReady(true);
+    })();
+
+    const tick = setInterval(() => void refreshStatus(), 1000);
+    return () => {
+      disposed = true;
+      off();
+      clearInterval(tick);
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  return {
+    ready,
+    conversations,
+    activeId,
+    messages,
+    status,
+    activity,
+    sending,
+    native,
+    newConversation,
+    openConversation,
+    deleteConversation,
+    send,
+    setProvider,
+    configureProvider,
+  };
+}
+
+function describe(e: SableEvent): string {
+  const p = e.payload as Record<string, unknown>;
+  switch (e.type) {
+    case "USER_MESSAGE":
+      return "User message received";
+    case "MEMORY_RETRIEVED":
+      return `Context assembled (${p.count ?? 0} msgs)`;
+    case "MODEL_REQUEST":
+      return `Model request → ${String(p.provider ?? "")}`;
+    case "MODEL_RESPONSE":
+      return `Model response (${p.latencyMs ?? "?"}ms)`;
+    case "TOOL_STARTED":
+      return `Tool started: ${String(p.tool ?? "")}`;
+    case "TOOL_COMPLETED":
+      return `Tool completed: ${String(p.tool ?? "")}`;
+    case "TOOL_FAILED":
+      return `Tool failed: ${String(p.tool ?? "")}`;
+    case "AGENT_STARTED":
+      return `Agent started: ${String(p.agent ?? "")}`;
+    case "AGENT_COMPLETED":
+      return `Agent completed: ${String(p.agent ?? "")}`;
+    case "TASK_CREATED":
+      return `Task created: ${String(p.label ?? "")}`;
+    case "TASK_COMPLETED":
+      return `Task ${String(p.status ?? "done")}`;
+    case "STATE_CHANGED":
+      return `State → ${String(p.state ?? "")}`;
+    case "PERMISSION_REQUESTED":
+      return `Permission requested: ${String(p.permission ?? "")}`;
+    case "PERMISSION_DECIDED":
+      return `Permission ${p.granted ? "granted" : "denied"}`;
+    case "ERROR":
+      return `Error: ${String(p.error ?? "")}`;
+    default:
+      return e.type;
+  }
+}

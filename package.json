@@ -1,0 +1,24 @@
+{
+  "name": "sable",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Sable — a personal AI assistant platform. Desktop shell + core architecture + mock intelligence.",
+  "type": "module",
+  "workspaces": [
+    "packages/shared",
+    "packages/core",
+    "apps/desktop"
+  ],
+  "scripts": {
+    "dev": "npm run dev --workspace @sable/desktop",
+    "build": "npm run build --workspace @sable/desktop",
+    "test": "npm run test --workspace @sable/core",
+    "typecheck": "tsc -b packages/shared packages/core apps/desktop"
+  },
+  "devDependencies": {
+    "typescript": "^5.6.3"
+  },
+  "engines": {
+    "node": ">=20"
+  }
+}

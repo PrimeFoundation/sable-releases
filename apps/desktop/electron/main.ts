@@ -1,0 +1,79 @@
+import { app, BrowserWindow, ipcMain } from "electron";
+import { fileURLToPath } from "node:url";
+import path from "node:path";
+import os from "node:os";
+
+const __dirname = path.dirname(fileURLToPath(import.meta.url));
+
+// Vite injects these in dev; undefined in a packaged build.
+const DEV_SERVER_URL = process.env.VITE_DEV_SERVER_URL;
+const RENDERER_DIST = path.join(__dirname, "../dist");
+
+// Smoke mode: launch, confirm the window loads, then exit. Used for CI/headless
+// verification where no display is attached.
+const SMOKE = process.argv.includes("--smoke") || process.env.SABLE_SMOKE === "1";
+
+let mainWindow: BrowserWindow | null = null;
+
+function createWindow(): void {
+  mainWindow = new BrowserWindow({
+    width: 1360,
+    height: 860,
+    minWidth: 980,
+    minHeight: 640,
+    show: false,
+    backgroundColor: "#0a0a0c",
+    title: "Sable",
+    frame: true,
+    autoHideMenuBar: true,
+    webPreferences: {
+      preload: path.join(__dirname, "preload.mjs"),
+      contextIsolation: true,
+      nodeIntegration: false,
+      sandbox: false,
+    },
+  });
+
+  mainWindow.once("ready-to-show", () => {
+    mainWindow?.show();
+    if (SMOKE) {
+      console.log("[sable] smoke: window ready-to-show OK");
+      setTimeout(() => app.quit(), 500);
+    }
+  });
+
+  mainWindow.webContents.on("did-finish-load", () => {
+    console.log("[sable] renderer finished loading");
+  });
+  mainWindow.webContents.on("did-fail-load", (_e, code, desc) => {
+    console.error("[sable] renderer failed to load", code, desc);
+    if (SMOKE) app.exit(1);
+  });
+
+  if (DEV_SERVER_URL) {
+    void mainWindow.loadURL(DEV_SERVER_URL);
+  } else {
+    void mainWindow.loadFile(path.join(RENDERER_DIST, "index.html"));
+  }
+}
+
+// Native telemetry the renderer can't get on its own. This is the only
+// privileged surface exposed to the UI in v0.1.
+ipcMain.handle("sable:appInfo", () => ({
+  appVersion: app.getVersion(),
+  electron: process.versions.electron,
+  chrome: process.versions.chrome,
+  node: process.versions.node,
+  platform: `${os.type()} ${os.release()}`,
+  arch: process.arch,
+}));
+
+app.whenReady().then(createWindow);
+
+app.on("window-all-closed", () => {
+  if (process.platform !== "darwin") app.quit();
+});
+
+app.on("activate", () => {
+  if (BrowserWindow.getAllWindows().length === 0) createWindow();
+});

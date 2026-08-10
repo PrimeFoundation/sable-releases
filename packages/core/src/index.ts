@@ -1,0 +1,52 @@
+// Public surface of Sable Core. Shells import from here only.
+export * from "@sable/shared";
+
+export { SableCore, SABLE_VERSION } from "./SableCore.js";
+export type { SableCoreOptions } from "./SableCore.js";
+
+export { EventBus } from "./events/EventBus.js";
+export type { EventHandler } from "./events/EventBus.js";
+export { Logger, ConsoleSink } from "./logging/Logger.js";
+export type { LogEntry, LogLevel, LogSink } from "./logging/Logger.js";
+
+export { resolveConfig, DEFAULT_CONFIG } from "./config/config.js";
+
+export {
+  PermissionManager,
+  DenyByDefaultBroker,
+  DEFAULT_POLICY,
+} from "./permissions/PermissionManager.js";
+export type { PermissionBroker, PermissionPolicy } from "./permissions/PermissionManager.js";
+
+export { ProviderRegistry } from "./models/ProviderRegistry.js";
+export { ProviderNotReadyError } from "./models/ModelProvider.js";
+export type { ModelProvider, RequestContext } from "./models/ModelProvider.js";
+export { MockProvider } from "./models/providers/MockProvider.js";
+export { OpenAIProvider } from "./models/providers/OpenAIProvider.js";
+export { AnthropicProvider } from "./models/providers/AnthropicProvider.js";
+export { LocalModelProvider } from "./models/providers/LocalModelProvider.js";
+
+export { MemorySystem } from "./memory/MemorySystem.js";
+export type {
+  WorkingMemory,
+  ConversationMemory,
+  LongTermMemory,
+  PreferenceStore,
+} from "./memory/MemorySystem.js";
+export {
+  MemoryStorageAdapter,
+} from "./infrastructure/storage/StorageAdapter.js";
+export type { StorageAdapter } from "./infrastructure/storage/StorageAdapter.js";
+
+export { ToolRegistry } from "./tools/ToolRegistry.js";
+export { SystemStatusTool } from "./tools/SystemStatusTool.js";
+export type { Tool, ToolContext, ToolResult } from "./tools/Tool.js";
+
+export { AgentRegistry } from "./agents/AgentRegistry.js";
+export { GeneralAgent } from "./agents/GeneralAgent.js";
+export type { Agent, AgentInput, AgentResult, AgentServices } from "./agents/Agent.js";
+
+export { ContextManager } from "./context/ContextManager.js";
+export { TaskManager } from "./tasks/TaskManager.js";
+export type { Task, TaskStatus } from "./tasks/TaskManager.js";
+export { Orchestrator } from "./orchestrator/Orchestrator.js";

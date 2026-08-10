@@ -1,0 +1,85 @@
+import {
+  Permission,
+  PERMISSION_ORDER,
+  type PermissionDecision,
+  type PermissionRequest,
+} from "@sable/shared";
+import type { EventBus } from "../events/EventBus.js";
+
+/**
+ * A broker resolves a `prompt` decision — in a real UI this pops a confirmation.
+ * v0.1 ships a conservative default broker that denies escalated permissions
+ * until a UI wires in an approval flow. Security before autonomy.
+ */
+export interface PermissionBroker {
+  request(req: PermissionRequest): Promise<boolean>;
+}
+
+/** Policy: what happens for each capability before any human is asked. */
+export type PermissionPolicy = Record<Permission, PermissionDecision>;
+
+export const DEFAULT_POLICY: PermissionPolicy = {
+  [Permission.READ]: "granted",
+  [Permission.ANALYZE]: "granted",
+  [Permission.CREATE]: "prompt",
+  [Permission.MODIFY]: "prompt",
+  [Permission.EXECUTE]: "prompt",
+  [Permission.EXTERNAL_ACTION]: "prompt",
+};
+
+/** Default broker denies anything requiring a prompt — nothing dangerous auto-runs. */
+export class DenyByDefaultBroker implements PermissionBroker {
+  async request(): Promise<boolean> {
+    return false;
+  }
+}
+
+export class PermissionManager {
+  private policy: PermissionPolicy;
+
+  constructor(
+    private readonly events: EventBus,
+    private broker: PermissionBroker = new DenyByDefaultBroker(),
+    policy: PermissionPolicy = DEFAULT_POLICY,
+  ) {
+    this.policy = policy;
+  }
+
+  setBroker(broker: PermissionBroker): void {
+    this.broker = broker;
+  }
+
+  setPolicy(policy: Partial<PermissionPolicy>): void {
+    this.policy = { ...this.policy, ...policy };
+  }
+
+  /** Ranking helper — higher means more dangerous. */
+  static rank(p: Permission): number {
+    return PERMISSION_ORDER.indexOf(p);
+  }
+
+  /** Resolve a single capability, asking the broker when the policy says prompt. */
+  async check(req: PermissionRequest): Promise<boolean> {
+    this.events.emit("PERMISSION_REQUESTED", req);
+    const decision = this.policy[req.permission];
+    let granted: boolean;
+    if (decision === "granted") granted = true;
+    else if (decision === "denied") granted = false;
+    else granted = await this.broker.request(req);
+    this.events.emit("PERMISSION_DECIDED", { ...req, granted });
+    return granted;
+  }
+
+  /** Resolve every capability a caller needs; all must pass. */
+  async checkAll(
+    permissions: Permission[],
+    requestedBy: string,
+    reason: string,
+  ): Promise<boolean> {
+    for (const permission of permissions) {
+      const ok = await this.check({ permission, requestedBy, reason });
+      if (!ok) return false;
+    }
+    return true;
+  }
+}

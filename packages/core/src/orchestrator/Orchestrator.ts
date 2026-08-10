@@ -1,0 +1,115 @@
+import type { Message } from "@sable/shared";
+import { createId, now } from "@sable/shared";
+import type { EventBus } from "../events/EventBus.js";
+import type { Logger } from "../logging/Logger.js";
+import type { MemorySystem } from "../memory/MemorySystem.js";
+import type { ContextManager } from "../context/ContextManager.js";
+import type { AgentRegistry } from "../agents/AgentRegistry.js";
+import type { ProviderRegistry } from "../models/ProviderRegistry.js";
+import type { ToolRegistry } from "../tools/ToolRegistry.js";
+import type { TaskManager } from "../tasks/TaskManager.js";
+
+export interface OrchestratorDeps {
+  events: EventBus;
+  logger: Logger;
+  memory: MemorySystem;
+  context: ContextManager;
+  agents: AgentRegistry;
+  providers: ProviderRegistry;
+  tools: ToolRegistry;
+  tasks: TaskManager;
+}
+
+/**
+ * The pipeline from a user message to a Sable response:
+ *
+ *   USER_MESSAGE → context/memory → agent → model provider → tools → response
+ *
+ * Each stage emits events and every failure is isolated: a provider or tool
+ * error becomes a graceful assistant message, never a crash.
+ */
+export class Orchestrator {
+  constructor(private readonly d: OrchestratorDeps) {}
+
+  async runTurn(conversationId: string, text: string, signal?: AbortSignal): Promise<Message> {
+    const traceId = createId("trace");
+    const task = this.d.tasks.create("chat-turn", traceId);
+
+    const userMessage: Message = {
+      id: createId("msg"),
+      conversationId,
+      role: "user",
+      content: text,
+      createdAt: now(),
+    };
+    await this.d.memory.append(userMessage);
+    this.d.events.emit("USER_MESSAGE", { conversationId, text }, traceId);
+
+    try {
+      const request = await this.d.context.build(conversationId, traceId);
+      this.d.events.emit("MEMORY_RETRIEVED", { count: request.messages.length }, traceId);
+
+      const provider = this.d.providers.active();
+      const agent = this.d.agents.select(text);
+
+      this.d.events.emit(
+        "MODEL_REQUEST",
+        { provider: provider.info.id, agent: agent.id },
+        traceId,
+      );
+      const started = now();
+      const result = await agent.handle(
+        { request, userText: text, traceId, signal },
+        {
+          provider,
+          tools: this.d.tools,
+          events: this.d.events,
+          logger: this.d.logger,
+        },
+      );
+      const latencyMs = now() - started;
+      this.d.events.emit(
+        "MODEL_RESPONSE",
+        { provider: result.provider, model: result.model, latencyMs },
+        traceId,
+      );
+
+      const assistantMessage: Message = {
+        id: createId("msg"),
+        conversationId,
+        role: "assistant",
+        content: result.content,
+        createdAt: now(),
+        metadata: {
+          provider: result.provider,
+          model: result.model,
+          agent: agent.id,
+          latencyMs,
+          demo: provider.info.demo,
+          toolActivity: result.toolActivity,
+        },
+      };
+      await this.d.memory.append(assistantMessage);
+      this.d.tasks.finish(task.id, "completed", traceId);
+      return assistantMessage;
+    } catch (err) {
+      const error = err instanceof Error ? err.message : String(err);
+      this.d.logger.error("orchestrator.turn_failed", { error });
+      this.d.events.emit("ERROR", { stage: "turn", error }, traceId);
+      this.d.tasks.finish(task.id, "failed", traceId);
+
+      const failMessage: Message = {
+        id: createId("msg"),
+        conversationId,
+        role: "assistant",
+        content:
+          "⚠ The intelligence provider is currently unavailable, so I couldn't complete that turn. " +
+          "Sable itself is still running — check the System panel, or switch providers in Settings.",
+        createdAt: now(),
+        metadata: { error: true },
+      };
+      await this.d.memory.append(failMessage);
+      return failMessage;
+    }
+  }
+}
