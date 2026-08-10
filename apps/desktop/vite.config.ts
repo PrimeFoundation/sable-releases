@@ -1,7 +1,6 @@
 import { defineConfig } from "vite";
 import react from "@vitejs/plugin-react";
 import electron from "vite-plugin-electron/simple";
-import renderer from "vite-plugin-electron-renderer";
 import { fileURLToPath } from "node:url";
 
 const alias = {
@@ -10,7 +9,13 @@ const alias = {
 };
 
 export default defineConfig({
-  resolve: { alias },
+  resolve: {
+    alias,
+    // The renderer is sandboxed (no Node). Force browser resolution so deps like
+    // transformers.js load their browser build (fetch/WebGPU), not the Node one
+    // (which does `require('fs')` and crashes in the sandbox).
+    conditions: ["browser", "module", "import", "default"],
+  },
   plugins: [
     react(),
     electron({
@@ -23,7 +28,9 @@ export default defineConfig({
         vite: { build: { outDir: "dist-electron", rollupOptions: { external: ["electron"] } } },
       },
     }),
-    renderer(),
+    // NOTE: vite-plugin-electron-renderer intentionally omitted — it forces Node
+    // module resolution in the renderer, which breaks browser-only deps. Our
+    // renderer uses no Node built-ins.
   ],
   build: {
     outDir: "dist",

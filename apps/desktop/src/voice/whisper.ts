@@ -22,30 +22,66 @@ const MIN_UTTERANCE_S = 0.35; // ignore blips shorter than this
 export async function startWhisperConversation(
   onFinal: (text: string) => void,
   onStatus: (s: STTStatus) => void,
+  onError?: (detail: string) => void,
 ): Promise<Conversation | null> {
-  if (!isWhisperSupported()) return null;
+  if (!isWhisperSupported()) {
+    onError?.("This environment has no microphone API (navigator.mediaDevices).");
+    return null;
+  }
   onStatus("loading");
 
-  let transcriber: (audio: Float32Array) => Promise<{ text: string }>;
+  // Mic first — cheapest to fail, clearest error.
+  let stream: MediaStream;
   try {
-    const { pipeline, env } = await import("@xenova/transformers");
-    env.allowLocalModels = false;
-    env.useBrowserCache = true;
-    const asr = (await pipeline("automatic-speech-recognition", "Xenova/whisper-tiny.en")) as unknown as (
-      a: Float32Array,
-      o?: Record<string, unknown>,
-    ) => Promise<{ text: string }>;
-    transcriber = (audio) => asr(audio, { chunk_length_s: 30 });
-  } catch {
+    stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true } });
+  } catch (e) {
+    const msg = e instanceof Error ? `${e.name}: ${e.message}` : String(e);
+    // eslint-disable-next-line no-console
+    console.error("[voice] microphone failed:", e);
+    onError?.(`Microphone: ${msg}`);
     onStatus("error");
     return null;
   }
 
-  let stream: MediaStream;
+  let transcriber: (audio: Float32Array) => Promise<{ text: string }>;
   try {
-    stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true } });
-  } catch {
+    const { pipeline, env } = await import("@huggingface/transformers");
+    env.allowLocalModels = false;
+    // Load the ONNX runtime from the app itself (bundled in /ort), not a CDN —
+    // keeps voice offline and satisfies the strict CSP.
+    try {
+      (env.backends.onnx.wasm as { wasmPaths?: string }).wasmPaths = new URL("./ort/", document.baseURI).href;
+    } catch {
+      /* older shape */
+    }
+    const hasGPU = typeof navigator !== "undefined" && "gpu" in navigator;
+    let asr: (a: Float32Array, o?: Record<string, unknown>) => Promise<{ text: string }>;
+    let device = "wasm";
+    try {
+      if (!hasGPU) throw new Error("no-webgpu");
+      asr = (await pipeline("automatic-speech-recognition", "onnx-community/whisper-base.en", {
+        device: "webgpu",
+        dtype: "fp32",
+      })) as unknown as typeof asr;
+      device = "webgpu";
+    } catch (gpuErr) {
+      // eslint-disable-next-line no-console
+      console.warn("[voice] WebGPU unavailable, using CPU:", gpuErr);
+      asr = (await pipeline("automatic-speech-recognition", "Xenova/whisper-tiny.en", {
+        device: "wasm",
+      })) as unknown as typeof asr;
+      device = "wasm";
+    }
+    // eslint-disable-next-line no-console
+    console.log(`[voice] Whisper ready on ${device}`);
+    transcriber = (audio) => asr(audio, { chunk_length_s: 30 });
+  } catch (e) {
+    const msg = e instanceof Error ? `${e.name}: ${e.message}` : String(e);
+    // eslint-disable-next-line no-console
+    console.error("[voice] whisper model load failed:", e);
+    onError?.(`Model load: ${msg}`);
     onStatus("error");
+    stream.getTracks().forEach((t) => t.stop());
     return null;
   }
 

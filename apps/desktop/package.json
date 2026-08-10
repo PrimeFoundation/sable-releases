@@ -12,9 +12,9 @@
     "package": "npm run build && electron-builder"
   },
   "dependencies": {
+    "@huggingface/transformers": "^3.3.3",
     "@sable/core": "*",
-    "@sable/shared": "*",
-    "@xenova/transformers": "^2.17.2"
+    "@sable/shared": "*"
   },
   "devDependencies": {
     "@types/react": "^18.3.12",

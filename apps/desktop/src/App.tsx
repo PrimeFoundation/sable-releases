@@ -91,6 +91,7 @@ export function App() {
             status={s.status}
             onSubmit={startFromHome}
             presence={s.speaking ? "speaking" : s.voiceMode ? "listening" : "idle"}
+            voiceError={s.voiceError}
           />
         )}
         {view === "session" && (

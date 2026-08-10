@@ -17,9 +17,10 @@ interface Props {
   status: SystemStatus | null;
   onSubmit: (text: string) => void;
   presence?: PresenceState;
+  voiceError?: string;
 }
 
-export function HomeView({ ownerName, status, onSubmit, presence }: Props) {
+export function HomeView({ ownerName, status, onSubmit, presence, voiceError }: Props) {
   const [draft, setDraft] = useState("");
   const hour = new Date().getHours();
   const part = hour < 12 ? "morning" : hour < 18 ? "afternoon" : "evening";
@@ -40,6 +41,11 @@ export function HomeView({ ownerName, status, onSubmit, presence }: Props) {
           Good {part}, <b>{ownerName}</b>.
         </div>
         <div className="home-sub">What shall we accomplish today?</div>
+        {voiceError && (
+          <div className="init-error" style={{ marginTop: 10, fontSize: 12 }}>
+            Voice: {voiceError}
+          </div>
+        )}
 
         <div className="home-status">
           <div className="s">

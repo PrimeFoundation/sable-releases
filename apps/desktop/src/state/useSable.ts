@@ -67,6 +67,7 @@ export function useSable() {
   voiceRef.current = voiceMode;
   const convRef = useRef<VoiceLoop | null>(null);
   const [voiceStatus, setVoiceStatus] = useState<STTStatus>("idle");
+  const [voiceError, setVoiceError] = useState<string>("");
   const ttsAvailable = useMemo(() => isTTSAvailable(), []);
   const sttAvailable = useMemo(() => isWhisperSupported(), []);
 
@@ -272,9 +273,11 @@ export function useSable() {
   useEffect(() => {
     let cancelled = false;
     if (voiceMode && sttAvailable) {
+      setVoiceError("");
       void startWhisperConversation(
         (text) => void sendRef.current(text),
         (st) => setVoiceStatus(st),
+        (detail) => setVoiceError(detail),
       ).then((c) => {
         if (cancelled) {
           c?.stop();
@@ -395,6 +398,7 @@ export function useSable() {
     voiceMode,
     speaking,
     voiceStatus,
+    voiceError,
     toggleVoice,
     ttsAvailable,
     sttAvailable,
