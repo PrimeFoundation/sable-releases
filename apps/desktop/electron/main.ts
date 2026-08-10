@@ -1,4 +1,4 @@
-import { app, BrowserWindow, ipcMain } from "electron";
+import { app, BrowserWindow, ipcMain, session } from "electron";
 import { fileURLToPath } from "node:url";
 import path from "node:path";
 import os from "node:os";
@@ -83,7 +83,15 @@ ipcMain.on("win:maximize", () => {
 });
 ipcMain.on("win:close", () => mainWindow?.close());
 
-app.whenReady().then(createWindow);
+app.whenReady().then(() => {
+  // Allow microphone/media locally so voice input can capture audio. Everything
+  // is on-device; no audio leaves the machine.
+  session.defaultSession.setPermissionRequestHandler((_wc, permission, cb) => {
+    const p = permission as string;
+    cb(p === "media" || p === "microphone" || p === "audioCapture");
+  });
+  createWindow();
+});
 
 app.on("window-all-closed", () => {
   if (process.platform !== "darwin") app.quit();

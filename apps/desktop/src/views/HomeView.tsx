@@ -2,6 +2,7 @@ import { useState } from "react";
 import type { SystemStatus } from "@sable/core";
 import { Composer } from "../components/Composer";
 import { Icon, SableMark, type IconName } from "../components/icons";
+import { SablePresence, type PresenceState } from "../components/SablePresence";
 
 const QUICK: { label: string; sub: string; icon: IconName; frame: string }[] = [
   { label: "Analyze", sub: "Inspect data and files", icon: "analyze", frame: "Analyze this: " },
@@ -18,9 +19,10 @@ interface Props {
   voiceMode?: boolean;
   voiceAvailable?: boolean;
   onToggleVoice?: () => void;
+  presence?: PresenceState;
 }
 
-export function HomeView({ ownerName, status, onSubmit, voiceMode, voiceAvailable, onToggleVoice }: Props) {
+export function HomeView({ ownerName, status, onSubmit, voiceMode, voiceAvailable, onToggleVoice, presence }: Props) {
   const [draft, setDraft] = useState("");
   const hour = new Date().getHours();
   const part = hour < 12 ? "morning" : hour < 18 ? "afternoon" : "evening";
@@ -34,6 +36,9 @@ export function HomeView({ ownerName, status, onSubmit, voiceMode, voiceAvailabl
         <SableMark size={620} />
       </div>
       <div className="home-inner">
+        <div style={{ marginBottom: 28 }}>
+          <SablePresence state={presence ?? "idle"} size={128} />
+        </div>
         <div className="home-greeting">
           Good {part}, <b>{ownerName}</b>.
         </div>

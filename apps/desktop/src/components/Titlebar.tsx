@@ -6,7 +6,7 @@ function clock(): string {
 }
 
 /** Custom frameless titlebar: brand, live clock, and window controls. */
-export function Titlebar() {
+export function Titlebar({ speaking }: { speaking?: boolean }) {
   const [time, setTime] = useState(clock());
   useEffect(() => {
     const t = setInterval(() => setTime(clock()), 10_000);
@@ -17,7 +17,7 @@ export function Titlebar() {
   return (
     <div className="titlebar">
       <div className="tb-left">
-        <span style={{ color: "var(--crimson)", display: "flex" }}>
+        <span className={`presence-mini${speaking ? " speaking" : ""}`} style={{ color: "var(--crimson)", display: "flex" }}>
           <SableMark size={15} />
         </span>
         <span className="tb-word">SABLE</span>

@@ -93,6 +93,7 @@ export function App() {
             voiceMode={s.voiceMode}
             voiceAvailable={s.ttsAvailable || s.sttAvailable}
             onToggleVoice={s.toggleVoice}
+            presence={s.speaking ? "speaking" : s.voiceMode ? "listening" : "idle"}
           />
         )}
         {view === "session" && (
@@ -166,7 +167,7 @@ export function App() {
 
   return (
     <div className="app-frame">
-      <Titlebar />
+      <Titlebar speaking={s.speaking} />
       <div className="app-body">{content}</div>
     </div>
   );

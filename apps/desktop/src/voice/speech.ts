@@ -11,23 +11,55 @@ export function isTTSAvailable(): boolean {
   return typeof window !== "undefined" && "speechSynthesis" in window;
 }
 
-/** Speak text aloud. Cancels anything currently being spoken. */
+// Voices load asynchronously on some platforms — warm them up.
+if (isTTSAvailable()) {
+  window.speechSynthesis.getVoices();
+  window.speechSynthesis.onvoiceschanged = () => window.speechSynthesis.getVoices();
+}
+
+// Sable presents feminine. Prefer a warm female English voice; the specific
+// names cover Windows (Zira/Hazel/Aria), macOS (Samantha/Ava), and Edge/Chrome.
+const FEMININE =
+  /aria|jenny|zira|hazel|samantha|ava|allison|susan|linda|catherine|serena|fiona|tessa|karen|moira|heera|female|natasha|clara|libby|sonia|michelle/i;
+
+function pickVoice(): SpeechSynthesisVoice | undefined {
+  const voices = window.speechSynthesis.getVoices();
+  const en = voices.filter((v) => v.lang.toLowerCase().startsWith("en"));
+  return (
+    en.find((v) => FEMININE.test(v.name)) ??
+    en.find((v) => /google us english/i.test(v.name)) ??
+    en[0] ??
+    voices[0]
+  );
+}
+
+/** Speak text aloud. Always calls onEnd (even on error) so callers never stall. */
 export function speak(text: string, opts: { rate?: number; onEnd?: () => void } = {}): void {
-  if (!isTTSAvailable()) return;
+  if (!isTTSAvailable()) {
+    opts.onEnd?.();
+    return;
+  }
   const clean = text.replace(/[`*_#>|]/g, "").replace(/\s+/g, " ").trim();
-  if (!clean) return;
-  window.speechSynthesis.cancel();
+  if (!clean) {
+    opts.onEnd?.();
+    return;
+  }
+  const synth = window.speechSynthesis;
+  synth.cancel();
   const u = new SpeechSynthesisUtterance(clean.slice(0, 4000));
   u.rate = opts.rate ?? 1.02;
   u.pitch = 1;
-  // Prefer a calm English voice if one is available.
-  const voices = window.speechSynthesis.getVoices();
-  const preferred =
-    voices.find((v) => /en(-|_)?(GB|US)/i.test(v.lang) && /daniel|male|google|david/i.test(v.name)) ??
-    voices.find((v) => v.lang.toLowerCase().startsWith("en"));
-  if (preferred) u.voice = preferred;
-  u.onend = () => opts.onEnd?.();
-  window.speechSynthesis.speak(u);
+  const voice = pickVoice();
+  if (voice) u.voice = voice;
+  let done = false;
+  const finish = () => {
+    if (done) return;
+    done = true;
+    opts.onEnd?.();
+  };
+  u.onend = finish;
+  u.onerror = finish;
+  synth.speak(u);
 }
 
 export function stopSpeaking(): void {

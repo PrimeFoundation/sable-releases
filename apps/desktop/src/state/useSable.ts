@@ -68,6 +68,7 @@ export function useSable() {
   const [publicBio, setPublicBioState] = useState("");
   // Voice is on by default (JARVIS-style); the owner can deactivate and it sticks.
   const [voiceMode, setVoiceMode] = useState(() => localStorage.getItem("sable:voice") !== "0");
+  const [speaking, setSpeaking] = useState(false);
   const voiceRef = useRef(voiceMode);
   voiceRef.current = voiceMode;
   const convRef = useRef<VoiceLoop | null>(null);
@@ -78,7 +79,10 @@ export function useSable() {
     setVoiceMode((prev) => {
       const next = !prev;
       localStorage.setItem("sable:voice", next ? "1" : "0");
-      if (!next) stopSpeaking();
+      if (!next) {
+        stopSpeaking();
+        setSpeaking(false);
+      }
       return next;
     });
   }, []);
@@ -246,7 +250,13 @@ export function useSable() {
       // itself, then resumes listening when it finishes.
       if (reply && voiceRef.current && !reply.metadata?.error) {
         convRef.current?.suspend();
-        speak(reply.content, { onEnd: () => convRef.current?.resume() });
+        setSpeaking(true);
+        speak(reply.content, {
+          onEnd: () => {
+            setSpeaking(false);
+            convRef.current?.resume();
+          },
+        });
       }
     },
     [sending, refreshConversations, refreshStatus],
@@ -376,6 +386,7 @@ export function useSable() {
     publicBio,
     savePublicBio,
     voiceMode,
+    speaking,
     toggleVoice,
     ttsAvailable,
     sttAvailable,
