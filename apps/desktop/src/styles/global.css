@@ -182,6 +182,37 @@ textarea {
   background: var(--crimson);
   color: #fff;
 }
+.tb-voice {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  height: 100%;
+  padding: 0 14px;
+  font-size: 11px;
+  letter-spacing: 0.02em;
+  color: var(--text-mute);
+  border-left: 1px solid var(--line);
+  border-right: 1px solid var(--line);
+  transition: color 0.14s;
+}
+.tb-voice svg {
+  opacity: 0.6;
+}
+.tb-voice:hover:not(:disabled) {
+  color: var(--text);
+}
+.tb-voice.on {
+  color: var(--crimson-bright);
+}
+.tb-voice.on svg {
+  opacity: 1;
+}
+.tb-voice.err {
+  color: var(--warn);
+}
+.tb-voice:disabled {
+  opacity: 0.45;
+}
 
 /* ============================================================= SHELL */
 .shell {

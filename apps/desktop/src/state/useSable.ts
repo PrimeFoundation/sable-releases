@@ -16,14 +16,8 @@ import type {
 
 export type PendingPermission = PermissionRequest & { resolve: (granted: boolean) => void };
 import { sable, nativeInfo } from "../bridge/sable";
-import {
-  speak,
-  stopSpeaking,
-  isTTSAvailable,
-  isSTTAvailable,
-  startConversation,
-  type Conversation as VoiceLoop,
-} from "../voice/speech";
+import { speak, stopSpeaking, isTTSAvailable, type Conversation as VoiceLoop } from "../voice/speech";
+import { startWhisperConversation, isWhisperSupported, type STTStatus } from "../voice/whisper";
 
 export interface ActivityItem {
   id: number;
@@ -72,8 +66,9 @@ export function useSable() {
   const voiceRef = useRef(voiceMode);
   voiceRef.current = voiceMode;
   const convRef = useRef<VoiceLoop | null>(null);
+  const [voiceStatus, setVoiceStatus] = useState<STTStatus>("idle");
   const ttsAvailable = useMemo(() => isTTSAvailable(), []);
-  const sttAvailable = useMemo(() => isSTTAvailable(), []);
+  const sttAvailable = useMemo(() => isWhisperSupported(), []);
 
   const toggleVoice = useCallback(() => {
     setVoiceMode((prev) => {
@@ -275,12 +270,24 @@ export function useSable() {
   const sendRef = useRef(send);
   sendRef.current = send;
   useEffect(() => {
+    let cancelled = false;
     if (voiceMode && sttAvailable) {
-      convRef.current = startConversation((text) => void sendRef.current(text));
+      void startWhisperConversation(
+        (text) => void sendRef.current(text),
+        (st) => setVoiceStatus(st),
+      ).then((c) => {
+        if (cancelled) {
+          c?.stop();
+          return;
+        }
+        convRef.current = c;
+      });
     }
     return () => {
+      cancelled = true;
       convRef.current?.stop();
       convRef.current = null;
+      setVoiceStatus("idle");
     };
   }, [voiceMode, sttAvailable]);
 
@@ -387,6 +394,7 @@ export function useSable() {
     savePublicBio,
     voiceMode,
     speaking,
+    voiceStatus,
     toggleVoice,
     ttsAvailable,
     sttAvailable,

@@ -90,9 +90,6 @@ export function App() {
             ownerName={s.activeProfile?.displayName ?? s.ownerName}
             status={s.status}
             onSubmit={startFromHome}
-            voiceMode={s.voiceMode}
-            voiceAvailable={s.ttsAvailable || s.sttAvailable}
-            onToggleVoice={s.toggleVoice}
             presence={s.speaking ? "speaking" : s.voiceMode ? "listening" : "idle"}
           />
         )}
@@ -105,9 +102,6 @@ export function App() {
             status={s.status}
             onSend={s.send}
             onDelete={s.deleteConversation}
-            voiceMode={s.voiceMode}
-            voiceAvailable={s.ttsAvailable || s.sttAvailable}
-            onToggleVoice={s.toggleVoice}
           />
         )}
         {view === "sessions" && (
@@ -167,7 +161,13 @@ export function App() {
 
   return (
     <div className="app-frame">
-      <Titlebar speaking={s.speaking} />
+      <Titlebar
+        speaking={s.speaking}
+        voiceMode={s.voiceMode}
+        voiceAvailable={s.ttsAvailable || s.sttAvailable}
+        voiceStatus={s.voiceStatus}
+        onToggleVoice={s.toggleVoice}
+      />
       <div className="app-body">{content}</div>
     </div>
   );
