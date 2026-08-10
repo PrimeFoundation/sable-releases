@@ -1476,6 +1476,67 @@ textarea {
   padding-left: 10px;
   margin-top: 4px;
 }
+/* On/off toggle switch (self-modification) */
+.switch-row {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+}
+.switch {
+  position: relative;
+  display: inline-flex;
+  flex-shrink: 0;
+  cursor: pointer;
+}
+.switch.disabled {
+  cursor: not-allowed;
+  opacity: 0.5;
+}
+.switch input {
+  position: absolute;
+  opacity: 0;
+  width: 0;
+  height: 0;
+}
+.switch-track {
+  width: 46px;
+  height: 26px;
+  border-radius: 999px;
+  background: var(--panel-2);
+  border: 1px solid var(--line-2);
+  transition: background 0.16s, border-color 0.16s;
+  display: flex;
+  align-items: center;
+  padding: 0 3px;
+}
+.switch-thumb {
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  background: var(--text-mute);
+  transition: transform 0.16s, background 0.16s;
+}
+.switch input:checked + .switch-track {
+  background: var(--crimson);
+  border-color: var(--crimson);
+}
+.switch input:checked + .switch-track .switch-thumb {
+  transform: translateX(20px);
+  background: #fff;
+}
+.switch input:focus-visible + .switch-track {
+  box-shadow: 0 0 0 2px var(--crimson-line);
+}
+.switch-title {
+  font-size: 13.5px;
+  color: var(--text);
+}
+.switch-sub {
+  font-size: 12px;
+  color: var(--text-mute);
+  margin-top: 2px;
+}
+
 /* Self-modification audit trail */
 .audit {
   display: flex;

@@ -270,26 +270,43 @@ export function SystemView({
           </div>
 
           <div className="group-label">Self-Engineering · the Forge</div>
-          <div className="kv">
-            <span className="k">Self-modification</span>
-            <span className="v">
-              <span className={`dot ${selfModEnabled ? "err live" : "idle"}`} />{" "}
-              {selfModEnabled === null ? "Unavailable (desktop only)" : selfModEnabled ? "ENABLED" : "Disabled"}
-            </span>
-          </div>
-          {selfModEnabled !== null && (
-            <div style={{ maxWidth: 520, marginTop: 12 }}>
-              {verified ? (
-                <button className={`btn${selfModEnabled ? "" : " primary"}`} onClick={() => void onToggleSelfMod(!selfModEnabled)}>
-                  {selfModEnabled ? "Disable self-modification" : "Enable self-modification"}
-                </button>
-              ) : (
-                <p className="help">Unlock the owner session above to change this.</p>
-              )}
-              <p className="help" style={{ marginTop: 8 }}>
-                When enabled, Sable can change its own open-tier code autonomously (validated on an isolated
-                branch, reversible). Changes touching the Constitution — permissions, identity, privacy, egress —
-                always require your approval. Same as <span className="mono">/admin &lt;key&gt; selfmod on|off</span>.
+          {selfModEnabled === null ? (
+            <div className="kv">
+              <span className="k">Self-modification</span>
+              <span className="v">
+                <span className="dot idle" /> Unavailable (desktop only)
+              </span>
+            </div>
+          ) : (
+            <div style={{ maxWidth: 560 }}>
+              <div className="switch-row">
+                <label className={`switch${verified ? "" : " disabled"}`}>
+                  <input
+                    type="checkbox"
+                    checked={selfModEnabled}
+                    disabled={!verified}
+                    onChange={(e) => void onToggleSelfMod(e.target.checked)}
+                  />
+                  <span className="switch-track">
+                    <span className="switch-thumb" />
+                  </span>
+                </label>
+                <div className="switch-text">
+                  <div className="switch-title">
+                    Self-modification — <b>{selfModEnabled ? "On" : "Off"}</b>
+                  </div>
+                  <div className="switch-sub">
+                    {verified
+                      ? "Sable may change its own code."
+                      : "Unlock the owner session (Sable Identity, above) to change this."}
+                  </div>
+                </div>
+              </div>
+              <p className="help" style={{ marginTop: 12 }}>
+                When on, Sable can change its own <b>open-tier</b> code autonomously — every change is validated on
+                an isolated branch and kept only if it passes, and is fully reversible. Changes touching the
+                <b> Constitution</b> (permissions, identity, privacy, network) always stop for your approval.
+                Your choice here persists across restarts.
               </p>
             </div>
           )}
