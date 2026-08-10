@@ -2,7 +2,9 @@ import { describe, it, expect } from "vitest";
 import { Permission } from "@sable/shared";
 import { EventBus } from "../src/events/EventBus.js";
 import { PermissionManager, DenyByDefaultBroker } from "../src/permissions/PermissionManager.js";
-import { SelfModifier, type SelfEdit } from "../src/forge/SelfModifier.js";
+import { SelfModifier, type SelfEdit, type SelfModifyProvider } from "../src/forge/SelfModifier.js";
+import { SelfModifyTool } from "../src/forge/selfModifyTool.js";
+import { ToolRegistry } from "../src/tools/ToolRegistry.js";
 import type { MutationProvider } from "../src/forge/MutationProvider.js";
 import type { CheckName } from "../src/forge/Forge.js";
 
@@ -152,5 +154,42 @@ describe("SelfModifier lifecycle", () => {
     const res = await sm.apply(OPEN_EDIT, { summary: "adds egress", touches: ["network"] });
     expect(res.decision.tier).toBe("protected");
     expect(res.status).toBe("rejected");
+  });
+});
+
+describe("self_modify tool", () => {
+  it("requires SELF_MODIFY and forwards the proposal to the provider", async () => {
+    const calls: unknown[] = [];
+    const provider: SelfModifyProvider = {
+      async apply(proposal) {
+        calls.push(proposal);
+        return { status: "applied", decision: { tier: "open", requiresApproval: false, requiresValidation: true, autonomousDeployAllowed: true, reasons: [], protectedHits: [] }, branch: "forge/x", commit: "abc", detail: "ok" };
+      },
+    };
+    const tool = new SelfModifyTool(provider);
+    expect(tool.permissions).toContain(Permission.SELF_MODIFY);
+
+    const events = new EventBus();
+    const pm = new PermissionManager(events, { async request() { return true; } });
+    const reg = new ToolRegistry(events, pm);
+    reg.register(tool);
+    const res = await reg.execute("self_modify", {
+      summary: "improve agent",
+      edits: [{ path: "packages/core/src/agents/CodingAgent.ts", kind: "modify", content: "// x" }],
+    });
+    expect(res.ok).toBe(true);
+    expect((res.data as { status: string }).status).toBe("applied");
+    expect(calls).toHaveLength(1);
+  });
+
+  it("is denied by the registry without SELF_MODIFY approval", async () => {
+    const provider: SelfModifyProvider = { async apply() { throw new Error("should not be called"); } };
+    const events = new EventBus();
+    const pm = new PermissionManager(events, new DenyByDefaultBroker());
+    const reg = new ToolRegistry(events, pm);
+    reg.register(new SelfModifyTool(provider));
+    const res = await reg.execute("self_modify", { summary: "x", edits: [{ path: "a.ts", kind: "modify", content: "y" }] });
+    expect(res.ok).toBe(false);
+    expect(res.error).toBe("Permission denied");
   });
 });

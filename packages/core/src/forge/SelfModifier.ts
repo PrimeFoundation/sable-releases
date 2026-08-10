@@ -29,6 +29,16 @@ export type SelfEdit =
   | { path: string; kind: "modify" | "create"; content: string }
   | { path: string; kind: "delete" };
 
+/**
+ * The seam a host exposes so the model-driven loop can PROPOSE a self-change
+ * without holding any write power itself. In the desktop app this forwards to
+ * the main process, where the real SelfModifier + MutationProvider live; the
+ * renderer never touches disk. Absent outside the desktop shell.
+ */
+export interface SelfModifyProvider {
+  apply(proposal: { summary: string; edits: SelfEdit[]; touches?: RiskTag[]; checks?: CheckName[] }): Promise<SelfModResult>;
+}
+
 export type SelfModStatus = "applied" | "reverted" | "rejected" | "blocked";
 
 export interface SelfModResult {

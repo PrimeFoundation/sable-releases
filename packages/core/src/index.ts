@@ -108,8 +108,9 @@ export type {
   PolicyDecision,
 } from "./forge/policy.js";
 export { SelfModifier } from "./forge/SelfModifier.js";
-export type { SelfEdit, SelfModResult, SelfModStatus, ApplyOptions } from "./forge/SelfModifier.js";
+export type { SelfEdit, SelfModResult, SelfModStatus, ApplyOptions, SelfModifyProvider } from "./forge/SelfModifier.js";
 export type { MutationProvider } from "./forge/MutationProvider.js";
+export { SelfModifyTool } from "./forge/selfModifyTool.js";
 export type { Agent, AgentInput, AgentResult, AgentServices } from "./agents/Agent.js";
 
 export { SkillRegistry } from "./skills/SkillRegistry.js";

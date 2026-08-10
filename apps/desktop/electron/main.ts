@@ -4,6 +4,7 @@ import path from "node:path";
 import os from "node:os";
 import { fetchUrl, webSearch } from "./net.js";
 import * as forge from "./forge.js";
+import * as selfmod from "./selfmod.js";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 
@@ -89,6 +90,15 @@ ipcMain.handle("forge:listFiles", (_e, glob?: string) => forge.listFiles(glob));
 ipcMain.handle("forge:gitInfo", (_e, opts?: { limit?: number }) => forge.gitInfo(opts));
 ipcMain.handle("forge:diff", (_e, p?: string) => forge.diff(p));
 ipcMain.handle("forge:runCheck", (_e, check: string) => forge.runCheck(check));
+
+// Self-modification (Phase 3 activation). The renderer submits only a proposal;
+// classification, the owner-approval gate, isolation, validation, and rollback
+// all run here in main. Guarded by a master switch (default OFF).
+ipcMain.handle("forge:selfmod:apply", (_e, req: selfmod.ProposalRequest) => selfmod.applyProposal(req));
+ipcMain.handle("forge:selfmod:classify", (_e, edits: Parameters<typeof selfmod.classify>[0], touches?: Parameters<typeof selfmod.classify>[1]) => selfmod.classify(edits, touches));
+ipcMain.handle("forge:selfmod:isEnabled", () => selfmod.isEnabled());
+ipcMain.handle("forge:selfmod:setEnabled", (_e, v: boolean) => selfmod.setEnabled(v));
+ipcMain.handle("forge:selfmod:approvalResponse", (_e, id: number, approved: boolean) => selfmod.resolveApproval(id, approved));
 
 // Custom titlebar window controls. Resolve the window from the event sender
 // (robust against a stale module-level reference), falling back to mainWindow.

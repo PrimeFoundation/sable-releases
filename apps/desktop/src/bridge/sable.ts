@@ -8,6 +8,8 @@ import {
   type GitInfo,
   type CheckName,
   type CheckResult,
+  type SelfModifyProvider,
+  type SelfModResult,
 } from "@sable/core";
 import { LocalStorageAdapter } from "./LocalStorageAdapter";
 import { bundledSkills } from "../skills";
@@ -45,6 +47,29 @@ const forge: ForgeProvider | undefined =
     : undefined;
 
 /**
+ * Self-modification bridge — forwards a proposal to the main process, where the
+ * real SelfModifier + MutationProvider run. The renderer holds no write power;
+ * it can only submit a proposal and answer approval prompts. Absent in the
+ * browser preview, so the self_modify tool isn't registered there.
+ */
+const selfModify: SelfModifyProvider | undefined =
+  typeof window !== "undefined" && window.sableNative
+    ? { apply: (proposal) => window.sableNative!.selfmod.apply(proposal) as Promise<SelfModResult> }
+    : undefined;
+
+// Answer the main process's owner-approval prompts for PROTECTED self-changes.
+// Interim UI: a clear blocking confirm. (A dedicated in-app modal is a follow-up.)
+if (typeof window !== "undefined" && window.sableNative) {
+  window.sableNative.selfmod.onApprovalRequest((req) => {
+    const approved = window.confirm(
+      `Sable is requesting approval to modify a PROTECTED part of itself.\n\n${req.reason}\n\n` +
+        `Approve this change? (It will still be validated on an isolated branch before anything is kept.)`,
+    );
+    void window.sableNative!.selfmod.respondApproval(req.id, approved);
+  });
+}
+
+/**
  * The single Sable instance for this window.
  *
  * ARCHITECTURE SEAM: today the UI holds a SableCore directly (in-process). The
@@ -61,6 +86,7 @@ export const sable = new SableCore({
   env: {},
   net,
   forge,
+  selfModify,
   skills: bundledSkills,
 });
 

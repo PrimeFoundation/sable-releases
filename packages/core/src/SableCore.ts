@@ -40,6 +40,8 @@ import {
   SelfCheckTool,
 } from "./forge/tools.js";
 import type { ForgeProvider } from "./forge/Forge.js";
+import type { SelfModifyProvider } from "./forge/SelfModifier.js";
+import { SelfModifyTool } from "./forge/selfModifyTool.js";
 import { ContextManager } from "./context/ContextManager.js";
 import { TaskManager } from "./tasks/TaskManager.js";
 import { SkillRegistry } from "./skills/SkillRegistry.js";
@@ -67,6 +69,8 @@ export interface SableCoreOptions {
   skills?: { raw: string; source?: string }[];
   /** Privileged self-engineering access (the Forge). Enables self-inspection. */
   forge?: ForgeProvider;
+  /** Privileged self-modification (Phase 3). Enables the self_modify tool. */
+  selfModify?: SelfModifyProvider;
 }
 
 /**
@@ -160,6 +164,14 @@ export class SableCore {
         this.tools.register(new SelfCheckTool(options.forge));
       }
       this.agents.register(new ForgeAgent());
+    }
+
+    // Self-modification (Phase 3): the model can propose changes to Sable's own
+    // source. The tool declares SELF_MODIFY; all deeper enforcement (Constitution
+    // tiers, owner approval, master switch, isolation, validation, rollback)
+    // lives behind the provider in the privileged main process.
+    if (options.selfModify) {
+      this.tools.register(new SelfModifyTool(options.selfModify));
     }
 
     // Apply configured provider + any injected credentials.

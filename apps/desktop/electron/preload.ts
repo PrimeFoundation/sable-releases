@@ -43,6 +43,20 @@ export interface SableNative {
     diff(path?: string): Promise<unknown>;
     runCheck(check: string): Promise<unknown>;
   };
+  /**
+   * Self-modification — the ONLY surface is a high-level proposal call plus the
+   * owner-approval round-trip and audit stream. No raw file-write/commit crosses
+   * into the renderer; all of that stays in the main process behind the policy.
+   */
+  selfmod: {
+    apply(req: unknown): Promise<unknown>;
+    classify(edits: unknown, touches?: unknown): Promise<unknown>;
+    isEnabled(): Promise<boolean>;
+    setEnabled(v: boolean): Promise<boolean>;
+    respondApproval(id: number, approved: boolean): Promise<void>;
+    onApprovalRequest(cb: (req: { id: number; permission: string; reason: string }) => void): () => void;
+    onEvent(cb: (event: { type: string; payload: unknown }) => void): () => void;
+  };
 }
 
 const api: SableNative = {
@@ -60,6 +74,23 @@ const api: SableNative = {
     gitInfo: (opts) => ipcRenderer.invoke("forge:gitInfo", opts),
     diff: (p) => ipcRenderer.invoke("forge:diff", p),
     runCheck: (check) => ipcRenderer.invoke("forge:runCheck", check),
+  },
+  selfmod: {
+    apply: (req) => ipcRenderer.invoke("forge:selfmod:apply", req),
+    classify: (edits, touches) => ipcRenderer.invoke("forge:selfmod:classify", edits, touches),
+    isEnabled: () => ipcRenderer.invoke("forge:selfmod:isEnabled"),
+    setEnabled: (v) => ipcRenderer.invoke("forge:selfmod:setEnabled", v),
+    respondApproval: (id, approved) => ipcRenderer.invoke("forge:selfmod:approvalResponse", id, approved),
+    onApprovalRequest: (cb) => {
+      const h = (_e: unknown, req: { id: number; permission: string; reason: string }) => cb(req);
+      ipcRenderer.on("forge:selfmod:approvalRequest", h);
+      return () => ipcRenderer.removeListener("forge:selfmod:approvalRequest", h);
+    },
+    onEvent: (cb) => {
+      const h = (_e: unknown, event: { type: string; payload: unknown }) => cb(event);
+      ipcRenderer.on("forge:selfmod:event", h);
+      return () => ipcRenderer.removeListener("forge:selfmod:event", h);
+    },
   },
 };
 
