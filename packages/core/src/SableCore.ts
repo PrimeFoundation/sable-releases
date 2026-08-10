@@ -42,6 +42,7 @@ import {
 import type { ForgeProvider } from "./forge/Forge.js";
 import type { SelfModifyProvider } from "./forge/SelfModifier.js";
 import { SelfModifyTool } from "./forge/selfModifyTool.js";
+import { Sentinel, type SentinelStatus, type DetectedIssue } from "./forge/Sentinel.js";
 import { ContextManager } from "./context/ContextManager.js";
 import { TaskManager } from "./tasks/TaskManager.js";
 import { SkillRegistry } from "./skills/SkillRegistry.js";
@@ -101,6 +102,10 @@ export class SableCore {
   private readonly autoDetect: boolean;
   private creatorName: string | undefined;
   private readonly selfModify?: SelfModifyProvider;
+  private sentinel?: Sentinel;
+  private sentinelTimer?: ReturnType<typeof setInterval>;
+  /** How often the Sentinel attempts the next check (busy checks skip a tick). */
+  private readonly sentinelIntervalMs = 10_000;
   private activeProfile: ActiveProfileInfo = { id: OWNER_PROFILE_ID, displayName: "Owner", isOwner: true };
   private publicBio = "";
 
@@ -176,6 +181,17 @@ export class SableCore {
       this.tools.register(new SelfModifyTool(options.selfModify));
     }
 
+    // The Sentinel: continuous self-monitoring. Available whenever Sable can run
+    // its own checks. It stays stopped until the owner turns it on (persisted).
+    const forgeRunCheck = options.forge?.runCheck;
+    if (forgeRunCheck) {
+      this.sentinel = new Sentinel(
+        { runCheck: (c) => forgeRunCheck(c) },
+        this.events,
+        { checks: ["typecheck", "test"], onIssue: (issue) => this.onSentinelIssue(issue) },
+      );
+    }
+
     // Apply configured provider + any injected credentials.
     this.applyProviderConfig();
 
@@ -209,7 +225,48 @@ export class SableCore {
     await this.refreshActiveProfile();
     this.publicBio = await this.getPublicBio();
     await this.autodetectProvider();
+    // Resume continuous self-monitoring if the owner had it on.
+    if (this.sentinel && (await this.memory.getPref("sentinelEnabled", false))) {
+      this.startSentinel();
+    }
     this.refreshState();
+  }
+
+  // --- The Sentinel: continuous self-monitoring ---
+  sentinelAvailable(): boolean {
+    return this.sentinel !== undefined;
+  }
+  sentinelStatus(): SentinelStatus | undefined {
+    return this.sentinel?.status();
+  }
+  /** Start the always-on monitoring loop (owner-gated at the UI). Persisted. */
+  startSentinel(): void {
+    if (!this.sentinel || this.sentinel.isRunning) return;
+    this.sentinel.setRunning(true);
+    void this.memory.setPref("sentinelEnabled", true);
+    const tick = () => void this.sentinel!.tick();
+    this.sentinelTimer = setInterval(tick, this.sentinelIntervalMs);
+    tick(); // begin immediately, don't wait a full interval
+    this.logger.info("sentinel.started", { intervalMs: this.sentinelIntervalMs });
+  }
+  stopSentinel(): void {
+    if (!this.sentinel) return;
+    this.sentinel.setRunning(false);
+    if (this.sentinelTimer) clearInterval(this.sentinelTimer);
+    this.sentinelTimer = undefined;
+    void this.memory.setPref("sentinelEnabled", false);
+    this.logger.info("sentinel.stopped", {});
+  }
+
+  /**
+   * A fresh regression the Sentinel detected. It is always surfaced (event +
+   * log). Autonomous repair is deliberately NOT triggered here yet: writing a
+   * fix requires the model to reason about the failure, and doing that unattended
+   * is the next, owner-gated step. For now the owner sees the issue and can ask
+   * Sable to fix it (which runs the validated, reversible self-repair path).
+   */
+  private onSentinelIssue(issue: DetectedIssue): void {
+    this.logger.warn("sentinel.regression", { check: issue.check, at: issue.at });
   }
 
   /** The owner's single public identity statement (the only shareable fact). */

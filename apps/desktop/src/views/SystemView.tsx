@@ -1,5 +1,5 @@
 import { useState } from "react";
-import type { IdentitySummary, ProviderId, SystemStatus } from "@sable/core";
+import type { IdentitySummary, ProviderId, SentinelStatus, SystemStatus } from "@sable/core";
 import type { NativeInfo, SelfModEvent } from "../state/useSable";
 
 const PROVIDERS: { id: ProviderId; label: string; note: string }[] = [
@@ -26,6 +26,9 @@ interface Props {
   selfModEnabled: boolean | null;
   onToggleSelfMod: (on: boolean) => Promise<void>;
   selfModLog: SelfModEvent[];
+  sentinelStatus: SentinelStatus | null;
+  sentinelAvailable: boolean;
+  onToggleSentinel: (on: boolean) => void;
 }
 
 function fmtDate(t: number): string {
@@ -78,6 +81,9 @@ export function SystemView({
   selfModEnabled,
   onToggleSelfMod,
   selfModLog,
+  sentinelStatus,
+  sentinelAvailable,
+  onToggleSentinel,
 }: Props) {
   const current = (status?.model.provider ?? "mock") as ProviderId;
   const [provider, setProvider] = useState<ProviderId>(current);
@@ -375,6 +381,56 @@ export function SystemView({
                 <b> Constitution</b> (permissions, identity, privacy, network) always stop for your approval.
                 Your choice here persists across restarts.
               </p>
+            </div>
+          )}
+
+          {sentinelAvailable && (
+            <div style={{ marginTop: 18, maxWidth: 560 }}>
+              <div className="switch-row">
+                <label className="switch">
+                  <input
+                    type="checkbox"
+                    checked={sentinelStatus?.running ?? false}
+                    onChange={(e) => onToggleSentinel(e.target.checked)}
+                  />
+                  <span className="switch-track">
+                    <span className="switch-thumb" />
+                  </span>
+                </label>
+                <div className="switch-text">
+                  <div className="switch-title">
+                    Continuous self-monitoring (Sentinel) — <b>{sentinelStatus?.running ? "On" : "Off"}</b>
+                    {sentinelStatus?.checking && <span className="sentinel-live"> · checking {sentinelStatus.checking}…</span>}
+                  </div>
+                  <div className="switch-sub">
+                    {sentinelStatus?.running
+                      ? "Runs Sable's checks continuously (~every 10s) and flags any regression."
+                      : "Off — Sable is not watching itself right now."}
+                  </div>
+                </div>
+              </div>
+
+              {sentinelStatus && sentinelStatus.snapshots.length > 0 && (
+                <div className="sentinel-grid">
+                  {sentinelStatus.snapshots.map((s) => (
+                    <div className="sentinel-cell" key={s.check}>
+                      <span className={`dot ${s.ok ? "ok" : "err"}`} />
+                      <span className="mono">{s.check}</span>
+                      <span className="sentinel-cell-t">{s.ok ? "passing" : "FAILING"}</span>
+                    </div>
+                  ))}
+                  <div className="sentinel-cell">
+                    <span className="mono" style={{ color: "var(--text-mute)" }}>{sentinelStatus.cycles} checks run</span>
+                  </div>
+                </div>
+              )}
+              {sentinelStatus && sentinelStatus.issues.length > 0 && (
+                <p className="help" style={{ marginTop: 8, color: "var(--warn)" }}>
+                  {sentinelStatus.issues.length} detected issue{sentinelStatus.issues.length === 1 ? "" : "s"} — latest:{" "}
+                  <span className="mono">{sentinelStatus.issues[0].check}</span>. Ask Sable to fix it, or it will if
+                  self-modification is on.
+                </p>
+              )}
             </div>
           )}
 

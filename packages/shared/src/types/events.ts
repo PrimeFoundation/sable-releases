@@ -25,6 +25,10 @@ export type SableEventType =
   | "DEPLOY_APPLIED"
   | "DEPLOY_ROLLED_BACK"
   | "DEPLOY_REJECTED"
+  // Continuous self-monitoring (the Sentinel).
+  | "SENTINEL_STATE"
+  | "SENTINEL_CHECK"
+  | "SENTINEL_ISSUE"
   | "STATE_CHANGED"
   | "ERROR";
 

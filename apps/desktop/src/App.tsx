@@ -137,6 +137,9 @@ export function App() {
             selfModEnabled={s.selfModEnabled}
             onToggleSelfMod={s.toggleSelfMod}
             selfModLog={s.selfModLog}
+            sentinelStatus={s.sentinelStatus}
+            sentinelAvailable={s.sentinelAvailable}
+            onToggleSentinel={s.toggleSentinel}
           />
         )}
         </ErrorBoundary>

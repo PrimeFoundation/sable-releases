@@ -1568,6 +1568,32 @@ textarea {
   margin-top: 2px;
 }
 
+/* Sentinel (continuous self-monitoring) */
+.sentinel-live {
+  color: var(--crimson-bright);
+  font-weight: 400;
+}
+.sentinel-grid {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 12px;
+}
+.sentinel-cell {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  padding: 6px 11px;
+  border: 1px solid var(--line);
+  border-radius: var(--r);
+  font-size: 12px;
+  background: var(--panel);
+}
+.sentinel-cell-t {
+  color: var(--text-mute);
+  font-size: 11px;
+}
+
 /* Self-modification audit trail */
 .audit {
   display: flex;

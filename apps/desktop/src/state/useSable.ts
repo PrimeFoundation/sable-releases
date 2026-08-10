@@ -10,6 +10,7 @@ import type {
   Profile,
   ProviderId,
   SableEvent,
+  SentinelStatus,
   SystemStatus,
   Task,
 } from "@sable/core";
@@ -248,6 +249,22 @@ export function useSable() {
     setSelfModEnabled(Boolean(v));
   }, []);
 
+  // The Sentinel: continuous self-monitoring. Poll its status for a live view.
+  const [sentinelStatus, setSentinelStatus] = useState<SentinelStatus | null>(null);
+  const sentinelAvailable = useMemo(() => sable.sentinelAvailable(), []);
+  useEffect(() => {
+    if (!sentinelAvailable) return;
+    const poll = () => setSentinelStatus(sable.sentinelStatus() ?? null);
+    poll();
+    const id = setInterval(poll, 2000);
+    return () => clearInterval(id);
+  }, [sentinelAvailable]);
+  const toggleSentinel = useCallback((on: boolean) => {
+    if (on) sable.startSentinel();
+    else sable.stopSentinel();
+    setSentinelStatus(sable.sentinelStatus() ?? null);
+  }, []);
+
   const refreshConversations = useCallback(async () => {
     setConversations(await sable.listConversations());
   }, []);
@@ -472,6 +489,9 @@ export function useSable() {
     selfModLog,
     selfModEnabled,
     toggleSelfMod,
+    sentinelStatus,
+    sentinelAvailable,
+    toggleSentinel,
     tasks,
     profiles,
     activeProfile,
