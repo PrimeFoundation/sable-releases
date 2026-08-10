@@ -50,9 +50,8 @@ describe("SableCore orchestration", () => {
     expect(seen).toContain("MODEL_RESPONSE");
     expect(seen).toContain("AGENT_STARTED");
     expect(seen).toContain("AGENT_COMPLETED");
-    // The status keyword should have triggered the tool.
-    expect(seen).toContain("TOOL_STARTED");
-    expect(seen).toContain("TOOL_COMPLETED");
+    // Tool invocation is now model-driven (see toolcalling.test.ts); the demo
+    // provider answers directly, so no tool events are expected here.
   });
 
   it("stays alive and returns a graceful error when the provider fails", async () => {

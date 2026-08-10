@@ -1,6 +1,7 @@
+import type { ToolSpec } from "@sable/shared";
 import type { EventBus } from "../events/EventBus.js";
 import type { PermissionManager } from "../permissions/PermissionManager.js";
-import type { Tool, ToolContext, ToolResult } from "./Tool.js";
+import { toToolSpec, type Tool, type ToolContext, type ToolResult } from "./Tool.js";
 
 /**
  * Registry + guarded executor for tools. Enforces two gates before running
@@ -30,6 +31,11 @@ export class ToolRegistry {
 
   list(): Tool[] {
     return [...this.tools.values()];
+  }
+
+  /** Tool descriptions for a model's tool-calling API. */
+  specs(): ToolSpec[] {
+    return this.list().map(toToolSpec);
   }
 
   count(): number {

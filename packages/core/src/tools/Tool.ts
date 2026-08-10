@@ -1,5 +1,6 @@
 import type { z } from "zod";
-import { Permission } from "@sable/shared";
+import { Permission, type ToolSpec } from "@sable/shared";
+import { zodToJsonSchema } from "./jsonSchema.js";
 
 export interface ToolContext {
   traceId?: string;
@@ -26,15 +27,11 @@ export interface Tool<TInput = unknown> {
   execute(input: TInput, ctx: ToolContext): Promise<ToolResult>;
 }
 
-/** Convert a tool's zod schema into a loose JSON description for a model. */
-export function toToolSpec(tool: Tool): {
-  name: string;
-  description: string;
-  parameters: Record<string, unknown>;
-} {
+/** Describe a tool to a model's tool-calling API (name, description, JSON schema). */
+export function toToolSpec(tool: Tool): ToolSpec {
   return {
     name: tool.name,
     description: tool.description,
-    parameters: { type: "object", note: "described by the tool's zod schema" },
+    parameters: zodToJsonSchema(tool.schema),
   };
 }

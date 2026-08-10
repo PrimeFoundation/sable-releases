@@ -76,6 +76,7 @@ export class OllamaProvider implements ModelProvider {
         messages: this.toOllamaMessages(req),
         stream: false,
         options: this.options(req),
+        ...(req.tools?.length ? { tools: this.toOllamaTools(req.tools) } : {}),
       }),
       signal: ctx?.signal,
     });
@@ -85,18 +86,32 @@ export class OllamaProvider implements ModelProvider {
     }
     this.lastHealthy = true;
     const data = (await res.json()) as {
-      message?: { content?: string };
+      message?: { content?: string; tool_calls?: { function?: { name?: string; arguments?: unknown } }[] };
       prompt_eval_count?: number;
       eval_count?: number;
       done_reason?: string;
     };
+    const toolCalls = (data.message?.tool_calls ?? [])
+      .map((t) => ({
+        name: t.function?.name ?? "",
+        arguments: (t.function?.arguments as Record<string, unknown>) ?? {},
+      }))
+      .filter((t) => t.name);
     return {
       content: data.message?.content ?? "",
       provider: this.info.id,
       model: this.model,
-      finishReason: data.done_reason === "length" ? "length" : "stop",
+      finishReason: toolCalls.length ? "tool_calls" : data.done_reason === "length" ? "length" : "stop",
       usage: { promptTokens: data.prompt_eval_count, completionTokens: data.eval_count },
+      ...(toolCalls.length ? { toolCalls } : {}),
     };
+  }
+
+  private toOllamaTools(tools: NonNullable<ModelRequest["tools"]>): unknown[] {
+    return tools.map((t) => ({
+      type: "function",
+      function: { name: t.name, description: t.description, parameters: t.parameters },
+    }));
   }
 
   /** True token streaming over Ollama's newline-delimited JSON stream. */
