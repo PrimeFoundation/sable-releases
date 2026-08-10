@@ -21,8 +21,12 @@ export interface MutationProvider {
   writeFile(path: string, content: string): Promise<void>;
   /** Delete a file, confined to the repository. */
   deleteFile(path: string): Promise<void>;
-  /** Stage everything and commit on the current (work) branch. */
-  commitAll(message: string): Promise<{ hash: string }>;
+  /**
+   * Stage exactly the given paths (and no others) and commit on the current
+   * (work) branch. Staging is scoped to the edit set so an unrelated stray file
+   * can never be swept into a self-modification commit.
+   */
+  commit(message: string, paths: string[]): Promise<{ hash: string }>;
   /** Run one whitelisted validation check (reuses the Forge runner). */
   runCheck(check: CheckName): Promise<CheckResult>;
   /** Switch back to a branch (used to leave the isolated work branch). */

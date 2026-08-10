@@ -30,8 +30,8 @@ function mockMutation(opts?: { failCheck?: CheckName; throwOnWrite?: boolean }) 
       files.delete(path);
       log.push(`delete:${path}`);
     },
-    async commitAll() {
-      log.push("commit");
+    async commit(_message: string, paths: string[]) {
+      log.push(`commit:${paths.join(",")}`);
       return { hash: "abc1234" };
     },
     async runCheck(check) {
@@ -75,7 +75,7 @@ describe("SelfModifier lifecycle", () => {
       "write:packages/core/src/agents/CodingAgent.ts",
       "check:typecheck",
       "check:test",
-      "commit",
+      "commit:packages/core/src/agents/CodingAgent.ts",
       "switch:master",
     ]);
     expect(m.branch).toBe("master");
@@ -101,7 +101,7 @@ describe("SelfModifier lifecycle", () => {
     const res = await sm.apply(PROTECTED_EDIT, { summary: "touch permissions" });
     expect(res.decision.tier).toBe("protected");
     expect(res.status).toBe("applied");
-    expect(m.log).toContain("commit");
+    expect(m.log.some((l) => l.startsWith("commit"))).toBe(true);
   });
 
   it("protected change is rejected when the owner denies approval", async () => {

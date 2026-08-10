@@ -124,7 +124,7 @@ export class SelfModifier {
         }
       }
 
-      const { hash } = await this.mutation.commitAll(commitMessage(opts.summary, decision));
+      const { hash } = await this.mutation.commit(commitMessage(opts.summary, decision), edits.map((e) => e.path));
       // Leave the validated change on its isolated branch; return to base so the
       // working checkout is untouched until a later, separate deploy step.
       await this.mutation.switchBranch(base);
