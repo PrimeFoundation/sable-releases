@@ -66,6 +66,19 @@ export function stopSpeaking(): void {
   if (isTTSAvailable()) window.speechSynthesis.cancel();
 }
 
+/**
+ * Pause/resume mid-utterance — the core of echo-robust barge-in. On a suspected
+ * interruption we pause (Sable goes instantly silent), confirm in the quiet, then
+ * either cancel for real or resume where we left off. Works regardless of whether
+ * the device has hardware echo cancellation.
+ */
+export function pauseSpeaking(): void {
+  if (isTTSAvailable() && window.speechSynthesis.speaking) window.speechSynthesis.pause();
+}
+export function resumeSpeaking(): void {
+  if (isTTSAvailable() && window.speechSynthesis.paused) window.speechSynthesis.resume();
+}
+
 export function isSpeaking(): boolean {
   return isTTSAvailable() && window.speechSynthesis.speaking;
 }
@@ -99,6 +112,8 @@ export interface Conversation {
   stop(): void;
   suspend(): void;
   resume(): void;
+  /** Tell the loop Sable is speaking so it can listen for barge-in instead of muting. */
+  setSpeaking(on: boolean): void;
 }
 
 /**
@@ -171,6 +186,12 @@ export function startConversation(onFinal: (text: string) => void): Conversation
       } catch {
         /* ignore */
       }
+    },
+    setSpeaking(on: boolean) {
+      // The Web Speech fallback has no echo handling, so keep the old behavior:
+      // mute while Sable speaks, listen again after. (Whisper does true barge-in.)
+      if (on) this.suspend();
+      else this.resume();
     },
   };
 }

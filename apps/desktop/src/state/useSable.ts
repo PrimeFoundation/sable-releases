@@ -23,7 +23,7 @@ export interface PendingSelfMod {
   reason: string;
 }
 import { sable, nativeInfo } from "../bridge/sable";
-import { speak, stopSpeaking, isTTSAvailable, type Conversation as VoiceLoop } from "../voice/speech";
+import { speak, stopSpeaking, pauseSpeaking, resumeSpeaking, isTTSAvailable, type Conversation as VoiceLoop } from "../voice/speech";
 import { startWhisperConversation, isWhisperSupported, type STTStatus } from "../voice/whisper";
 
 export interface ActivityItem {
@@ -73,6 +73,8 @@ export function useSable() {
   const [speaking, setSpeaking] = useState(false);
   const voiceRef = useRef(voiceMode);
   voiceRef.current = voiceMode;
+  const speakingRef = useRef(speaking);
+  speakingRef.current = speaking;
   const convRef = useRef<VoiceLoop | null>(null);
   const [voiceStatus, setVoiceStatus] = useState<STTStatus>("idle");
   const [voiceError, setVoiceError] = useState<string>("");
@@ -263,15 +265,16 @@ export function useSable() {
         await refreshMemories();
         setSending(false);
       }
-      // Hands-free: Sable speaks its answer, pausing the mic so it doesn't hear
-      // itself, then resumes listening when it finishes.
+      // Hands-free: Sable speaks its answer while STILL listening, so you can
+      // barge in. The mic loop raises its gate during speech and confirms any
+      // interruption in silence (pause-then-confirm) — see the loop wiring below.
       if (reply && voiceRef.current && !reply.metadata?.error) {
-        convRef.current?.suspend();
         setSpeaking(true);
+        convRef.current?.setSpeaking(true);
         speak(reply.content, {
           onEnd: () => {
             setSpeaking(false);
-            convRef.current?.resume();
+            convRef.current?.setSpeaking(false);
           },
         });
       }
@@ -296,9 +299,26 @@ export function useSable() {
     if (voiceMode && sttAvailable) {
       setVoiceError("");
       void startWhisperConversation(
-        (text) => void sendRef.current(text),
+        // A completed utterance. If it lands while Sable is speaking, it's a
+        // confirmed barge-in: stop speaking for real, then handle the words.
+        (text) => {
+          if (speakingRef.current) {
+            stopSpeaking();
+            setSpeaking(false);
+            convRef.current?.setSpeaking(false);
+          }
+          void sendRef.current(text);
+        },
         (st) => setVoiceStatus(st),
         (detail) => setVoiceError(detail),
+        // Suspected barge-in: go silent immediately so we can confirm in the quiet.
+        () => {
+          if (speakingRef.current) pauseSpeaking();
+        },
+        // False alarm (echo/noise): pick up where Sable left off.
+        () => {
+          if (speakingRef.current) resumeSpeaking();
+        },
       ).then((c) => {
         if (cancelled) {
           c?.stop();

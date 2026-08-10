@@ -18,11 +18,20 @@ export function isWhisperSupported(): boolean {
 const SILENCE_RMS = 0.008; // below this = silence
 const SILENCE_HANG_S = 0.7; // silence this long ends an utterance
 const MIN_UTTERANCE_S = 0.35; // ignore blips shorter than this
+// While Sable is speaking we keep listening for barge-in, but with a higher gate
+// (so residual speaker audio doesn't trigger) and a minimum voiced run before we
+// count it as "the user cut in" — that's when we stop Sable and take over.
+const BARGE_RMS = 0.02;
+const BARGE_MIN_S = 0.14;
 
 export async function startWhisperConversation(
   onFinal: (text: string) => void,
   onStatus: (s: STTStatus) => void,
   onError?: (detail: string) => void,
+  /** Suspected barge-in: the user may have started talking over Sable. */
+  onSpeechStart?: () => void,
+  /** The suspected barge-in turned out to be nothing real (echo/noise). */
+  onSpeechAbort?: () => void,
 ): Promise<Conversation | null> {
   if (!isWhisperSupported()) {
     onError?.("This environment has no microphone API (navigator.mediaDevices).");
@@ -93,18 +102,28 @@ export async function startWhisperConversation(
 
   let active = true;
   let suspended = false;
+  let speaking = false; // Sable is talking; keep listening for barge-in
   let busy = false;
   let voiced = false;
   let silenceSamples = 0;
+  let voicedRun = 0;
+  let startFired = false;
   let chunks: Float32Array[] = [];
 
   const finalize = async () => {
     const captured = chunks;
     const total = captured.reduce((n, c) => n + c.length, 0);
+    const wasBarge = startFired; // did we signal a suspected barge-in for this?
     chunks = [];
     voiced = false;
     silenceSamples = 0;
-    if (busy || total < rate * MIN_UTTERANCE_S) return;
+    voicedRun = 0;
+    startFired = false;
+    // Too short to be a real utterance — if we'd flagged a barge-in, retract it.
+    if (busy || total < rate * MIN_UTTERANCE_S) {
+      if (wasBarge) onSpeechAbort?.();
+      return;
+    }
     busy = true;
     onStatus("transcribing");
     const audio = new Float32Array(total);
@@ -113,13 +132,19 @@ export async function startWhisperConversation(
       audio.set(c, o);
       o += c.length;
     }
+    let real = false;
     try {
       const out = await transcriber(audio);
       const t = (out.text || "").trim();
-      if (t && !/^[\[(]?\s*(blank_audio|inaudible|music|silence|\.)\s*[\])]?$/i.test(t)) onFinal(t);
+      if (t && !/^[\[(]?\s*(blank_audio|inaudible|music|silence|\.)\s*[\])]?$/i.test(t)) {
+        real = true;
+        onFinal(t);
+      }
     } catch {
       /* skip this utterance */
     }
+    // A flagged barge-in that produced no real words was a false alarm.
+    if (wasBarge && !real) onSpeechAbort?.();
     busy = false;
     onStatus(active && !suspended ? "listening" : "idle");
   };
@@ -130,13 +155,23 @@ export async function startWhisperConversation(
     let sum = 0;
     for (let i = 0; i < input.length; i++) sum += input[i]! * input[i]!;
     const rms = Math.sqrt(sum / input.length);
-    if (rms > SILENCE_RMS) {
+    // Higher gate while Sable speaks, so its own (echo-cancelled) audio doesn't
+    // count — only a real, sustained voice cuts in.
+    const gate = speaking ? BARGE_RMS : SILENCE_RMS;
+    if (rms > gate) {
       voiced = true;
       silenceSamples = 0;
+      voicedRun += input.length;
       chunks.push(new Float32Array(input));
+      // The user has genuinely started talking — signal barge-in once.
+      if (!startFired && voicedRun > rate * BARGE_MIN_S) {
+        startFired = true;
+        onSpeechStart?.();
+      }
     } else if (voiced) {
       chunks.push(new Float32Array(input));
       silenceSamples += input.length;
+      voicedRun = 0;
       if (silenceSamples > rate * SILENCE_HANG_S) void finalize();
     }
   };
@@ -162,13 +197,28 @@ export async function startWhisperConversation(
       suspended = true;
       chunks = [];
       voiced = false;
+      voicedRun = 0;
+      startFired = false;
       onStatus("idle");
     },
     resume() {
       suspended = false;
       chunks = [];
       voiced = false;
+      voicedRun = 0;
+      startFired = false;
       onStatus("listening");
+    },
+    setSpeaking(on: boolean) {
+      // Keep the mic live while Sable talks so the user can barge in; just raise
+      // the gate and reset any partial capture from the moment speech starts.
+      speaking = on;
+      if (on) {
+        chunks = [];
+        voiced = false;
+        voicedRun = 0;
+        startFired = false;
+      }
     },
   };
 }
