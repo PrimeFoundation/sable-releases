@@ -19,9 +19,9 @@ export function isWhisperSupported(): boolean {
 // across voice off/on toggles so re-enabling is instant instead of reloading.
 let cachedTranscriber: ((audio: Float32Array) => Promise<{ text: string }>) | null = null;
 
-const SILENCE_RMS = 0.008; // below this = silence
-const SILENCE_HANG_S = 0.7; // silence this long ends an utterance
-const MIN_UTTERANCE_S = 0.35; // ignore blips shorter than this
+const SILENCE_RMS = 0.006; // below this = silence (more sensitive for close mics)
+const SILENCE_HANG_S = 0.6; // silence this long ends an utterance
+const MIN_UTTERANCE_S = 0.3; // ignore blips shorter than this
 // While Sable is speaking we keep listening for barge-in, but with a higher gate
 // (so residual speaker audio doesn't trigger) and a minimum voiced run before we
 // count it as "the user cut in" — that's when we stop Sable and take over.

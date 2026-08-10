@@ -25,7 +25,19 @@ export default defineConfig({
       },
       preload: {
         input: "electron/preload.ts",
-        vite: { build: { outDir: "dist-electron", rollupOptions: { external: ["electron"] } } },
+        vite: {
+          build: {
+            outDir: "dist-electron",
+            rollupOptions: {
+              external: ["electron"],
+              // Emit CommonJS with a .cjs extension. A ".mjs" preload is loaded as
+              // an ES module, where `require` is undefined — the preload would
+              // throw and window.sableNative would never be exposed. .cjs is the
+              // reliable format for an Electron preload.
+              output: { format: "cjs", entryFileNames: "preload.cjs" },
+            },
+          },
+        },
       },
     }),
     // NOTE: vite-plugin-electron-renderer intentionally omitted — it forces Node

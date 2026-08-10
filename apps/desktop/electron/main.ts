@@ -30,7 +30,7 @@ function createWindow(): void {
     titleBarStyle: "hidden",
     autoHideMenuBar: true,
     webPreferences: {
-      preload: path.join(__dirname, "preload.mjs"),
+      preload: path.join(__dirname, "preload.cjs"),
       contextIsolation: true,
       nodeIntegration: false,
       sandbox: false,
@@ -57,8 +57,10 @@ function createWindow(): void {
   });
 
   if (DEV_SERVER_URL) {
+    console.log("[sable] loading DEV SERVER:", DEV_SERVER_URL);
     void mainWindow.loadURL(DEV_SERVER_URL);
   } else {
+    console.log("[sable] loading BUILT renderer:", path.join(RENDERER_DIST, "index.html"));
     void mainWindow.loadFile(path.join(RENDERER_DIST, "index.html"));
   }
 }
