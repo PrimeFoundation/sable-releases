@@ -29,6 +29,8 @@ interface Props {
   sentinelStatus: SentinelStatus | null;
   sentinelAvailable: boolean;
   onToggleSentinel: (on: boolean) => void;
+  autoRepairEnabled: boolean;
+  onToggleAutoRepair: (on: boolean) => Promise<void>;
 }
 
 function fmtDate(t: number): string {
@@ -84,6 +86,8 @@ export function SystemView({
   sentinelStatus,
   sentinelAvailable,
   onToggleSentinel,
+  autoRepairEnabled,
+  onToggleAutoRepair,
 }: Props) {
   const current = (status?.model.provider ?? "mock") as ProviderId;
   const [provider, setProvider] = useState<ProviderId>(current);
@@ -427,10 +431,35 @@ export function SystemView({
               {sentinelStatus && sentinelStatus.issues.length > 0 && (
                 <p className="help" style={{ marginTop: 8, color: "var(--warn)" }}>
                   {sentinelStatus.issues.length} detected issue{sentinelStatus.issues.length === 1 ? "" : "s"} — latest:{" "}
-                  <span className="mono">{sentinelStatus.issues[0].check}</span>. Ask Sable to fix it, or it will if
-                  self-modification is on.
+                  <span className="mono">{sentinelStatus.issues[0].check}</span>.
                 </p>
               )}
+
+              <div className="switch-row" style={{ marginTop: 16 }}>
+                <label className={`switch${verified && selfModEnabled ? "" : " disabled"}`}>
+                  <input
+                    type="checkbox"
+                    checked={autoRepairEnabled}
+                    disabled={!verified || !selfModEnabled}
+                    onChange={(e) => void onToggleAutoRepair(e.target.checked)}
+                  />
+                  <span className="switch-track">
+                    <span className="switch-thumb" />
+                  </span>
+                </label>
+                <div className="switch-text">
+                  <div className="switch-title">
+                    Full-auto self-repair — <b>{autoRepairEnabled ? "On" : "Off"}</b>
+                  </div>
+                  <div className="switch-sub">
+                    {!selfModEnabled
+                      ? "Requires self-modification (above) to be on."
+                      : !verified
+                        ? "Unlock the owner session to change this."
+                        : "On a detected regression, Sable fixes it and ships it — no approval. Every fix must survive typecheck + the suite run twice + build on an isolated branch, then re-validate on deploy, or it's discarded."}
+                  </div>
+                </div>
+              </div>
             </div>
           )}
 

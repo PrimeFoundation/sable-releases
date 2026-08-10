@@ -140,6 +140,8 @@ export function App() {
             sentinelStatus={s.sentinelStatus}
             sentinelAvailable={s.sentinelAvailable}
             onToggleSentinel={s.toggleSentinel}
+            autoRepairEnabled={s.autoRepairEnabled}
+            onToggleAutoRepair={s.toggleAutoRepair}
           />
         )}
         </ErrorBoundary>

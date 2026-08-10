@@ -117,6 +117,8 @@ export { Deployer } from "./forge/Deployer.js";
 export type { DeployResult, DeployStatus, DeployOptions } from "./forge/Deployer.js";
 export { Sentinel } from "./forge/Sentinel.js";
 export type { SentinelStatus, CheckSnapshot, DetectedIssue } from "./forge/Sentinel.js";
+export { AutoRepair } from "./forge/AutoRepair.js";
+export type { RepairResult, RepairStatus, FixProposer, AutoRepairOptions } from "./forge/AutoRepair.js";
 export type { Agent, AgentInput, AgentResult, AgentServices } from "./agents/Agent.js";
 
 export { SkillRegistry } from "./skills/SkillRegistry.js";

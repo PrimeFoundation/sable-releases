@@ -43,6 +43,9 @@ import type { ForgeProvider } from "./forge/Forge.js";
 import type { SelfModifyProvider } from "./forge/SelfModifier.js";
 import { SelfModifyTool } from "./forge/selfModifyTool.js";
 import { Sentinel, type SentinelStatus, type DetectedIssue } from "./forge/Sentinel.js";
+import { AutoRepair } from "./forge/AutoRepair.js";
+import { extractReferences, primarySuspects } from "./forge/diagnose.js";
+import type { SelfEdit } from "./forge/SelfModifier.js";
 import { ContextManager } from "./context/ContextManager.js";
 import { TaskManager } from "./tasks/TaskManager.js";
 import { SkillRegistry } from "./skills/SkillRegistry.js";
@@ -102,7 +105,11 @@ export class SableCore {
   private readonly autoDetect: boolean;
   private creatorName: string | undefined;
   private readonly selfModify?: SelfModifyProvider;
+  private readonly forge?: ForgeProvider;
   private sentinel?: Sentinel;
+  private autoRepair?: AutoRepair;
+  private autoRepairEnabled = false;
+  private repairing = false;
   private sentinelTimer?: ReturnType<typeof setInterval>;
   /** How often the Sentinel attempts the next check (busy checks skip a tick). */
   private readonly sentinelIntervalMs = 10_000;
@@ -160,6 +167,7 @@ export class SableCore {
     // provider; Phase 2 (developer awareness) tools register only if the provider
     // implements those optional capabilities.
     if (options.forge) {
+      this.forge = options.forge;
       this.tools.register(new InspectProjectTool(options.forge));
       this.tools.register(new SearchCodeTool(options.forge));
       this.tools.register(new ReadSourceTool(options.forge));
@@ -179,6 +187,13 @@ export class SableCore {
     if (options.selfModify) {
       this.selfModify = options.selfModify;
       this.tools.register(new SelfModifyTool(options.selfModify));
+      // Full-auto self-healing: propose a fix with the model, then let the rigor
+      // gauntlet in AutoRepair decide whether it ships.
+      this.autoRepair = new AutoRepair(
+        (issue) => this.proposeRepairEdits(issue),
+        options.selfModify,
+        this.events,
+      );
     }
 
     // The Sentinel: continuous self-monitoring. Available whenever Sable can run
@@ -225,7 +240,8 @@ export class SableCore {
     await this.refreshActiveProfile();
     this.publicBio = await this.getPublicBio();
     await this.autodetectProvider();
-    // Resume continuous self-monitoring if the owner had it on.
+    // Resume continuous self-monitoring + full-auto repair if the owner had them on.
+    this.autoRepairEnabled = await this.memory.getPref("autoRepairEnabled", false);
     if (this.sentinel && (await this.memory.getPref("sentinelEnabled", false))) {
       this.startSentinel();
     }
@@ -259,14 +275,98 @@ export class SableCore {
   }
 
   /**
-   * A fresh regression the Sentinel detected. It is always surfaced (event +
-   * log). Autonomous repair is deliberately NOT triggered here yet: writing a
-   * fix requires the model to reason about the failure, and doing that unattended
-   * is the next, owner-gated step. For now the owner sees the issue and can ask
-   * Sable to fix it (which runs the validated, reversible self-repair path).
+   * A fresh regression the Sentinel detected. Always surfaced (event + log). If
+   * the owner has enabled full-auto repair (and self-modification is on), hand it
+   * to AutoRepair: the model proposes a fix, the rigor gauntlet decides if it
+   * ships. Serialized via `repairing` so overlapping regressions don't stack
+   * concurrent self-modifications.
    */
   private onSentinelIssue(issue: DetectedIssue): void {
     this.logger.warn("sentinel.regression", { check: issue.check, at: issue.at });
+    if (!this.autoRepairEnabled || !this.autoRepair || this.repairing) return;
+    this.repairing = true;
+    void this.autoRepair
+      .repair(issue)
+      .then((res) => this.logger.info("autorepair.result", { check: res.check, status: res.status }))
+      .catch(() => {})
+      .finally(() => { this.repairing = false; });
+  }
+
+  /** Enable/disable full-auto repair (owner-gated at the UI). Persisted. */
+  async setAutoRepair(on: boolean): Promise<void> {
+    this.autoRepairEnabled = on;
+    await this.memory.setPref("autoRepairEnabled", on);
+    this.events.emit("STATE_CHANGED", { autoRepair: on });
+  }
+  isAutoRepairEnabled(): boolean {
+    return this.autoRepairEnabled;
+  }
+
+  /**
+   * Model-driven fix generation for a detected regression. Reads the implicated
+   * source (source files first, not the test), asks the active model for the
+   * corrected full file content(s) as JSON, and returns them as edits. Defensive:
+   * returns null on any failure so a bad/absent model never breaks the loop.
+   */
+  private async proposeRepairEdits(issue: DetectedIssue): Promise<SelfEdit[] | null> {
+    if (!this.forge?.readSource) return null;
+    const provider = this.providers.active();
+    if (!provider.isReady()) return null;
+
+    const refs = primarySuspects(extractReferences(issue.output))
+      .filter((r) => !r.isTest)
+      .slice(0, 2);
+    if (refs.length === 0) return null;
+
+    const files: { path: string; content: string }[] = [];
+    for (const r of refs) {
+      try {
+        const src = await this.forge.readSource(r.path);
+        files.push({ path: src.path, content: src.content });
+      } catch {
+        /* skip unreadable */
+      }
+    }
+    if (files.length === 0) return null;
+
+    const system =
+      "You are Sable's self-repair engine. A validation check has failed. Fix the ROOT CAUSE with the " +
+      "smallest change. Respond with ONLY a JSON array of the files you are changing, each as " +
+      '{"path": "<repo-relative path>", "content": "<the ENTIRE corrected file>"}. No prose, no markdown fences.';
+    const user =
+      `Failed check: ${issue.check}\n\nOutput:\n${issue.output}\n\n` +
+      files.map((f) => `--- ${f.path} ---\n${f.content}`).join("\n\n") +
+      `\n\nReturn the corrected file(s) as the JSON array described.`;
+
+    try {
+      const res = await provider.complete({ messages: [{ role: "user", content: user }], system, temperature: 0.1 });
+      const edits = this.parseRepairEdits(res.content, new Set(files.map((f) => f.path)));
+      return edits.length ? edits : null;
+    } catch {
+      return null;
+    }
+  }
+
+  /** Parse a model response into safe edits: only files it was shown, non-empty. */
+  private parseRepairEdits(text: string, allowed: Set<string>): SelfEdit[] {
+    const m = text.match(/\[[\s\S]*\]/); // first JSON array in the response
+    if (!m) return [];
+    let arr: unknown;
+    try {
+      arr = JSON.parse(m[0]);
+    } catch {
+      return [];
+    }
+    if (!Array.isArray(arr)) return [];
+    const out: SelfEdit[] = [];
+    for (const item of arr) {
+      const path = (item as { path?: unknown }).path;
+      const content = (item as { content?: unknown }).content;
+      if (typeof path === "string" && typeof content === "string" && content.trim() && allowed.has(path)) {
+        out.push({ path, kind: "modify", content });
+      }
+    }
+    return out;
   }
 
   /** The owner's single public identity statement (the only shareable fact). */

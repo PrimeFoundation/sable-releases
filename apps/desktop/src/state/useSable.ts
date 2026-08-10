@@ -251,10 +251,14 @@ export function useSable() {
 
   // The Sentinel: continuous self-monitoring. Poll its status for a live view.
   const [sentinelStatus, setSentinelStatus] = useState<SentinelStatus | null>(null);
+  const [autoRepairEnabled, setAutoRepairEnabled] = useState(false);
   const sentinelAvailable = useMemo(() => sable.sentinelAvailable(), []);
   useEffect(() => {
     if (!sentinelAvailable) return;
-    const poll = () => setSentinelStatus(sable.sentinelStatus() ?? null);
+    const poll = () => {
+      setSentinelStatus(sable.sentinelStatus() ?? null);
+      setAutoRepairEnabled(sable.isAutoRepairEnabled());
+    };
     poll();
     const id = setInterval(poll, 2000);
     return () => clearInterval(id);
@@ -263,6 +267,10 @@ export function useSable() {
     if (on) sable.startSentinel();
     else sable.stopSentinel();
     setSentinelStatus(sable.sentinelStatus() ?? null);
+  }, []);
+  const toggleAutoRepair = useCallback(async (on: boolean) => {
+    await sable.setAutoRepair(on);
+    setAutoRepairEnabled(sable.isAutoRepairEnabled());
   }, []);
 
   const refreshConversations = useCallback(async () => {
@@ -492,6 +500,8 @@ export function useSable() {
     sentinelStatus,
     sentinelAvailable,
     toggleSentinel,
+    autoRepairEnabled,
+    toggleAutoRepair,
     tasks,
     profiles,
     activeProfile,

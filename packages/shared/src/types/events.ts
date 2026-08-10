@@ -29,6 +29,8 @@ export type SableEventType =
   | "SENTINEL_STATE"
   | "SENTINEL_CHECK"
   | "SENTINEL_ISSUE"
+  | "AUTO_REPAIR_STARTED"
+  | "AUTO_REPAIR_DONE"
   | "STATE_CHANGED"
   | "ERROR";
 
