@@ -100,6 +100,7 @@ export class SableCore {
   private lastState: ConnectionState | null = null;
   private readonly autoDetect: boolean;
   private creatorName: string | undefined;
+  private readonly selfModify?: SelfModifyProvider;
   private activeProfile: ActiveProfileInfo = { id: OWNER_PROFILE_ID, displayName: "Owner", isOwner: true };
   private publicBio = "";
 
@@ -171,6 +172,7 @@ export class SableCore {
     // tiers, owner approval, master switch, isolation, validation, rollback)
     // lives behind the provider in the privileged main process.
     if (options.selfModify) {
+      this.selfModify = options.selfModify;
       this.tools.register(new SelfModifyTool(options.selfModify));
     }
 
@@ -480,6 +482,24 @@ export class SableCore {
         const lines = entries.map((e) => `• [${e.category}·${e.visibility}] ${e.text}`).join("\n");
         return `🧠 Learned memory for ${this.activeProfile.displayName} (${entries.length}):\n${lines}`;
       }
+      case "selfmod": {
+        if (!this.selfModify?.setEnabled || !this.selfModify?.isEnabled) {
+          return "Self-modification is unavailable in this environment (desktop app only).";
+        }
+        const arg = cmd.args.trim().toLowerCase();
+        if (arg === "on" || arg === "enable") {
+          const on = await this.selfModify.setEnabled(true);
+          return on
+            ? "🔧 Self-modification ENABLED. Open-tier changes now apply autonomously (validated on an isolated branch); protected changes still require your approval. Turn off with /admin <key> selfmod off."
+            : "Could not enable self-modification.";
+        }
+        if (arg === "off" || arg === "disable") {
+          await this.selfModify.setEnabled(false);
+          return "🔒 Self-modification DISABLED. Sable will not change its own code until you enable it again.";
+        }
+        const enabled = await this.selfModify.isEnabled();
+        return `Self-modification is currently ${enabled ? "ENABLED" : "DISABLED"}. Use /admin <key> selfmod on|off to change it.`;
+      }
       case "help":
       default:
         return [
@@ -488,7 +508,8 @@ export class SableCore {
           "• /admin <key> forget <text> — remove one memory",
           "• /admin <key> remember [category] <text> — add a memory",
           "• /admin <key> wipe memory — erase all learned memory",
-          "Sable never forgets on its own; only these commands change memory.",
+          "• /admin <key> selfmod on|off|status — master switch for self-modification",
+          "Sable never forgets or rewrites itself on its own; only these commands change that.",
         ].join("\n");
     }
   }

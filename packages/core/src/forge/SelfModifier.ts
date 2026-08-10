@@ -37,6 +37,10 @@ export type SelfEdit =
  */
 export interface SelfModifyProvider {
   apply(proposal: { summary: string; edits: SelfEdit[]; touches?: RiskTag[]; checks?: CheckName[] }): Promise<SelfModResult>;
+  /** Read the master switch (whether self-modification is enabled at all). */
+  isEnabled?(): Promise<boolean>;
+  /** Flip the master switch. Owner-only in practice (admin-gated). */
+  setEnabled?(v: boolean): Promise<boolean>;
 }
 
 export type SelfModStatus = "applied" | "reverted" | "rejected" | "blocked";

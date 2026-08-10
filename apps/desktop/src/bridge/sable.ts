@@ -54,7 +54,11 @@ const forge: ForgeProvider | undefined =
  */
 const selfModify: SelfModifyProvider | undefined =
   typeof window !== "undefined" && window.sableNative
-    ? { apply: (proposal) => window.sableNative!.selfmod.apply(proposal) as Promise<SelfModResult> }
+    ? {
+        apply: (proposal) => window.sableNative!.selfmod.apply(proposal) as Promise<SelfModResult>,
+        isEnabled: () => window.sableNative!.selfmod.isEnabled(),
+        setEnabled: (v) => window.sableNative!.selfmod.setEnabled(v),
+      }
     : undefined;
 
 // Answer the main process's owner-approval prompts for PROTECTED self-changes.

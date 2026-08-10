@@ -17,7 +17,15 @@ import { MEMORY_CATEGORIES } from "../memory/MemorySystem.js";
  */
 export const ADMIN_PREFIX = "/admin";
 
-export type AdminAction = "forget" | "remember" | "wipe" | "list" | "lock" | "help" | "unknown";
+export type AdminAction =
+  | "forget"
+  | "remember"
+  | "wipe"
+  | "list"
+  | "lock"
+  | "selfmod"
+  | "help"
+  | "unknown";
 
 export interface AdminCommand {
   isAdmin: boolean;
@@ -40,6 +48,7 @@ export function parseAdminCommand(text: string): AdminCommand {
   else if (actionWord === "wipe" || actionWord === "clear") action = "wipe";
   else if (actionWord === "list" || actionWord === "memories") action = "list";
   else if (actionWord === "lock") action = "lock";
+  else if (actionWord === "selfmod" || actionWord === "self-modify") action = "selfmod";
   else if (actionWord === "help" || actionWord === "") action = "help";
 
   let args = rest.slice(actionWord.length).trim();
