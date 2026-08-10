@@ -1,6 +1,6 @@
 import { useState } from "react";
 import type { IdentitySummary, ProviderId, SystemStatus } from "@sable/core";
-import type { NativeInfo } from "../state/useSable";
+import type { NativeInfo, SelfModEvent } from "../state/useSable";
 
 const PROVIDERS: { id: ProviderId; label: string; note: string }[] = [
   { id: "ollama", label: "Local · Ollama (recommended)", note: "Private on-device model. No key, no cost, fully offline." },
@@ -22,10 +22,43 @@ interface Props {
   onConfigure: (id: ProviderId, apiKey: string, model?: string) => void;
   onVerifyOwner: (credential: string) => Promise<boolean>;
   onLock: () => void;
+  selfModEnabled: boolean | null;
+  onToggleSelfMod: (on: boolean) => Promise<void>;
+  selfModLog: SelfModEvent[];
 }
 
 function fmtDate(t: number): string {
   return new Date(t).toLocaleDateString(undefined, { year: "numeric", month: "long", day: "numeric" });
+}
+
+function fmtTime(t: number): string {
+  return t ? new Date(t).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", second: "2-digit" }) : "";
+}
+
+/** One-line human summary of a self-modification / deploy audit event. */
+function summarizeSelfMod(e: SelfModEvent): { label: string; tone: "info" | "good" | "warn" } {
+  const p = e.payload;
+  const s = (k: string) => (typeof p[k] === "string" ? (p[k] as string) : undefined);
+  switch (e.type) {
+    case "SELF_MOD_PROPOSED":
+      return { label: `Proposed: ${s("summary") ?? "change"}`, tone: "info" };
+    case "SELF_MOD_APPLIED":
+      return { label: `Applied on ${s("branch") ?? "branch"} (${s("commit") ?? "?"}) — validated, not yet deployed`, tone: "good" };
+    case "SELF_MOD_REVERTED":
+      return { label: `Reverted — validation failed at ${s("failedCheck") ?? "a check"}`, tone: "warn" };
+    case "SELF_MOD_REJECTED":
+      return { label: "Rejected — owner did not approve", tone: "warn" };
+    case "DEPLOY_APPLIED":
+      return { label: `Deployed ${s("branch") ?? ""} → ${s("commit") ?? ""}`, tone: "good" };
+    case "DEPLOY_ROLLED_BACK":
+      return { label: `Deploy rolled back — ${s("failedCheck") ?? "check"} failed`, tone: "warn" };
+    case "DEPLOY_REJECTED":
+      return { label: "Deploy rejected — owner did not approve", tone: "warn" };
+    case "SELF_MOD_ENABLED_CHANGED":
+      return { label: `Self-modification ${p.enabled ? "enabled" : "disabled"}`, tone: "info" };
+    default:
+      return { label: e.type, tone: "info" };
+  }
 }
 
 export function SystemView({
@@ -40,6 +73,9 @@ export function SystemView({
   onConfigure,
   onVerifyOwner,
   onLock,
+  selfModEnabled,
+  onToggleSelfMod,
+  selfModLog,
 }: Props) {
   const current = (status?.model.provider ?? "mock") as ProviderId;
   const [provider, setProvider] = useState<ProviderId>(current);
@@ -231,6 +267,51 @@ export function SystemView({
             <span className="v">Read / Analyze granted · escalations gated</span>
             <span className="k">Voice</span>
             <span className="v">Planned</span>
+          </div>
+
+          <div className="group-label">Self-Engineering · the Forge</div>
+          <div className="kv">
+            <span className="k">Self-modification</span>
+            <span className="v">
+              <span className={`dot ${selfModEnabled ? "err live" : "idle"}`} />{" "}
+              {selfModEnabled === null ? "Unavailable (desktop only)" : selfModEnabled ? "ENABLED" : "Disabled"}
+            </span>
+          </div>
+          {selfModEnabled !== null && (
+            <div style={{ maxWidth: 520, marginTop: 12 }}>
+              {verified ? (
+                <button className={`btn${selfModEnabled ? "" : " primary"}`} onClick={() => void onToggleSelfMod(!selfModEnabled)}>
+                  {selfModEnabled ? "Disable self-modification" : "Enable self-modification"}
+                </button>
+              ) : (
+                <p className="help">Unlock the owner session above to change this.</p>
+              )}
+              <p className="help" style={{ marginTop: 8 }}>
+                When enabled, Sable can change its own open-tier code autonomously (validated on an isolated
+                branch, reversible). Changes touching the Constitution — permissions, identity, privacy, egress —
+                always require your approval. Same as <span className="mono">/admin &lt;key&gt; selfmod on|off</span>.
+              </p>
+            </div>
+          )}
+
+          <div style={{ marginTop: 14 }}>
+            <div className="group-label" style={{ marginTop: 0 }}>Audit trail</div>
+            {selfModLog.length === 0 ? (
+              <p className="help">No self-modification activity yet. Everything Sable does to itself will appear here.</p>
+            ) : (
+              <div className="audit">
+                {[...selfModLog].reverse().map((e, i) => {
+                  const { label, tone } = summarizeSelfMod(e);
+                  return (
+                    <div className="audit-row" key={`${e.at}-${i}`}>
+                      <span className={`dot ${tone === "good" ? "ok" : tone === "warn" ? "err" : "idle"}`} />
+                      <span className="audit-label">{label}</span>
+                      <span className="audit-time mono">{fmtTime(e.at)}</span>
+                    </div>
+                  );
+                })}
+              </div>
+            )}
           </div>
 
           <div className="group-label">Runtime</div>

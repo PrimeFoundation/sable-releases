@@ -22,6 +22,13 @@ export interface PendingSelfMod {
   permission: string;
   reason: string;
 }
+
+/** One entry in the self-modification audit trail (from the main process). */
+export interface SelfModEvent {
+  type: string;
+  payload: Record<string, unknown>;
+  at: number;
+}
 import { sable, nativeInfo } from "../bridge/sable";
 import { speak, stopSpeaking, pauseSpeaking, resumeSpeaking, isTTSAvailable, type Conversation as VoiceLoop } from "../voice/speech";
 import { startWhisperConversation, isWhisperSupported, type STTStatus } from "../voice/whisper";
@@ -64,6 +71,8 @@ export function useSable() {
   const [identity, setIdentity] = useState<IdentitySummary | null>(null);
   const [pendingPermission, setPendingPermission] = useState<PendingPermission | null>(null);
   const [pendingSelfMod, setPendingSelfMod] = useState<PendingSelfMod | null>(null);
+  const [selfModLog, setSelfModLog] = useState<SelfModEvent[]>([]);
+  const [selfModEnabled, setSelfModEnabled] = useState<boolean | null>(null);
   const [tasks, setTasks] = useState<Task[]>([]);
   const [profiles, setProfiles] = useState<Profile[]>([]);
   const [activeProfile, setActiveProfile] = useState<ActiveProfileInfo | null>(null);
@@ -208,6 +217,26 @@ export function useSable() {
   useEffect(() => {
     const off = window.sableNative?.selfmod.onApprovalRequest((req) => setPendingSelfMod(req));
     return () => off?.();
+  }, []);
+
+  // Self-modification audit trail + master-switch status (both from main).
+  useEffect(() => {
+    const sm = window.sableNative?.selfmod;
+    if (!sm) return;
+    void sm.isEnabled().then(setSelfModEnabled).catch(() => setSelfModEnabled(null));
+    const off = sm.onEvent((e) => {
+      const at = (e as { timestamp?: number }).timestamp ?? 0;
+      setSelfModLog((prev) => [...prev.slice(-59), { type: e.type, payload: (e.payload ?? {}) as Record<string, unknown>, at }]);
+      if (e.type === "SELF_MOD_ENABLED_CHANGED") {
+        setSelfModEnabled(Boolean((e.payload as { enabled?: boolean })?.enabled));
+      }
+    });
+    return () => off?.();
+  }, []);
+
+  const toggleSelfMod = useCallback(async (on: boolean) => {
+    const v = await window.sableNative?.selfmod.setEnabled(on);
+    setSelfModEnabled(Boolean(v));
   }, []);
 
   const refreshConversations = useCallback(async () => {
@@ -430,6 +459,9 @@ export function useSable() {
     resolvePermission,
     pendingSelfMod,
     resolveSelfMod,
+    selfModLog,
+    selfModEnabled,
+    toggleSelfMod,
     tasks,
     profiles,
     activeProfile,

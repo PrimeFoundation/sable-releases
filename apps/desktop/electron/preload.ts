@@ -56,7 +56,7 @@ export interface SableNative {
     deploy(branch: string): Promise<unknown>;
     respondApproval(id: number, approved: boolean): Promise<void>;
     onApprovalRequest(cb: (req: { id: number; permission: string; reason: string }) => void): () => void;
-    onEvent(cb: (event: { type: string; payload: unknown }) => void): () => void;
+    onEvent(cb: (event: { type: string; payload: unknown; timestamp?: number }) => void): () => void;
   };
 }
 
