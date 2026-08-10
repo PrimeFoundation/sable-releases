@@ -16,7 +16,9 @@
  * The SelfModifier and policy come from @sable/core (framework-agnostic), so the
  * exact same, unit-tested brain runs here — no logic is duplicated.
  */
-import { BrowserWindow, type WebContents } from "electron";
+import { app, BrowserWindow, type WebContents } from "electron";
+import fs from "node:fs";
+import path from "node:path";
 import {
   SelfModifier,
   Deployer,
@@ -95,13 +97,32 @@ events.onAny((e) => {
   if (e.type.startsWith("SELF_MOD_") || e.type.startsWith("DEPLOY_")) focusedWebContents()?.send("forge:selfmod:event", e);
 });
 
-// --- Master switch (default OFF) ---
-let enabled = false;
+// --- Master switch (persisted; default OFF until the owner enables it once) ---
+function stateFile(): string {
+  return path.join(app.getPath("userData"), "selfmod.json");
+}
+function loadEnabled(): boolean {
+  try {
+    return JSON.parse(fs.readFileSync(stateFile(), "utf8"))?.enabled === true;
+  } catch {
+    return false;
+  }
+}
+function saveEnabled(v: boolean): void {
+  try {
+    fs.writeFileSync(stateFile(), JSON.stringify({ enabled: v }), "utf8");
+  } catch {
+    /* best effort — falls back to in-memory only */
+  }
+}
+
+let enabled = loadEnabled();
 export function isEnabled(): boolean {
   return enabled;
 }
 export function setEnabled(v: boolean): boolean {
   enabled = Boolean(v);
+  saveEnabled(enabled); // remember the owner's choice across restarts
   focusedWebContents()?.send("forge:selfmod:event", { type: "SELF_MOD_ENABLED_CHANGED", payload: { enabled }, timestamp: 0 });
   return enabled;
 }
