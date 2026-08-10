@@ -3,12 +3,12 @@ import type { SystemStatus } from "@sable/core";
 import { Composer } from "../components/Composer";
 import { Icon, SableMark, type IconName } from "../components/icons";
 
-const QUICK: { label: string; icon: IconName; frame: string }[] = [
-  { label: "Analyze", icon: "analyze", frame: "Analyze this: " },
-  { label: "Research", icon: "research", frame: "Research " },
-  { label: "Plan", icon: "plan", frame: "Help me plan " },
-  { label: "Create", icon: "create", frame: "Create " },
-  { label: "Execute", icon: "execute", frame: "Execute: " },
+const QUICK: { label: string; sub: string; icon: IconName; frame: string }[] = [
+  { label: "Analyze", sub: "Inspect data and files", icon: "analyze", frame: "Analyze this: " },
+  { label: "Research", sub: "Find information and insights", icon: "research", frame: "Research " },
+  { label: "Plan", sub: "Create a strategy or roadmap", icon: "plan", frame: "Help me plan " },
+  { label: "Create", sub: "Generate content or code", icon: "create", frame: "Create " },
+  { label: "Execute", sub: "Run tasks and automate", icon: "execute", frame: "Execute: " },
 ];
 
 interface Props {
@@ -68,10 +68,13 @@ export function HomeView({ ownerName, status, onSubmit }: Props) {
             autoFocus
             placeholder="Give Sable a command, or ask anything…"
           />
-          <div className="quick-row">
+          <div className="eyebrow" style={{ marginTop: 26, marginBottom: 12 }}>Quick Actions</div>
+          <div className="quick-grid">
             {QUICK.map((q) => (
-              <button key={q.label} className="quick" onClick={() => setDraft(q.frame)}>
-                <Icon name={q.icon} /> {q.label}
+              <button key={q.label} className="quick-card" onClick={() => setDraft(q.frame)}>
+                <Icon name={q.icon} size={18} />
+                <span className="qc-label">{q.label}</span>
+                <span className="qc-sub">{q.sub}</span>
               </button>
             ))}
           </div>

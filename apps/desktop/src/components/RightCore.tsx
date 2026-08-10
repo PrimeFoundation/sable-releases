@@ -78,7 +78,7 @@ export function RightCore({ status, activity, tasksActive }: Props) {
       k: "System",
       v: (
         <>
-          <span className="dot ok" /> READY
+          <span className="dot ok" /> OPTIMAL
         </>
       ),
       sub: `v${status?.system.version ?? "0.1.0"} · ${uptime(status?.system.uptimeMs ?? 0)}`,

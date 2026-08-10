@@ -1,22 +1,25 @@
-/** The Sable insignia — an angular hexagonal mark with a restrained crimson cut. */
+/** The Sable insignia — an angular diamond framing layered upward chevrons. */
 export function SableMark({ size = 28 }: { size?: number }) {
+  const id = `sg${size}`;
   return (
     <svg width={size} height={size} viewBox="0 0 100 100" fill="none" aria-hidden>
+      <defs>
+        <linearGradient id={id} x1="0" y1="0" x2="0" y2="1">
+          <stop offset="0" stopColor="#FF6A5F" />
+          <stop offset="1" stopColor="#C61E14" />
+        </linearGradient>
+      </defs>
+      {/* outer diamond */}
       <path
-        d="M50 5 L89 27.5 L89 72.5 L50 95 L11 72.5 L11 27.5 Z"
-        stroke="currentColor"
+        d="M50 3 L97 50 L50 97 L3 50 Z"
+        fill="none"
+        stroke={`url(#${id})`}
         strokeWidth="4"
         strokeLinejoin="round"
-        opacity="0.9"
       />
-      <path
-        d="M35 63 Q50 55 50 45 Q50 37 65 37"
-        stroke="var(--crimson-bright)"
-        strokeWidth="5"
-        strokeLinecap="round"
-        fill="none"
-      />
-      <circle cx="65" cy="37" r="3.4" fill="var(--crimson-bright)" />
+      {/* layered upward chevrons */}
+      <path d="M50 24 L76 60 L64 60 L50 40 L36 60 L24 60 Z" fill={`url(#${id})`} />
+      <path d="M50 47 L69 74 L31 74 Z" fill={`url(#${id})`} opacity="0.5" />
     </svg>
   );
 }
