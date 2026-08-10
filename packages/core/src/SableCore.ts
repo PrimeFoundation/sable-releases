@@ -30,7 +30,14 @@ import { GeneralAgent } from "./agents/GeneralAgent.js";
 import { ResearchAgent } from "./agents/ResearchAgent.js";
 import { CodingAgent } from "./agents/CodingAgent.js";
 import { ForgeAgent } from "./agents/ForgeAgent.js";
-import { InspectProjectTool, SearchCodeTool, ReadSourceTool } from "./forge/tools.js";
+import {
+  InspectProjectTool,
+  SearchCodeTool,
+  ReadSourceTool,
+  InspectHistoryTool,
+  ReadDiffTool,
+  RunCheckTool,
+} from "./forge/tools.js";
 import type { ForgeProvider } from "./forge/Forge.js";
 import { ContextManager } from "./context/ContextManager.js";
 import { TaskManager } from "./tasks/TaskManager.js";
@@ -137,12 +144,17 @@ export class SableCore {
     this.agents.register(new GeneralAgent(), true);
     this.agents.register(new ResearchAgent());
     this.agents.register(new CodingAgent());
-    // The Forge: self-engineering. Phase 1 read-only tools + the software-
-    // engineer agent, only when a host provides privileged codebase access.
+    // The Forge: self-engineering, only when a host provides privileged codebase
+    // access. Phase 1 (read-only code awareness) is always available with a
+    // provider; Phase 2 (developer awareness) tools register only if the provider
+    // implements those optional capabilities.
     if (options.forge) {
       this.tools.register(new InspectProjectTool(options.forge));
       this.tools.register(new SearchCodeTool(options.forge));
       this.tools.register(new ReadSourceTool(options.forge));
+      if (options.forge.gitInfo) this.tools.register(new InspectHistoryTool(options.forge));
+      if (options.forge.diff) this.tools.register(new ReadDiffTool(options.forge));
+      if (options.forge.runCheck) this.tools.register(new RunCheckTool(options.forge));
       this.agents.register(new ForgeAgent());
     }
 

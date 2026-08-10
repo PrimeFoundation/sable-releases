@@ -85,6 +85,10 @@ ipcMain.handle("forge:projectMap", () => forge.projectMap());
 ipcMain.handle("forge:search", (_e, query: string, opts?: { glob?: string; limit?: number }) => forge.search(query, opts));
 ipcMain.handle("forge:read", (_e, p: string, opts?: { start?: number; end?: number }) => forge.readSource(p, opts));
 ipcMain.handle("forge:listFiles", (_e, glob?: string) => forge.listFiles(glob));
+// Phase 2: read-only git inspection + whitelisted, non-destructive validation.
+ipcMain.handle("forge:gitInfo", (_e, opts?: { limit?: number }) => forge.gitInfo(opts));
+ipcMain.handle("forge:diff", (_e, p?: string) => forge.diff(p));
+ipcMain.handle("forge:runCheck", (_e, check: string) => forge.runCheck(check));
 
 // Custom titlebar window controls.
 ipcMain.on("win:minimize", () => mainWindow?.minimize());

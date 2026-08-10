@@ -1,7 +1,7 @@
 import { z } from "zod";
 import { Permission } from "@sable/shared";
 import type { Tool, ToolResult } from "../tools/Tool.js";
-import type { ForgeProvider } from "./Forge.js";
+import type { ForgeProvider, CheckName } from "./Forge.js";
 
 /**
  * Phase 1 self-inspection tools. All require SELF_INSPECT — even reading its own
@@ -50,6 +50,69 @@ export class ReadSourceTool implements Tool<{ path: string; start?: number; end?
     try {
       const file = await this.forge.readSource(input.path, { start: input.start, end: input.end });
       return { ok: true, data: file };
+    } catch (e) {
+      return { ok: false, error: e instanceof Error ? e.message : String(e) };
+    }
+  }
+}
+
+/**
+ * Phase 2 developer-awareness tools. Still owner-gated. `inspect_history` and
+ * `read_diff` are read-only (SELF_INSPECT). `run_check` executes the repo's own
+ * validation scripts — non-destructive, but running a process is EXECUTE, so it
+ * requires BOTH EXECUTE and SELF_INSPECT. There is no arbitrary-command tool.
+ */
+
+export class InspectHistoryTool implements Tool<Record<string, never>> {
+  name = "inspect_history";
+  description = "Read Sable's own version-control state: current branch, recent commits, and uncommitted changes.";
+  permissions = [Permission.SELF_INSPECT];
+  schema = z.object({});
+  constructor(private readonly forge: ForgeProvider) {}
+  async execute(): Promise<ToolResult> {
+    if (!this.forge.gitInfo) return { ok: false, error: "History inspection is unavailable in this environment." };
+    try {
+      return { ok: true, data: await this.forge.gitInfo({ limit: 15 }) };
+    } catch (e) {
+      return { ok: false, error: e instanceof Error ? e.message : String(e) };
+    }
+  }
+}
+
+export class ReadDiffTool implements Tool<{ path?: string }> {
+  name = "read_diff";
+  description = "Read Sable's current uncommitted working-tree changes (optionally scoped to one file path).";
+  permissions = [Permission.SELF_INSPECT];
+  schema = z.object({ path: z.string().optional() });
+  constructor(private readonly forge: ForgeProvider) {}
+  async execute(input: { path?: string }): Promise<ToolResult> {
+    if (!this.forge.diff) return { ok: false, error: "Diff is unavailable in this environment." };
+    try {
+      return { ok: true, data: await this.forge.diff(input.path) };
+    } catch (e) {
+      return { ok: false, error: e instanceof Error ? e.message : String(e) };
+    }
+  }
+}
+
+const CHECKS = ["test", "typecheck", "build", "lint"] as const;
+
+export class RunCheckTool implements Tool<{ check: CheckName }> {
+  name = "run_check";
+  description =
+    "Run one of Sable's own validation checks against itself: test | typecheck | build | lint. " +
+    "Non-destructive (runs the repo's npm script only). Use to verify Sable is healthy or to diagnose a problem.";
+  // Running a process is EXECUTE; doing it to Sable itself is also SELF_INSPECT.
+  // Both must be approved — ability is never authorization.
+  permissions = [Permission.EXECUTE, Permission.SELF_INSPECT];
+  schema = z.object({ check: z.enum(CHECKS) });
+  constructor(private readonly forge: ForgeProvider) {}
+  async execute(input: { check: CheckName }): Promise<ToolResult> {
+    if (!this.forge.runCheck) return { ok: false, error: "Self-validation is unavailable in this environment." };
+    try {
+      const res = await this.forge.runCheck(input.check);
+      // The tool call itself succeeds; res.ok reports whether the check passed.
+      return { ok: true, data: res };
     } catch (e) {
       return { ok: false, error: e instanceof Error ? e.message : String(e) };
     }

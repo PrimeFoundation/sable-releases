@@ -1,4 +1,14 @@
-import { SableCore, type NetProvider, type ForgeProvider, type ProjectMap, type SearchHit, type SourceFile } from "@sable/core";
+import {
+  SableCore,
+  type NetProvider,
+  type ForgeProvider,
+  type ProjectMap,
+  type SearchHit,
+  type SourceFile,
+  type GitInfo,
+  type CheckName,
+  type CheckResult,
+} from "@sable/core";
 import { LocalStorageAdapter } from "./LocalStorageAdapter";
 import { bundledSkills } from "../skills";
 import type { SableNative } from "../../electron/preload";
@@ -28,6 +38,9 @@ const forge: ForgeProvider | undefined =
         search: (query, opts) => window.sableNative!.forge.search(query, opts) as Promise<SearchHit[]>,
         readSource: (path, opts) => window.sableNative!.forge.read(path, opts) as Promise<SourceFile>,
         listFiles: (glob) => window.sableNative!.forge.listFiles(glob),
+        gitInfo: (opts) => window.sableNative!.forge.gitInfo(opts) as Promise<GitInfo>,
+        diff: (path) => window.sableNative!.forge.diff(path) as Promise<{ diff: string; truncated: boolean }>,
+        runCheck: (check: CheckName) => window.sableNative!.forge.runCheck(check) as Promise<CheckResult>,
       }
     : undefined;
 

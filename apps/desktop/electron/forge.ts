@@ -7,6 +7,7 @@
  */
 import fs from "node:fs";
 import path from "node:path";
+import { execFile } from "node:child_process";
 
 const IGNORE = new Set([
   "node_modules",
@@ -210,4 +211,96 @@ export function listFiles(glob?: string) {
     if (out.length >= 2000) break;
   }
   return out;
+}
+
+// --- Phase 2: developer awareness (read-only git + whitelisted validation) ---
+
+const MAX_OUTPUT_BYTES = 24 * 1024;
+
+/**
+ * Run a binary with fixed args. Resolves with captured output. `shell` is off by
+ * default (git); it is enabled ONLY for npm on Windows, where Node ≥20 refuses to
+ * spawn the `npm.cmd` shim without a shell (EINVAL). That is safe here because
+ * every argument is a whitelisted constant — no user text reaches the command.
+ */
+function run(
+  cmd: string,
+  args: string[],
+  cwd: string,
+  timeoutMs: number,
+  shell = false,
+): Promise<{ code: number | null; out: string; timedOut: boolean }> {
+  return new Promise((resolve) => {
+    let timedOut = false;
+    const child = execFile(
+      cmd,
+      args,
+      { cwd, timeout: timeoutMs, windowsHide: true, maxBuffer: 8 * 1024 * 1024, shell },
+      (err, stdout, stderr) => {
+        const e = err as (Error & { code?: number | string; killed?: boolean; signal?: string }) | null;
+        if (e && (e.killed || e.signal === "SIGTERM")) timedOut = true;
+        const combined = `${stdout ?? ""}${stderr ?? ""}`;
+        const out = combined.length > MAX_OUTPUT_BYTES ? combined.slice(-MAX_OUTPUT_BYTES) : combined;
+        const code = typeof e?.code === "number" ? e.code : e ? 1 : 0;
+        resolve({ code, out, timedOut });
+      },
+    );
+    child.on("error", () => resolve({ code: 1, out: `Failed to start: ${cmd}`, timedOut }));
+  });
+}
+
+async function git(args: string[]): Promise<string> {
+  const root = repoRoot();
+  const { out } = await run("git", args, root, 15_000);
+  return out.trim();
+}
+
+export async function gitInfo(opts?: { limit?: number }) {
+  const limit = Math.min(Math.max(opts?.limit ?? 15, 1), 50);
+  const branch = (await git(["rev-parse", "--abbrev-ref", "HEAD"])) || "(unknown)";
+  const log = await git(["log", `-${limit}`, "--pretty=format:%h %s"]);
+  const status = await git(["status", "--porcelain"]);
+  const commits = log ? log.split("\n").filter(Boolean) : [];
+  const changes = status ? status.split("\n").map((l) => l.trim()).filter(Boolean) : [];
+  return { branch, commits, changes, clean: changes.length === 0 };
+}
+
+export async function diff(p?: string) {
+  const root = repoRoot();
+  // Guard the optional path the same way readSource does.
+  const args = ["diff", "--stat=200", "-p"];
+  if (p) {
+    const abs = path.resolve(root, p);
+    if (!abs.startsWith(root + path.sep) && abs !== root) throw new Error("Path is outside the repository");
+    args.push("--", rel(root, abs));
+  }
+  const full = await git(args);
+  const truncated = full.length > MAX_OUTPUT_BYTES;
+  return { diff: truncated ? full.slice(0, MAX_OUTPUT_BYTES) : full, truncated };
+}
+
+// Strict whitelist: a check name maps to a fixed npm script. No arbitrary
+// commands ever reach the shell — the model chooses from these keys only.
+const CHECK_SCRIPTS: Record<string, string> = {
+  test: "test",
+  typecheck: "typecheck",
+  build: "build",
+  lint: "lint",
+};
+const isWin = process.platform === "win32";
+
+export async function runCheck(check: string) {
+  const script = CHECK_SCRIPTS[check];
+  if (!script) throw new Error(`Unknown check: ${check}`);
+  const root = repoRoot();
+  const started = performance.now();
+  // On Windows npm is a .cmd shim → must run through a shell. Pass the whole
+  // command as one string with no args array (avoids Node's DEP0190). Safe
+  // because `script` is a whitelisted constant — no user text is interpolated.
+  // Elsewhere spawn npm directly, no shell.
+  const { code, out, timedOut } = isWin
+    ? await run(`npm run ${script} --silent`, [], root, 300_000, true)
+    : await run("npm", ["run", script, "--silent"], root, 300_000, false);
+  const durationMs = Math.round(performance.now() - started);
+  return { check, ok: code === 0 && !timedOut, exitCode: code, output: out, timedOut, durationMs };
 }

@@ -38,12 +38,45 @@ export interface SourceFile {
   truncated: boolean;
 }
 
+/** Read-only view of the repository's version-control state (Phase 2). */
+export interface GitInfo {
+  branch: string;
+  /** Recent commits, newest first: "<shorthash> <subject>". */
+  commits: string[];
+  /** Working-tree changes as porcelain lines ("M path", "?? path"), if any. */
+  changes: string[];
+  clean: boolean;
+}
+
+/** The set of self-validation checks Sable may run against itself (Phase 2). */
+export type CheckName = "test" | "typecheck" | "build" | "lint";
+
 /**
- * Phase 1 (Code Awareness) capability surface. Everything here is READ-ONLY.
- * Write/git/test/build/deploy methods are intentionally absent until their
- * phases are authorized and implemented.
+ * Result of running one whitelisted validation check. Non-destructive: it only
+ * runs the repository's own npm script and reports what happened.
+ */
+export interface CheckResult {
+  check: CheckName;
+  ok: boolean;
+  exitCode: number | null;
+  /** Combined stdout+stderr, tail-trimmed to a bounded size. */
+  output: string;
+  timedOut: boolean;
+  durationMs: number;
+}
+
+/**
+ * The Forge capability surface.
+ *
+ * Phase 1 (Code Awareness) — READ-ONLY inspection of the source tree.
+ * Phase 2 (Developer Awareness) — READ-ONLY git inspection + running the
+ *   repository's OWN validation scripts (non-destructive; no arbitrary shell).
+ *
+ * Write/modify/deploy methods remain intentionally absent until their phases are
+ * authorized and implemented. Nothing here can change Sable's source.
  */
 export interface ForgeProvider {
+  // --- Phase 1: code awareness ---
   /** A structured map of the repository: languages, packages, modules, tests. */
   projectMap(): Promise<ProjectMap>;
   /** Search source for a pattern; returns file:line hits. */
@@ -52,4 +85,16 @@ export interface ForgeProvider {
   readSource(path: string, opts?: { start?: number; end?: number }): Promise<SourceFile>;
   /** List repository files, optionally filtered by a simple glob substring. */
   listFiles(glob?: string): Promise<string[]>;
+
+  // --- Phase 2: developer awareness (read-only + whitelisted validation) ---
+  /** Read the repository's version-control state (branch, recent commits, changes). */
+  gitInfo?(opts?: { limit?: number }): Promise<GitInfo>;
+  /** Read the current working-tree diff (optionally a single path), bounded. */
+  diff?(path?: string): Promise<{ diff: string; truncated: boolean }>;
+  /**
+   * Run ONE whitelisted validation check (test/typecheck/build/lint) against
+   * Sable itself. Non-destructive: it only runs the repo's own npm script and
+   * reports the outcome. No arbitrary commands — the caller picks from the set.
+   */
+  runCheck?(check: CheckName): Promise<CheckResult>;
 }

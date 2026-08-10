@@ -1,6 +1,13 @@
 import { describe, it, expect } from "vitest";
 import { Permission } from "@sable/shared";
-import { InspectProjectTool, SearchCodeTool, ReadSourceTool } from "../src/forge/tools.js";
+import {
+  InspectProjectTool,
+  SearchCodeTool,
+  ReadSourceTool,
+  InspectHistoryTool,
+  ReadDiffTool,
+  RunCheckTool,
+} from "../src/forge/tools.js";
 import type { ForgeProvider } from "../src/forge/Forge.js";
 import { ToolRegistry } from "../src/tools/ToolRegistry.js";
 import { EventBus } from "../src/events/EventBus.js";
@@ -30,6 +37,15 @@ const forge: ForgeProvider = {
   },
   async listFiles() {
     return ["packages/core/src/memory/MemorySystem.ts"];
+  },
+  async gitInfo() {
+    return { branch: "master", commits: ["9aeea2d The Forge"], changes: [], clean: true };
+  },
+  async diff() {
+    return { diff: "diff --git a/x b/x", truncated: false };
+  },
+  async runCheck(check) {
+    return { check, ok: true, exitCode: 0, output: "16 passed", timedOut: false, durationMs: 42 };
   },
 };
 
@@ -72,6 +88,66 @@ describe("Forge Phase 1 tools", () => {
     const res = await reg.execute("inspect_project", {});
     expect(res.ok).toBe(false);
     expect(res.error).toBe("Permission denied");
+  });
+});
+
+describe("Forge Phase 2 developer-awareness tools", () => {
+  it("history and diff require SELF_INSPECT; run_check requires EXECUTE + SELF_INSPECT", () => {
+    expect(new InspectHistoryTool(forge).permissions).toEqual([Permission.SELF_INSPECT]);
+    expect(new ReadDiffTool(forge).permissions).toEqual([Permission.SELF_INSPECT]);
+    const rc = new RunCheckTool(forge).permissions;
+    expect(rc).toContain(Permission.EXECUTE);
+    expect(rc).toContain(Permission.SELF_INSPECT);
+  });
+
+  it("inspect_history and read_diff return data when permitted", async () => {
+    const reg = registry();
+    reg.register(new InspectHistoryTool(forge));
+    reg.register(new ReadDiffTool(forge));
+    const h = await reg.execute("inspect_history", {});
+    expect(h.ok).toBe(true);
+    expect((h.data as { branch: string }).branch).toBe("master");
+    const d = await reg.execute("read_diff", {});
+    expect(d.ok).toBe(true);
+    expect((d.data as { diff: string }).diff).toMatch(/diff --git/);
+  });
+
+  it("run_check runs a whitelisted check and reports the outcome", async () => {
+    const reg = registry();
+    reg.register(new RunCheckTool(forge));
+    const r = await reg.execute("run_check", { check: "test" });
+    expect(r.ok).toBe(true);
+    expect((r.data as { check: string; ok: boolean }).check).toBe("test");
+    expect((r.data as { ok: boolean }).ok).toBe(true);
+  });
+
+  it("run_check rejects a non-whitelisted check name at the schema", async () => {
+    const reg = registry();
+    reg.register(new RunCheckTool(forge));
+    const r = await reg.execute("run_check", { check: "rm -rf" as never });
+    expect(r.ok).toBe(false);
+  });
+
+  it("run_check is denied without EXECUTE approval", async () => {
+    const reg = registry(new DenyByDefaultBroker());
+    reg.register(new RunCheckTool(forge));
+    const r = await reg.execute("run_check", { check: "test" });
+    expect(r.ok).toBe(false);
+    expect(r.error).toBe("Permission denied");
+  });
+
+  it("tools degrade gracefully when the provider lacks Phase 2 capabilities", async () => {
+    const phase1Only: ForgeProvider = {
+      projectMap: forge.projectMap,
+      search: forge.search,
+      readSource: forge.readSource,
+      listFiles: forge.listFiles,
+    };
+    const reg = registry();
+    reg.register(new InspectHistoryTool(phase1Only));
+    const res = await reg.execute("inspect_history", {});
+    expect(res.ok).toBe(false);
+    expect(res.error).toMatch(/unavailable/);
   });
 });
 

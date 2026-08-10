@@ -39,6 +39,9 @@ export interface SableNative {
     search(query: string, opts?: { glob?: string; limit?: number }): Promise<unknown>;
     read(path: string, opts?: { start?: number; end?: number }): Promise<unknown>;
     listFiles(glob?: string): Promise<string[]>;
+    gitInfo(opts?: { limit?: number }): Promise<unknown>;
+    diff(path?: string): Promise<unknown>;
+    runCheck(check: string): Promise<unknown>;
   };
 }
 
@@ -54,6 +57,9 @@ const api: SableNative = {
     search: (query, opts) => ipcRenderer.invoke("forge:search", query, opts),
     read: (p, opts) => ipcRenderer.invoke("forge:read", p, opts),
     listFiles: (glob) => ipcRenderer.invoke("forge:listFiles", glob),
+    gitInfo: (opts) => ipcRenderer.invoke("forge:gitInfo", opts),
+    diff: (p) => ipcRenderer.invoke("forge:diff", p),
+    runCheck: (check) => ipcRenderer.invoke("forge:runCheck", check),
   },
 };
 

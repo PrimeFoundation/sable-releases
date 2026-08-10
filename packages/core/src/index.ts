@@ -75,8 +75,23 @@ export { ResearchAgent } from "./agents/ResearchAgent.js";
 export { CodingAgent } from "./agents/CodingAgent.js";
 export { ForgeAgent } from "./agents/ForgeAgent.js";
 
-export { InspectProjectTool, SearchCodeTool, ReadSourceTool } from "./forge/tools.js";
-export type { ForgeProvider, ProjectMap, SearchHit, SourceFile } from "./forge/Forge.js";
+export {
+  InspectProjectTool,
+  SearchCodeTool,
+  ReadSourceTool,
+  InspectHistoryTool,
+  ReadDiffTool,
+  RunCheckTool,
+} from "./forge/tools.js";
+export type {
+  ForgeProvider,
+  ProjectMap,
+  SearchHit,
+  SourceFile,
+  GitInfo,
+  CheckName,
+  CheckResult,
+} from "./forge/Forge.js";
 export type { Agent, AgentInput, AgentResult, AgentServices } from "./agents/Agent.js";
 
 export { SkillRegistry } from "./skills/SkillRegistry.js";
