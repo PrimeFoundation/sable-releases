@@ -101,7 +101,7 @@ REQUEST → UNDERSTAND → INSPECT → DIAGNOSE → PLAN → AUTHORIZATION
 |---|---|---|
 | **1 — Code awareness** | inspect repo, search source, read source, map architecture | **Implemented (read-only, SELF_INSPECT)** |
 | **2 — Developer awareness** | inspect git (branch/commits/changes/diff), run own validation (test/typecheck/build/lint) | **Implemented (read-only + whitelisted validation)** |
-| **3 — Controlled modification** | tiered policy (Constitution) + validated, reversible lifecycle on an isolated branch | **Foundation implemented; privileged disk/git backend + deploy pending** |
+| **3 — Controlled modification** | tiered policy (Constitution) + validated, reversible lifecycle on an isolated branch, wired end-to-end | **Implemented + activated (master switch, OFF by default)** |
 | 4 — Self-repair | diagnose → reproduce → fix → regression test → commit | future |
 | 5 — Controlled deployment | deploy approved change, restart component, health-check, rollback | future (DEPLOY) |
 | 6 — Self-extension | design/implement/validate new capabilities, then integrate on approval | future (SELF_EXTEND) |
@@ -185,13 +185,31 @@ branch so failures are discarded and the working tree restored; every attempt
 emits an auditable `SELF_MOD_*` event. It stops at a **validated commit on an
 isolated branch** — it does not touch the running system.
 
-### What remains before Sable actually edits itself
-1. **Owner ratifies the Constitution** (the protected-path list) — this is your
-   safety boundary to confirm, like ownership itself.
-2. The privileged `MutationProvider` (real disk writes + git in the main process,
-   repo-confined) — the only piece with actual write power, deliberately not yet
-   implemented.
-3. Deploy + health-check + rollback (Phase 5) to promote a validated branch.
+### Activation (done) — how self-modification actually runs
+The whole pipeline runs in the **main process**, next to the privileged
+`MutationProvider`, so raw writes never reach the renderer. The renderer submits
+only a proposal (the `self_modify` tool → IPC); main classifies, gates, isolates,
+validates, and commits. Two independent controls guard it:
+
+1. **Master switch** (`/admin <key> selfmod on|off|status`) — default **OFF**.
+   While off, nothing self-modifies regardless of tier.
+2. **Tiered policy** — open-tier autonomous (validated); protected-tier gated by
+   an owner-approval prompt that round-trips to the renderer (deny-safe: no answer
+   in 2 min → denied). Every attempt emits an auditable `SELF_MOD_*` event.
+
+The Constitution (protected-path list) was **ratified by the owner**. The
+`MutationProvider` (real git+fs, repo-confined, isolated-branch-only) is
+implemented and verified against the real repo.
+
+To enable: unlock the owner session, then `/admin <key> selfmod on`.
+
+### What remains
+- A dedicated in-app **approval modal** (protected changes currently use an
+  interim confirm dialog).
+- **Phase 4 — self-repair:** reproduce → failing test → fix → green, driving the
+  `self_modify` tool from a diagnosis.
+- **Phase 5 — deploy:** promote a validated isolated branch to the running
+  system, health-checked with rollback (open-tier auto; protected owner-gated).
 
 ## Boundaries (invariants)
 
