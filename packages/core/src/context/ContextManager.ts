@@ -13,16 +13,20 @@ export class ContextManager {
     private readonly memory: MemorySystem,
     private readonly maxWorkingMessages: number,
     private readonly creator?: string,
-    private readonly maxInjectedFacts = 40,
+    // Memory storage is permanent (never forgotten); this only bounds how many
+    // recent memories are injected per prompt. Semantic retrieval will replace
+    // recency-windowing later so older memories resurface when relevant.
+    private readonly maxInjectedFacts = 120,
   ) {}
 
   async build(conversationId: string, traceId?: string): Promise<ModelRequest> {
-    const [recent, memories, userName] = await Promise.all([
+    const [recent, entries, userName] = await Promise.all([
       this.memory.recent(conversationId, this.maxWorkingMessages),
-      this.memory.listFacts(this.maxInjectedFacts),
+      this.memory.listMemories(this.maxInjectedFacts),
       this.memory.getPref<string | undefined>("userName", undefined),
     ]);
 
+    const memories = entries.map((e) => ({ category: e.category, text: e.text }));
     const system = buildSystemPrompt({ creator: this.creator, userName, memories });
     const messages: ModelMessage[] = recent.map((m) => ({
       role: m.role === "tool" ? "assistant" : m.role,

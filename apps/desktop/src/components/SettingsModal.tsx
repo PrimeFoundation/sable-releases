@@ -1,15 +1,13 @@
 import { useState } from "react";
-import type { ProviderId, SystemStatus } from "@sable/core";
+import type { MemoryEntry, ProviderId, SystemStatus } from "@sable/core";
 import type { NativeInfo } from "../state/useSable";
 
 interface Props {
   status: SystemStatus | null;
   native: NativeInfo | undefined;
-  memories: string[];
+  memories: MemoryEntry[];
   onProvider: (id: ProviderId) => void;
   onConfigure: (id: ProviderId, apiKey: string, model?: string) => void;
-  onForget: (text: string) => void;
-  onClear: () => void;
   onClose: () => void;
 }
 
@@ -27,8 +25,6 @@ export function SettingsModal({
   memories,
   onProvider,
   onConfigure,
-  onForget,
-  onClear,
   onClose,
 }: Props) {
   const current = (status?.model.provider ?? "mock") as ProviderId;
@@ -125,34 +121,26 @@ export function SettingsModal({
           )}
 
           <div className="field">
-            <label>Learned Memory · {memories.length} facts</label>
+            <label>Learned Memory · {memories.length} entries</label>
             <span className="help">
-              What Sable has learned about you across conversations. It's a local model, so
-              extraction can be imperfect — remove anything wrong.
+              Everything Sable has learned about you, grouped by category. Sable never forgets on its
+              own — memory is permanent. To change it, use an owner admin command in chat:{" "}
+              <span className="mono">/admin &lt;key&gt; forget &lt;text&gt;</span>,{" "}
+              <span className="mono">wipe memory</span>, or{" "}
+              <span className="mono">remember [category] &lt;text&gt;</span>.
             </span>
             <div className="mem-list">
               {memories.length === 0 ? (
                 <div className="act-empty">Nothing learned yet.</div>
               ) : (
                 memories.map((m) => (
-                  <div className="mem-item" key={m}>
-                    <span className="mem-text">{m}</span>
-                    <button className="mem-forget" title="Forget this" onClick={() => onForget(m)}>
-                      ×
-                    </button>
+                  <div className="mem-item" key={m.id}>
+                    <span className="mem-cat">{m.category}</span>
+                    <span className="mem-text">{m.text}</span>
                   </div>
                 ))
               )}
             </div>
-            {memories.length > 0 && (
-              <button
-                className="btn"
-                style={{ alignSelf: "flex-start", marginTop: 8 }}
-                onClick={onClear}
-              >
-                Forget everything
-              </button>
-            )}
           </div>
 
           <div className="field">

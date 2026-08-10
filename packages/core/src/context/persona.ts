@@ -4,13 +4,31 @@
  * term memory the reflector accumulates is woven in here, which is what makes
  * Sable feel like it *knows* the user rather than starting cold every time.
  */
+export interface PersonaMemory {
+  category: string;
+  text: string;
+}
+
 export interface PersonaContext {
   /** Sable's creator — a permanent, foundational identity fact. */
   creator?: string;
   userName?: string;
-  /** Durable facts Sable has learned about the user, most relevant first. */
-  memories: string[];
+  /** Everything Sable has learned about the user, grouped by category. */
+  memories: PersonaMemory[];
 }
+
+const CATEGORY_LABEL: Record<string, string> = {
+  identity: "Identity",
+  preference: "Preferences",
+  goal: "Goals",
+  project: "Projects",
+  relationship: "Relationships",
+  event: "Events",
+  skill: "Skills",
+  fact: "Facts",
+  other: "Other",
+};
+const CATEGORY_ORDER = ["identity", "preference", "goal", "project", "relationship", "event", "skill", "fact", "other"];
 
 const BASE = [
   "You are Sable — a personal AI platform that runs locally and privately on the user's own machine.",
@@ -30,9 +48,18 @@ export function buildSystemPrompt(ctx: PersonaContext): string {
   }
   if (ctx.userName) parts.push(`\nThe user's name is ${ctx.userName}. Use it naturally.`);
   if (ctx.memories.length > 0) {
-    const facts = ctx.memories.map((m) => `- ${m}`).join("\n");
+    const byCategory = new Map<string, string[]>();
+    for (const m of ctx.memories) {
+      const key = CATEGORY_LABEL[m.category] ? m.category : "other";
+      if (!byCategory.has(key)) byCategory.set(key, []);
+      byCategory.get(key)!.push(m.text);
+    }
+    const sections = CATEGORY_ORDER.filter((c) => byCategory.has(c)).map((c) => {
+      const items = byCategory.get(c)!.map((t) => `  - ${t}`).join("\n");
+      return `${CATEGORY_LABEL[c]}:\n${items}`;
+    });
     parts.push(
-      `\nWhat you already know about the user, from your long-term memory (treat as established unless corrected):\n${facts}`,
+      `\nWhat you know about the user, from your long-term memory (treat as established unless the user corrects it):\n${sections.join("\n")}`,
     );
   }
   return parts.join("\n");

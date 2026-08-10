@@ -49,8 +49,6 @@ export function App() {
           memories={sable.memories}
           onProvider={sable.setProvider}
           onConfigure={sable.configureProvider}
-          onForget={sable.forgetMemory}
-          onClear={sable.clearMemories}
           onClose={() => setSettingsOpen(false)}
         />
       )}

@@ -864,15 +864,19 @@ textarea {
   color: var(--text-1);
   user-select: text;
 }
-.mem-forget {
-  color: var(--text-3);
-  font-size: 16px;
-  line-height: 1;
-  padding: 0 4px;
+.mem-cat {
   flex-shrink: 0;
-}
-.mem-forget:hover {
+  font-family: var(--mono);
+  font-size: 9px;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
   color: var(--accent);
+  background: var(--accent-wash);
+  border: 1px solid rgba(229, 72, 77, 0.25);
+  border-radius: 5px;
+  padding: 2px 6px;
+  align-self: flex-start;
+  margin-top: 1px;
 }
 
 .kv-grid {

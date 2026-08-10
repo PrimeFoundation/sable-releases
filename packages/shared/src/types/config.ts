@@ -12,6 +12,8 @@ export interface SableConfig {
   name: string;
   /** Sable's creator — a permanent identity fact woven into the persona. */
   creator: string;
+  /** Secret key gating owner-only admin commands (e.g. forgetting memory). */
+  adminKey: string;
   provider: ProviderId;
   model: string;
   endpoint?: string;

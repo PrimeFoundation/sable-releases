@@ -23,9 +23,34 @@ export interface ConversationMemory {
   messages(id: string): Promise<Message[]>;
 }
 
-export interface MemoryFact {
+/** The categories learned memory is organized into. Extend freely over time. */
+export type MemoryCategory =
+  | "identity"
+  | "preference"
+  | "goal"
+  | "project"
+  | "relationship"
+  | "event"
+  | "skill"
+  | "fact"
+  | "other";
+
+export const MEMORY_CATEGORIES: MemoryCategory[] = [
+  "identity",
+  "preference",
+  "goal",
+  "project",
+  "relationship",
+  "event",
+  "skill",
+  "fact",
+  "other",
+];
+
+export interface MemoryEntry {
   id: string;
   text: string;
+  category: MemoryCategory;
   createdAt: number;
 }
 
@@ -33,13 +58,19 @@ export interface LongTermMemory {
   /** Key/value durable store (used internally and by tools). */
   remember(key: string, value: unknown): Promise<void>;
   recall(key: string): Promise<unknown>;
-  /** Durable facts about the user; the substrate of Sable "learning". */
-  addFact(text: string): Promise<boolean>;
-  listFacts(limit?: number): Promise<string[]>;
-  factCount(): Promise<number>;
-  /** Correcting Sable's memory: remove a specific fact, or wipe all of them. */
-  forgetFact(text: string): Promise<boolean>;
-  clearFacts(): Promise<void>;
+  /**
+   * Record a durable memory. Sable NEVER forgets on its own — memory is
+   * unbounded and permanent. Duplicates are skipped. Returns true if new.
+   */
+  addMemory(text: string, category?: MemoryCategory): Promise<boolean>;
+  /** Recent memory texts (for context injection); omit limit for all. */
+  listMemoryTexts(limit?: number): Promise<string[]>;
+  /** Full memory entries, most recent first; omit limit for all. */
+  listMemories(limit?: number): Promise<MemoryEntry[]>;
+  memoryCount(): Promise<number>;
+  /** User-driven correction only: remove one memory, or wipe all of them. */
+  forgetMemory(text: string): Promise<boolean>;
+  clearMemories(): Promise<void>;
 }
 
 export interface PreferenceStore {
@@ -49,7 +80,6 @@ export interface PreferenceStore {
 
 const CONV_INDEX = "conv:index";
 const FACTS_KEY = "ltm:facts";
-const MAX_FACTS = 500;
 const convKey = (id: string) => `conv:${id}`;
 const msgKey = (id: string) => `msgs:${id}`;
 const prefKey = (k: string) => `pref:${k}`;
@@ -146,49 +176,60 @@ export class MemorySystem
     return this.storage.get(ltmKey(key));
   }
 
-  /** Store a durable fact, skipping near-duplicates. Returns true if new. */
-  async addFact(text: string): Promise<boolean> {
+  /**
+   * Record a durable memory, skipping duplicates. There is deliberately NO cap
+   * and NO trimming: Sable never forgets on its own. Returns true if new.
+   */
+  async addMemory(text: string, category: MemoryCategory = "fact"): Promise<boolean> {
     const clean = text.trim();
     if (!clean) return false;
-    const facts = await this.facts();
+    const entries = await this.entries();
     const norm = normalizeFact(clean);
-    if (facts.some((f) => normalizeFact(f.text) === norm)) return false;
-    facts.push({ id: createId("fact"), text: clean, createdAt: now() });
-    // Keep the newest MAX_FACTS.
-    const trimmed = facts.slice(-MAX_FACTS);
-    await this.storage.set(FACTS_KEY, trimmed);
+    if (entries.some((e) => normalizeFact(e.text) === norm)) return false;
+    entries.push({ id: createId("mem"), text: clean, category, createdAt: now() });
+    await this.storage.set(FACTS_KEY, entries);
     return true;
   }
 
-  /** Most-recent facts first, capped to `limit`. */
-  async listFacts(limit = 40): Promise<string[]> {
-    const facts = await this.facts();
-    return facts
-      .slice(-limit)
-      .reverse()
-      .map((f) => f.text);
+  /** Most-recent memory texts first; omit `limit` for the entire store. */
+  async listMemoryTexts(limit?: number): Promise<string[]> {
+    return (await this.listMemories(limit)).map((e) => e.text);
   }
 
-  async factCount(): Promise<number> {
-    return (await this.facts()).length;
+  /** Most-recent memory entries first; omit `limit` for the entire store. */
+  async listMemories(limit?: number): Promise<MemoryEntry[]> {
+    const entries = await this.entries();
+    const slice = limit != null ? entries.slice(-limit) : entries;
+    return slice.slice().reverse();
   }
 
-  /** Remove any fact matching `text` (normalized). Returns true if one was removed. */
-  async forgetFact(text: string): Promise<boolean> {
+  async memoryCount(): Promise<number> {
+    return (await this.entries()).length;
+  }
+
+  /** Remove any memory matching `text` (normalized). User-driven correction only. */
+  async forgetMemory(text: string): Promise<boolean> {
     const norm = normalizeFact(text);
-    const facts = await this.facts();
-    const kept = facts.filter((f) => normalizeFact(f.text) !== norm);
-    if (kept.length === facts.length) return false;
+    const entries = await this.entries();
+    const kept = entries.filter((e) => normalizeFact(e.text) !== norm);
+    if (kept.length === entries.length) return false;
     await this.storage.set(FACTS_KEY, kept);
     return true;
   }
 
-  async clearFacts(): Promise<void> {
+  async clearMemories(): Promise<void> {
     await this.storage.set(FACTS_KEY, []);
   }
 
-  private async facts(): Promise<MemoryFact[]> {
-    return (await this.storage.get<MemoryFact[]>(FACTS_KEY)) ?? [];
+  private async entries(): Promise<MemoryEntry[]> {
+    const raw = (await this.storage.get<Partial<MemoryEntry>[]>(FACTS_KEY)) ?? [];
+    // Migrate older entries that predate categories.
+    return raw.map((e) => ({
+      id: e.id ?? createId("mem"),
+      text: e.text ?? "",
+      category: e.category ?? "fact",
+      createdAt: e.createdAt ?? now(),
+    }));
   }
 
   // --- PreferenceStore ---
@@ -205,7 +246,7 @@ export class MemorySystem
     const index = await this.index();
     let messages = 0;
     for (const id of index) messages += (await this.messages(id)).length;
-    return { conversations: index.length, messages, facts: await this.factCount() };
+    return { conversations: index.length, messages, facts: await this.memoryCount() };
   }
 
   private async index(): Promise<string[]> {

@@ -7,7 +7,7 @@ import type {
   SystemStatus,
   ConnectionState,
 } from "@sable/shared";
-import { now } from "@sable/shared";
+import { createId, now } from "@sable/shared";
 
 import { EventBus } from "./events/EventBus.js";
 import { Logger } from "./logging/Logger.js";
@@ -25,6 +25,8 @@ import { GeneralAgent } from "./agents/GeneralAgent.js";
 import { ContextManager } from "./context/ContextManager.js";
 import { TaskManager } from "./tasks/TaskManager.js";
 import { Orchestrator } from "./orchestrator/Orchestrator.js";
+import { parseAdminCommand, redactAdminKey, type AdminCommand } from "./admin/AdminCommands.js";
+import type { MemoryEntry } from "./memory/MemorySystem.js";
 
 export const SABLE_VERSION = "0.1.0";
 
@@ -166,6 +168,10 @@ export class SableCore {
 
   /** Send a user message and get Sable's reply. Never throws to the caller. */
   async sendMessage(conversationId: string, text: string, signal?: AbortSignal): Promise<Message> {
+    // Owner admin commands are handled in-core and never reach the model.
+    const admin = parseAdminCommand(text, this.config.adminKey);
+    if (admin.isAdmin) return this.handleAdmin(conversationId, text, admin);
+
     const reply = await this.orchestrator.runTurn(conversationId, text, signal);
     this.refreshState();
     // Learn from the exchange without making the user wait for it.
@@ -176,20 +182,96 @@ export class SableCore {
   }
 
   /** Everything Sable has learned about the user (most recent first). */
-  listMemories(limit?: number): Promise<string[]> {
-    return this.memory.listFacts(limit);
+  listMemories(limit?: number): Promise<MemoryEntry[]> {
+    return this.memory.listMemories(limit);
   }
 
-  /** Correct Sable's memory — forget one fact, or wipe all learned facts. */
+  /** Correct Sable's memory — owner-only, invoked via an admin command. */
   async forgetMemory(text: string): Promise<boolean> {
-    const removed = await this.memory.forgetFact(text);
+    const removed = await this.memory.forgetMemory(text);
     if (removed) this.logger.info("memory.forgot", {});
     return removed;
   }
 
   async clearMemories(): Promise<void> {
-    await this.memory.clearFacts();
+    await this.memory.clearMemories();
     this.logger.info("memory.cleared", {});
+  }
+
+  /** Execute a parsed admin command and return a system confirmation message. */
+  private async handleAdmin(
+    conversationId: string,
+    rawText: string,
+    cmd: AdminCommand,
+  ): Promise<Message> {
+    // Persist the command with the key redacted so it never lands in history.
+    const userMsg: Message = {
+      id: createId("msg"),
+      conversationId,
+      role: "user",
+      content: redactAdminKey(rawText, this.config.adminKey),
+      createdAt: now(),
+    };
+    await this.memory.append(userMsg);
+
+    let reply: string;
+    if (!cmd.keyOk) {
+      reply = "⛔ Admin key rejected. That command was not executed.";
+      this.logger.warn("admin.rejected", { action: cmd.action });
+    } else {
+      reply = await this.runAdminAction(cmd);
+      this.logger.info("admin.executed", { action: cmd.action });
+    }
+
+    const assistantMsg: Message = {
+      id: createId("msg"),
+      conversationId,
+      role: "assistant",
+      content: reply,
+      createdAt: now(),
+      metadata: { agent: "admin" },
+    };
+    await this.memory.append(assistantMsg);
+    this.refreshState();
+    return assistantMsg;
+  }
+
+  private async runAdminAction(cmd: AdminCommand): Promise<string> {
+    switch (cmd.action) {
+      case "forget": {
+        if (!cmd.args) return "Usage: /admin <key> forget <memory text>";
+        const ok = await this.forgetMemory(cmd.args);
+        return ok ? `🗑️ Forgotten: "${cmd.args}"` : `No stored memory matched "${cmd.args}".`;
+      }
+      case "remember": {
+        if (!cmd.args) return "Usage: /admin <key> remember [category] <text>";
+        const added = await this.memory.addMemory(cmd.args, cmd.category ?? "fact");
+        return added
+          ? `🧠 Remembered${cmd.category ? ` (${cmd.category})` : ""}: "${cmd.args}"`
+          : `Already known: "${cmd.args}".`;
+      }
+      case "wipe": {
+        const count = await this.memory.memoryCount();
+        await this.clearMemories();
+        return `🧹 Wiped all learned memory (${count} ${count === 1 ? "entry" : "entries"} removed). Identity and creator are unaffected.`;
+      }
+      case "list": {
+        const entries = await this.memory.listMemories();
+        if (entries.length === 0) return "No learned memory yet.";
+        const lines = entries.map((e) => `• [${e.category}] ${e.text}`).join("\n");
+        return `🧠 Learned memory (${entries.length}):\n${lines}`;
+      }
+      case "help":
+      default:
+        return [
+          "Admin commands (owner only):",
+          "• /admin <key> list — show learned memory",
+          "• /admin <key> forget <text> — remove one memory",
+          "• /admin <key> remember [category] <text> — add a memory",
+          "• /admin <key> wipe memory — erase all learned memory",
+          "Sable never forgets on its own; only these commands change memory.",
+        ].join("\n");
+    }
   }
 
   // --- Providers / config ---

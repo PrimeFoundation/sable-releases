@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import type {
   Conversation,
+  MemoryEntry,
   Message,
   ProviderId,
   SableEvent,
@@ -35,7 +36,7 @@ export function useSable() {
   const [activity, setActivity] = useState<ActivityItem[]>([]);
   const [sending, setSending] = useState(false);
   const [streaming, setStreaming] = useState<{ messageId: string; content: string } | null>(null);
-  const [memories, setMemories] = useState<string[]>([]);
+  const [memories, setMemories] = useState<MemoryEntry[]>([]);
   const [native, setNative] = useState<NativeInfo | undefined>();
   const activeIdRef = useRef<string | null>(null);
   activeIdRef.current = activeId;
@@ -45,23 +46,8 @@ export function useSable() {
   }, []);
 
   const refreshMemories = useCallback(async () => {
-    setMemories(await sable.listMemories(100));
+    setMemories(await sable.listMemories());
   }, []);
-
-  const forgetMemory = useCallback(
-    async (text: string) => {
-      await sable.forgetMemory(text);
-      await refreshMemories();
-      await refreshStatus();
-    },
-    [refreshMemories, refreshStatus],
-  );
-
-  const clearMemories = useCallback(async () => {
-    await sable.clearMemories();
-    await refreshMemories();
-    await refreshStatus();
-  }, [refreshMemories, refreshStatus]);
 
   const refreshConversations = useCallback(async () => {
     setConversations(await sable.listConversations());
@@ -114,6 +100,7 @@ export function useSable() {
         setStreaming(null);
         await refreshConversations();
         await refreshStatus();
+        await refreshMemories();
         setSending(false);
       }
     },
@@ -209,8 +196,6 @@ export function useSable() {
     send,
     setProvider,
     configureProvider,
-    forgetMemory,
-    clearMemories,
   };
 }
 

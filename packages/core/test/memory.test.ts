@@ -47,6 +47,23 @@ describe("MemorySystem", () => {
     expect(await m.getPref("theme", "sable-dark")).toBe("custom");
   });
 
+  it("never forgets on its own — memory is unbounded", async () => {
+    const m = mem();
+    for (let i = 0; i < 600; i++) await m.addMemory(`fact number ${i}`, "fact");
+    expect(await m.memoryCount()).toBe(600); // no cap, no trimming
+  });
+
+  it("stores categorized memories and lists them newest-first", async () => {
+    const m = mem();
+    await m.addMemory("User is named Marcus", "identity");
+    await m.addMemory("Prefers concise answers", "preference");
+    expect(await m.addMemory("User is named Marcus", "identity")).toBe(false); // dedup
+    const entries = await m.listMemories();
+    expect(entries.length).toBe(2);
+    expect(entries[0]?.text).toBe("Prefers concise answers");
+    expect(entries[0]?.category).toBe("preference");
+  });
+
   it("deletes conversations and reports stats", async () => {
     const m = mem();
     const c = await m.create();

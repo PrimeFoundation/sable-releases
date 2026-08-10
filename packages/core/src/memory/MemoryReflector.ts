@@ -2,22 +2,28 @@ import type { ModelRequest } from "@sable/shared";
 import type { ModelProvider } from "../models/ModelProvider.js";
 import type { EventBus } from "../events/EventBus.js";
 import type { Logger } from "../logging/Logger.js";
-import type { MemorySystem } from "./MemorySystem.js";
+import { MEMORY_CATEGORIES, type MemoryCategory, type MemorySystem } from "./MemorySystem.js";
 
 const EXTRACT_SYSTEM =
   "You are Sable's memory subsystem. From one exchange, extract durable, reusable " +
-  "facts about the USER worth remembering long-term: identity, preferences, goals, " +
-  "projects, constraints, relationships, environment.\n" +
+  "things about the USER worth remembering long-term, each tagged with a category.\n" +
+  "Categories: identity, preference, goal, project, relationship, event, skill, fact.\n" +
   "STRICT RULES:\n" +
-  "- Only record facts the USER explicitly stated. Never infer, guess, generalize, or " +
+  "- Only record what the USER explicitly stated. Never infer, guess, generalize, or " +
   "rephrase into a different meaning. If the user said 'firefighter', do not write 'healthcare worker'.\n" +
   "- Copy specifics faithfully. Prefer the user's own wording.\n" +
   "- Ignore small talk, one-off questions, and anything about Sable itself.\n" +
-  "- Deduplicate: do not emit two facts that mean the same thing.\n" +
-  'Output ONLY a JSON array of short factual strings (max 8). If nothing qualifies, output [].';
+  "- Deduplicate: do not emit two items that mean the same thing.\n" +
+  'Output ONLY a JSON array of objects like {"category":"preference","text":"..."} (max 8). ' +
+  "If nothing qualifies, output [].";
 
-const MAX_PER_TURN = 6;
-const MAX_FACT_LEN = 200;
+const MAX_PER_TURN = 8;
+const MAX_FACT_LEN = 240;
+
+export interface ExtractedMemory {
+  category: MemoryCategory;
+  text: string;
+}
 
 /**
  * The heart of Sable "learning on its own": after each exchange, it quietly asks
@@ -56,13 +62,13 @@ export class MemoryReflector {
         maxTokens: 300,
       };
       const res = await provider.complete(req);
-      const facts = parseFacts(res.content);
+      const extracted = parseEntries(res.content);
 
       let learned = 0;
-      for (const fact of facts) {
-        if (await this.memory.addFact(fact)) {
+      for (const item of extracted) {
+        if (await this.memory.addMemory(item.text, item.category)) {
           learned++;
-          this.events.emit("MEMORY_STORED", { fact }, traceId);
+          this.events.emit("MEMORY_STORED", { fact: item.text, category: item.category }, traceId);
         }
       }
       if (learned > 0) this.logger.info("memory.learned", { count: learned });
@@ -76,8 +82,17 @@ export class MemoryReflector {
   }
 }
 
-/** Leniently pull a JSON string array out of a model response. */
-export function parseFacts(raw: string): string[] {
+function normalizeCategory(c?: string): MemoryCategory {
+  const v = (c ?? "").toLowerCase().trim() as MemoryCategory;
+  return MEMORY_CATEGORIES.includes(v) ? v : "other";
+}
+
+/**
+ * Leniently pull categorized memories out of a model response. Accepts either
+ * objects ({category, text}) or bare strings (categorized as "fact"), so it
+ * tolerates the imperfect JSON a small local model sometimes emits.
+ */
+export function parseEntries(raw: string): ExtractedMemory[] {
   const start = raw.indexOf("[");
   const end = raw.lastIndexOf("]");
   if (start === -1 || end === -1 || end < start) return [];
@@ -88,9 +103,26 @@ export function parseFacts(raw: string): string[] {
     return [];
   }
   if (!Array.isArray(parsed)) return [];
-  return parsed
-    .filter((x): x is string => typeof x === "string")
-    .map((s) => s.trim())
-    .filter((s) => s.length > 0 && s.length <= MAX_FACT_LEN)
-    .slice(0, MAX_PER_TURN);
+
+  const out: ExtractedMemory[] = [];
+  for (const item of parsed) {
+    let text: string | undefined;
+    let category: string | undefined;
+    if (typeof item === "string") {
+      text = item;
+      category = "fact";
+    } else if (item && typeof item === "object") {
+      const o = item as Record<string, unknown>;
+      if (typeof o.text === "string") {
+        text = o.text;
+        if (typeof o.category === "string") category = o.category;
+      }
+    }
+    if (!text) continue;
+    const t = text.trim();
+    if (!t || t.length > MAX_FACT_LEN) continue;
+    out.push({ text: t, category: normalizeCategory(category) });
+    if (out.length >= MAX_PER_TURN) break;
+  }
+  return out;
 }

@@ -3,6 +3,8 @@ import type { ProviderId, SableConfig } from "@sable/shared";
 export const DEFAULT_CONFIG: SableConfig = {
   name: "Sable",
   creator: "Marcus Tarrell Stokes Jr",
+  // Owner admin key. Override via SABLE_ADMIN_KEY or config; change from default.
+  adminKey: "sable-override",
   provider: "mock",
   model: "sable-demo-1",
   memory: { persist: true, maxWorkingMessages: 40 },
@@ -33,6 +35,7 @@ export function resolveConfig(
 
   if (env.SABLE_MODEL_ENDPOINT) config.endpoint = env.SABLE_MODEL_ENDPOINT;
   if (env.SABLE_AUTONOMY) config.autonomy = env.SABLE_AUTONOMY as SableConfig["autonomy"];
+  if (env.SABLE_ADMIN_KEY) config.adminKey = env.SABLE_ADMIN_KEY;
 
   // Inject secrets from env into the per-provider slots, without persisting.
   config.providers = {

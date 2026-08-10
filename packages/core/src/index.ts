@@ -27,15 +27,18 @@ export { OpenAIProvider } from "./models/providers/OpenAIProvider.js";
 export { AnthropicProvider } from "./models/providers/AnthropicProvider.js";
 export { LocalModelProvider } from "./models/providers/LocalModelProvider.js";
 
-export { MemorySystem } from "./memory/MemorySystem.js";
+export { MemorySystem, MEMORY_CATEGORIES } from "./memory/MemorySystem.js";
 export type {
   WorkingMemory,
   ConversationMemory,
   LongTermMemory,
   PreferenceStore,
-  MemoryFact,
+  MemoryEntry,
+  MemoryCategory,
 } from "./memory/MemorySystem.js";
-export { MemoryReflector, parseFacts } from "./memory/MemoryReflector.js";
+export { MemoryReflector, parseEntries } from "./memory/MemoryReflector.js";
+export { parseAdminCommand, ADMIN_PREFIX } from "./admin/AdminCommands.js";
+export type { AdminCommand } from "./admin/AdminCommands.js";
 export {
   MemoryStorageAdapter,
 } from "./infrastructure/storage/StorageAdapter.js";
