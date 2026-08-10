@@ -20,6 +20,9 @@ import { runCheck as forgeRunCheck } from "./forge.js";
 const MAX_WRITE_BYTES = 512 * 1024;
 
 function repoRoot(): string {
+  // Test/tooling override — lets an integration test point the real engine at a
+  // throwaway repo. Never set in normal app runs.
+  if (process.env.SABLE_REPO_ROOT) return process.env.SABLE_REPO_ROOT;
   let dir = process.cwd();
   for (let i = 0; i < 6; i++) {
     if (fs.existsSync(path.join(dir, "packages")) && fs.existsSync(path.join(dir, "apps"))) return dir;

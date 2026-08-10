@@ -13,6 +13,7 @@
     "dev": "npm run dev --workspace @sable/desktop",
     "build": "npm run build --workspace @sable/desktop",
     "test": "npm run test --workspace @sable/core",
+    "test:integration": "node scripts/forge-integration.mjs",
     "typecheck": "tsc -b packages/shared packages/core apps/desktop"
   },
   "devDependencies": {
