@@ -14,6 +14,7 @@ import { Logger } from "./logging/Logger.js";
 import { resolveConfig } from "./config/config.js";
 import { PermissionManager, type PermissionBroker } from "./permissions/PermissionManager.js";
 import { ProviderRegistry } from "./models/ProviderRegistry.js";
+import { OllamaProvider } from "./models/providers/OllamaProvider.js";
 import { MemorySystem } from "./memory/MemorySystem.js";
 import { MemoryStorageAdapter, type StorageAdapter } from "./infrastructure/storage/StorageAdapter.js";
 import { ToolRegistry } from "./tools/ToolRegistry.js";
@@ -32,6 +33,8 @@ export interface SableCoreOptions {
   env?: Record<string, string | undefined>;
   permissionBroker?: PermissionBroker;
   logSinks?: ConstructorParameters<typeof Logger>[0];
+  /** Probe for a local Ollama brain on init and adopt it. Default true. */
+  autoDetectProvider?: boolean;
 }
 
 /**
@@ -54,9 +57,11 @@ export class SableCore {
   private readonly orchestrator: Orchestrator;
   private readonly startedAt = now();
   private lastState: ConnectionState | null = null;
+  private readonly autoDetect: boolean;
 
   constructor(options: SableCoreOptions = {}) {
     this.logger = new Logger(options.logSinks);
+    this.autoDetect = options.autoDetectProvider ?? true;
     this.config = resolveConfig(options.config, options.env ?? {});
 
     this.permissions = new PermissionManager(this.events, options.permissionBroker);
@@ -86,7 +91,39 @@ export class SableCore {
 
   async init(): Promise<void> {
     this.logger.info("sable.startup", { version: SABLE_VERSION, provider: this.config.provider });
+    await this.autodetectProvider();
     this.refreshState();
+  }
+
+  /**
+   * Give Sable the best available brain without bothering the user: if the
+   * caller hasn't pinned a provider and a local Ollama model is up, adopt it.
+   * Falls back silently to the mock when nothing real is reachable.
+   */
+  private async autodetectProvider(): Promise<void> {
+    if (!this.autoDetect) return;
+    if (this.config.provider !== "mock") return; // respect an explicit choice
+    const ollama = this.providers.get("ollama");
+    if (!(ollama instanceof OllamaProvider)) return;
+    ollama.configure({ endpoint: this.config.providers.ollama?.endpoint, model: this.config.providers.ollama?.model });
+    const health = await ollama.checkHealth();
+    if (health.up && health.hasModel) {
+      this.setProvider("ollama");
+      this.logger.info("sable.autoselect", { provider: "ollama", model: ollama.activeModel });
+    } else {
+      this.logger.info("sable.autoselect_skipped", { ollamaUp: health.up, hasModel: health.hasModel });
+    }
+  }
+
+  /** Probe the active provider's health (used by the UI to confirm CONNECTED). */
+  async checkProviderHealth(): Promise<boolean> {
+    const active = this.providers.active();
+    if (active instanceof OllamaProvider) {
+      const h = await active.checkHealth();
+      this.refreshState();
+      return h.up && h.hasModel;
+    }
+    return active.isReady();
   }
 
   shutdown(): void {
@@ -178,8 +215,21 @@ export class SableCore {
   private applyProviderConfig(): void {
     this.providers.setActive(this.config.provider);
     const active = this.providers.active();
-    const cfg = this.config.providers[this.config.provider] ?? {};
-    active.configure({ model: this.config.model, endpoint: this.config.endpoint, ...cfg });
+    const perProvider = this.config.providers[this.config.provider] ?? {};
+
+    // Choose a model valid for this provider: an explicit per-provider model,
+    // else the provider's own default (the global config.model only applies to
+    // the mock provider, whose demo model is meaningless elsewhere).
+    const model =
+      perProvider.model ??
+      (this.config.provider === "mock" ? this.config.model : active.info.models[0] ?? this.config.model);
+    this.config.model = model;
+
+    const cfg: ProviderConfig = { model };
+    const endpoint = perProvider.endpoint ?? this.config.endpoint;
+    if (endpoint) cfg.endpoint = endpoint;
+    if (perProvider.apiKey) cfg.apiKey = perProvider.apiKey;
+    active.configure(cfg);
   }
 
   private refreshState(): void {

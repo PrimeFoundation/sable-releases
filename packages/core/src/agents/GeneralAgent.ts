@@ -29,10 +29,26 @@ export class GeneralAgent implements Agent {
       });
     }
 
-    const response = await provider.complete(input.request, {
-      traceId: input.traceId,
-      signal: input.signal,
-    });
+    const ctx = { traceId: input.traceId, signal: input.signal };
+
+    // Prefer streaming for a live, JARVIS-style response; fall back to a single
+    // completion when the provider (or a failure) makes streaming unavailable.
+    if (provider.stream && input.onDelta) {
+      let content = "";
+      let model = provider.info.models[0] ?? "";
+      for await (const chunk of provider.stream(input.request, ctx)) {
+        if (chunk.delta) {
+          content += chunk.delta;
+          input.onDelta(chunk.delta);
+        }
+        if (chunk.model) model = chunk.model;
+      }
+      logger.info("agent.completed", { agent: this.id, provider: provider.info.id, streamed: true });
+      events.emit("AGENT_COMPLETED", { agent: this.id }, input.traceId);
+      return { content, provider: provider.info.id, model, toolActivity };
+    }
+
+    const response = await provider.complete(input.request, ctx);
 
     logger.info("agent.completed", { agent: this.id, provider: response.provider });
     events.emit("AGENT_COMPLETED", { agent: this.id }, input.traceId);

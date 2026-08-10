@@ -6,6 +6,7 @@ interface Props {
   messages: Message[];
   status: SystemStatus | null;
   sending: boolean;
+  streaming: { messageId: string; content: string } | null;
   onSend: (text: string) => void;
 }
 
@@ -16,14 +17,14 @@ const SUGGESTIONS = [
   "What can you do later?",
 ];
 
-export function Workspace({ conversation, messages, status, sending, onSend }: Props) {
+export function Workspace({ conversation, messages, status, sending, streaming, onSend }: Props) {
   const [draft, setDraft] = useState("");
   const scrollRef = useRef<HTMLDivElement>(null);
   const taRef = useRef<HTMLTextAreaElement>(null);
 
   useEffect(() => {
     scrollRef.current?.scrollTo({ top: scrollRef.current.scrollHeight, behavior: "smooth" });
-  }, [messages, sending]);
+  }, [messages, sending, streaming]);
 
   useEffect(() => {
     const ta = taRef.current;
@@ -76,16 +77,23 @@ export function Workspace({ conversation, messages, status, sending, onSend }: P
             {messages.map((m) => (
               <MessageBubble key={m.id} message={m} />
             ))}
-            {sending && (
+            {(sending || streaming) && (
               <div className="msg">
                 <div className="avatar sable">S</div>
                 <div className="msg-body">
                   <div className="msg-role">SABLE</div>
-                  <div className="typing">
-                    <span />
-                    <span />
-                    <span />
-                  </div>
+                  {streaming && streaming.content ? (
+                    <div className="msg-content">
+                      {streaming.content}
+                      <span className="cursor" />
+                    </div>
+                  ) : (
+                    <div className="typing">
+                      <span />
+                      <span />
+                      <span />
+                    </div>
+                  )}
                 </div>
               </div>
             )}

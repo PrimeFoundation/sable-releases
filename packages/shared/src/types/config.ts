@@ -1,4 +1,4 @@
-export type ProviderId = "mock" | "openai" | "anthropic" | "local";
+export type ProviderId = "mock" | "ollama" | "openai" | "anthropic" | "local";
 export type AutonomyLevel = "assisted" | "supervised" | "autonomous";
 
 export interface ProviderConfig {

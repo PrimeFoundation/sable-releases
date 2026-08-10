@@ -69,6 +69,8 @@ export interface ModelResponse {
 export interface ModelResponseChunk {
   delta: string;
   done?: boolean;
+  /** Present on the terminating chunk: the model that produced the stream. */
+  model?: string;
 }
 
 export interface ModelToolCall {

@@ -36,6 +36,7 @@ export function App() {
         messages={sable.messages}
         status={sable.status}
         sending={sable.sending}
+        streaming={sable.streaming}
         onSend={sable.send}
       />
 

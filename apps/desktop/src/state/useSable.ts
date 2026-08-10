@@ -34,6 +34,7 @@ export function useSable() {
   const [status, setStatus] = useState<SystemStatus | null>(null);
   const [activity, setActivity] = useState<ActivityItem[]>([]);
   const [sending, setSending] = useState(false);
+  const [streaming, setStreaming] = useState<{ messageId: string; content: string } | null>(null);
   const [native, setNative] = useState<NativeInfo | undefined>();
   const activeIdRef = useRef<string | null>(null);
   activeIdRef.current = activeId;
@@ -90,6 +91,7 @@ export function useSable() {
         await sable.sendMessage(id, trimmed);
       } finally {
         setMessages(await sable.getMessages(id));
+        setStreaming(null);
         await refreshConversations();
         await refreshStatus();
         setSending(false);
@@ -117,6 +119,20 @@ export function useSable() {
   useEffect(() => {
     let disposed = false;
     const off = sable.events.onAny((e) => {
+      // Drive the live streaming bubble; keep high-frequency deltas out of the
+      // activity log so the stream stays readable.
+      if (e.type === "MODEL_STREAM_START") {
+        const p = e.payload as { conversationId: string; messageId: string };
+        if (p.conversationId === activeIdRef.current) setStreaming({ messageId: p.messageId, content: "" });
+        return;
+      }
+      if (e.type === "MODEL_DELTA") {
+        const p = e.payload as { conversationId: string; messageId: string; delta: string };
+        if (p.conversationId === activeIdRef.current) {
+          setStreaming((s) => (s && s.messageId === p.messageId ? { ...s, content: s.content + p.delta } : s));
+        }
+        return;
+      }
       setActivity((prev) => {
         const item: ActivityItem = {
           id: ++activityCounter,
@@ -161,6 +177,7 @@ export function useSable() {
     status,
     activity,
     sending,
+    streaming,
     native,
     newConversation,
     openConversation,

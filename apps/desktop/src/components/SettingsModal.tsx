@@ -11,10 +11,11 @@ interface Props {
 }
 
 const PROVIDERS: { id: ProviderId; label: string; note: string }[] = [
-  { id: "mock", label: "Demo / Mock (default)", note: "Deterministic offline responses. No network, no key." },
+  { id: "ollama", label: "Local · Ollama (recommended)", note: "Runs a private model on this machine via Ollama. No API key, no cost, fully offline." },
+  { id: "mock", label: "Demo / Mock", note: "Deterministic offline responses. No network, no key." },
+  { id: "anthropic", label: "Anthropic (Claude)", note: "Requires an API key. Calls api.anthropic.com." },
   { id: "openai", label: "OpenAI", note: "Requires an API key. Calls api.openai.com." },
-  { id: "anthropic", label: "Anthropic", note: "Requires an API key. Calls api.anthropic.com." },
-  { id: "local", label: "Local Model", note: "OpenAI-compatible endpoint (Ollama, LM Studio, …)." },
+  { id: "local", label: "Local (OpenAI-compatible)", note: "Any OpenAI-compatible endpoint (LM Studio, vLLM, …)." },
 ];
 
 export function SettingsModal({ status, native, onProvider, onConfigure, onClose }: Props) {
@@ -44,11 +45,19 @@ export function SettingsModal({ status, native, onProvider, onConfigure, onClose
         </div>
 
         <div className="modal-body">
-          <div className="demo-banner">
-            <strong style={{ color: "var(--accent)" }}>Demo mode is active.</strong> Sable's
-            intelligence is currently simulated. Selecting a real provider below routes messages to a
-            live model through the exact same pipeline — no other part of Sable changes.
-          </div>
+          {status?.model.demo ? (
+            <div className="demo-banner">
+              <strong style={{ color: "var(--accent)" }}>Demo mode is active.</strong> Sable's
+              intelligence is currently simulated. Selecting a real provider below routes messages to
+              a live model through the exact same pipeline — no other part of Sable changes.
+            </div>
+          ) : (
+            <div className="demo-banner" style={{ borderColor: "rgba(53,198,107,0.3)", background: "rgba(53,198,107,0.08)" }}>
+              <strong style={{ color: "var(--ok)" }}>Live intelligence connected.</strong> Sable is
+              running on <span className="mono">{status?.model.label}</span> ·{" "}
+              <span className="mono">{status?.model.model}</span>. Responses are real.
+            </div>
+          )}
 
           <div className="field">
             <label>Model Provider</label>
@@ -64,7 +73,7 @@ export function SettingsModal({ status, native, onProvider, onConfigure, onClose
 
           {provider !== "mock" && (
             <>
-              {provider !== "local" && (
+              {(provider === "openai" || provider === "anthropic") && (
                 <div className="field">
                   <label>API Key</label>
                   <input
@@ -79,12 +88,26 @@ export function SettingsModal({ status, native, onProvider, onConfigure, onClose
                 </div>
               )}
               <div className="field">
-                <label>{provider === "local" ? "Endpoint / Model" : "Model (optional)"}</label>
+                <label>
+                  {provider === "ollama" ? "Model" : provider === "local" ? "Endpoint / Model" : "Model (optional)"}
+                </label>
                 <input
-                  placeholder={provider === "local" ? "model name" : "leave blank for default"}
+                  placeholder={
+                    provider === "ollama"
+                      ? "qwen2.5:7b"
+                      : provider === "local"
+                        ? "model name"
+                        : "leave blank for default"
+                  }
                   value={model}
                   onChange={(e) => setModel(e.target.value)}
                 />
+                {provider === "ollama" && (
+                  <span className="help">
+                    Any model you've pulled with <span className="mono">ollama pull</span> (e.g.
+                    qwen2.5:7b, llama3.1:8b, hermes3).
+                  </span>
+                )}
               </div>
             </>
           )}

@@ -22,6 +22,7 @@ export { ProviderRegistry } from "./models/ProviderRegistry.js";
 export { ProviderNotReadyError } from "./models/ModelProvider.js";
 export type { ModelProvider, RequestContext } from "./models/ModelProvider.js";
 export { MockProvider } from "./models/providers/MockProvider.js";
+export { OllamaProvider } from "./models/providers/OllamaProvider.js";
 export { OpenAIProvider } from "./models/providers/OpenAIProvider.js";
 export { AnthropicProvider } from "./models/providers/AnthropicProvider.js";
 export { LocalModelProvider } from "./models/providers/LocalModelProvider.js";

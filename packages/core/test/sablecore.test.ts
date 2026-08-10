@@ -4,7 +4,11 @@ import { MemoryStorageAdapter } from "../src/infrastructure/storage/StorageAdapt
 import type { SableEventType } from "@sable/shared";
 
 function fresh() {
-  return new SableCore({ storage: new MemoryStorageAdapter(), logSinks: [] });
+  return new SableCore({
+    storage: new MemoryStorageAdapter(),
+    logSinks: [],
+    autoDetectProvider: false,
+  });
 }
 
 describe("SableCore orchestration", () => {

@@ -25,7 +25,7 @@ export const ModelRequestSchema = z.object({
   metadata: z.record(z.unknown()).optional(),
 });
 
-export const ProviderIdSchema = z.enum(["mock", "openai", "anthropic", "local"]);
+export const ProviderIdSchema = z.enum(["mock", "ollama", "openai", "anthropic", "local"]);
 
 export const SableConfigSchema = z.object({
   name: z.string().min(1),

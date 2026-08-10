@@ -52,14 +52,34 @@ export class Orchestrator {
       const provider = this.d.providers.active();
       const agent = this.d.agents.select(text);
 
+      // Reserve the assistant message id up front so streamed deltas can target
+      // the right bubble in the UI before the full message is persisted.
+      const assistantId = createId("msg");
+
       this.d.events.emit(
         "MODEL_REQUEST",
         { provider: provider.info.id, agent: agent.id },
         traceId,
       );
+      this.d.events.emit(
+        "MODEL_STREAM_START",
+        { conversationId, messageId: assistantId, provider: provider.info.id },
+        traceId,
+      );
       const started = now();
       const result = await agent.handle(
-        { request, userText: text, traceId, signal },
+        {
+          request,
+          userText: text,
+          traceId,
+          signal,
+          onDelta: (delta) =>
+            this.d.events.emit(
+              "MODEL_DELTA",
+              { conversationId, messageId: assistantId, delta },
+              traceId,
+            ),
+        },
         {
           provider,
           tools: this.d.tools,
@@ -75,7 +95,7 @@ export class Orchestrator {
       );
 
       const assistantMessage: Message = {
-        id: createId("msg"),
+        id: assistantId,
         conversationId,
         role: "assistant",
         content: result.content,

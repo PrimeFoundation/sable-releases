@@ -1,6 +1,7 @@
 import type { ProviderId } from "@sable/shared";
 import type { ModelProvider } from "./ModelProvider.js";
 import { MockProvider } from "./providers/MockProvider.js";
+import { OllamaProvider } from "./providers/OllamaProvider.js";
 import { OpenAIProvider } from "./providers/OpenAIProvider.js";
 import { AnthropicProvider } from "./providers/AnthropicProvider.js";
 import { LocalModelProvider } from "./providers/LocalModelProvider.js";
@@ -15,6 +16,7 @@ export class ProviderRegistry {
 
   constructor() {
     this.register(new MockProvider());
+    this.register(new OllamaProvider());
     this.register(new OpenAIProvider());
     this.register(new AnthropicProvider());
     this.register(new LocalModelProvider());

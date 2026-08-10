@@ -2,6 +2,8 @@
 export type SableEventType =
   | "USER_MESSAGE"
   | "MODEL_REQUEST"
+  | "MODEL_STREAM_START"
+  | "MODEL_DELTA"
   | "MODEL_RESPONSE"
   | "TOOL_STARTED"
   | "TOOL_COMPLETED"

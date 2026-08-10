@@ -1,6 +1,7 @@
-import { describe, it, expect } from "vitest";
+import { describe, it, expect, vi, afterEach } from "vitest";
 import { MockProvider } from "../src/models/providers/MockProvider.js";
 import { OpenAIProvider } from "../src/models/providers/OpenAIProvider.js";
+import { OllamaProvider } from "../src/models/providers/OllamaProvider.js";
 import { ProviderRegistry } from "../src/models/ProviderRegistry.js";
 import { ProviderNotReadyError } from "../src/models/ModelProvider.js";
 
@@ -49,6 +50,91 @@ describe("ProviderRegistry", () => {
     expect(r.active().info.id).toBe("mock");
     r.setActive("openai");
     expect(r.active().info.id).toBe("openai");
-    expect(r.list().length).toBe(4);
+    expect(r.list().length).toBe(5);
+  });
+
+  it("includes the ollama local provider", () => {
+    const r = new ProviderRegistry();
+    expect(r.get("ollama")?.info.id).toBe("ollama");
+    expect(r.get("ollama")?.info.demo).toBe(false);
+  });
+});
+
+describe("OllamaProvider", () => {
+  afterEach(() => vi.unstubAllGlobals());
+
+  function ndjsonBody(lines: object[]): ReadableStream<Uint8Array> {
+    const text = lines.map((l) => JSON.stringify(l)).join("\n") + "\n";
+    return new ReadableStream({
+      start(c) {
+        c.enqueue(new TextEncoder().encode(text));
+        c.close();
+      },
+    });
+  }
+
+  it("reports healthy only when the configured model is installed", async () => {
+    const p = new OllamaProvider();
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => new Response(JSON.stringify({ models: [{ name: "qwen2.5:7b" }] }), { status: 200 })),
+    );
+    const health = await p.checkHealth();
+    expect(health.up).toBe(true);
+    expect(health.hasModel).toBe(true);
+    expect(p.isReady()).toBe(true);
+  });
+
+  it("marks itself unhealthy when the server is unreachable", async () => {
+    const p = new OllamaProvider();
+    vi.stubGlobal("fetch", vi.fn(async () => {
+      throw new Error("ECONNREFUSED");
+    }));
+    const health = await p.checkHealth();
+    expect(health.up).toBe(false);
+    expect(p.isReady()).toBe(false);
+    expect(p.status()).toBe("error");
+  });
+
+  it("streams tokens by parsing the NDJSON response", async () => {
+    const p = new OllamaProvider();
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () =>
+        new Response(
+          ndjsonBody([
+            { message: { content: "Hello" }, done: false },
+            { message: { content: " Sable" }, done: false },
+            { message: { content: "" }, done: true, model: "qwen2.5:7b" },
+          ]),
+          { status: 200 },
+        ),
+      ),
+    );
+    let text = "";
+    let finalModel = "";
+    for await (const chunk of p.stream({ messages: [{ role: "user", content: "hi" }] })) {
+      text += chunk.delta;
+      if (chunk.done) finalModel = chunk.model ?? "";
+    }
+    expect(text).toBe("Hello Sable");
+    expect(finalModel).toBe("qwen2.5:7b");
+  });
+
+  it("completes a non-streaming request", async () => {
+    const p = new OllamaProvider();
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () =>
+        new Response(
+          JSON.stringify({ message: { content: "done" }, eval_count: 3, prompt_eval_count: 5 }),
+          { status: 200 },
+        ),
+      ),
+    );
+    const res = await p.complete({ messages: [{ role: "user", content: "hi" }] });
+    expect(res.content).toBe("done");
+    expect(res.provider).toBe("ollama");
+    expect(res.usage?.completionTokens).toBe(3);
   });
 });

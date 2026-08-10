@@ -9,6 +9,8 @@ export interface AgentInput {
   userText: string;
   traceId?: string;
   signal?: AbortSignal;
+  /** Called for each token as it streams, when the provider supports streaming. */
+  onDelta?: (delta: string) => void;
 }
 
 export interface AgentResult {
