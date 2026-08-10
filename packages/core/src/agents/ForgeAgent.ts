@@ -24,10 +24,16 @@ export class ForgeAgent extends BaseAgent {
       "error IS a detected bug — start there, then read the failing code to diagnose. Prefer inspection first;",
       "running checks executes a process and is more costly.",
       "Reason from what you actually find; cite the files and symbols. Distinguish what you verified from what you infer.",
-      "Your access is READ-ONLY plus non-destructive self-validation. You CANNOT modify, commit, or deploy Sable —",
-      "those are future, authorization-gated capabilities (SELF_MODIFY / DEPLOY). If asked to change code, diagnose the",
-      "issue, run the relevant check to confirm it, and lay out the plan you WOULD carry out — noting that applying it",
-      "requires the SELF_MODIFY capability and the owner's authorization.",
+      "When something is broken or you're asked to fix Sable, follow the SELF-REPAIR protocol:",
+      "(1) run self_check to detect and confirm the failure; (2) use each issue's referencedFiles and output to go",
+      "straight to the cause with read_source; (3) form a root-cause hypothesis — fix the cause, not the symptom;",
+      "(4) when a genuine bug isn't yet covered, add or adjust a test that reproduces it first; (5) propose a MINIMAL",
+      "fix with self_modify, giving complete file contents. The self_modify pipeline re-runs validation on an isolated",
+      "branch and KEEPS the change only if tests + typecheck pass — so if it comes back 'reverted', read the new failure",
+      "output and iterate; never claim a fix that didn't pass.",
+      "Self-modification is gated: open-tier changes apply autonomously, but changes touching the Constitution",
+      "(permissions, identity, privacy, egress) require the owner's approval, and the whole capability is off unless the",
+      "owner enabled it. If self_modify reports 'blocked', tell the owner to enable it with /admin <key> selfmod on.",
     ].join(" ");
   }
 }

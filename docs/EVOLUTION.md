@@ -102,7 +102,7 @@ REQUEST → UNDERSTAND → INSPECT → DIAGNOSE → PLAN → AUTHORIZATION
 | **1 — Code awareness** | inspect repo, search source, read source, map architecture | **Implemented (read-only, SELF_INSPECT)** |
 | **2 — Developer awareness** | inspect git (branch/commits/changes/diff), run own validation (test/typecheck/build/lint) | **Implemented (read-only + whitelisted validation)** |
 | **3 — Controlled modification** | tiered policy (Constitution) + validated, reversible lifecycle on an isolated branch, wired end-to-end | **Implemented + activated (master switch, OFF by default)** |
-| 4 — Self-repair | diagnose → reproduce → fix → regression test → commit | future |
+| **4 — Self-repair** | detect (self_check) → locate (parsed refs) → fix (self_modify, validated) → kept only if green | **Implemented (model-driven loop; correctness enforced by the pipeline)** |
 | 5 — Controlled deployment | deploy approved change, restart component, health-check, rollback | future (DEPLOY) |
 | 6 — Self-extension | design/implement/validate new capabilities, then integrate on approval | future (SELF_EXTEND) |
 | 7 — Advanced self-improvement | analyze performance, propose + benchmark architectural improvements | future (SELF_IMPROVE) |
@@ -203,11 +203,28 @@ implemented and verified against the real repo.
 
 To enable: unlock the owner session, then `/admin <key> selfmod on`.
 
+## Phase 4 today — Self-repair
+
+The loop is closed, and the hard guarantee comes for free from Phase 3: because
+`self_modify` re-runs validation on an isolated branch and keeps the change only
+if tests + typecheck pass, a proposed fix that doesn't actually work is
+auto-reverted. "Fix → must be green" is enforced by the machine, not by trust.
+
+- **Detect:** `self_check` runs the validation gauntlet and reports failures.
+- **Locate:** each failing issue now carries `referencedFiles` — file:line
+  references parsed straight out of the tsc/vitest output (`forge/diagnose.ts`),
+  so Sable jumps to the cause instead of re-searching the repo.
+- **Fix:** the Forge agent forms a root-cause hypothesis, adds/adjusts a
+  reproducing test for genuine bugs, and proposes a minimal `self_modify`.
+- **Verify:** the pipeline validates; if it comes back `reverted`, the agent
+  reads the new failure and iterates. It never reports a fix that didn't pass.
+
+This is a **model-driven** loop (the agent chains existing tools), which is the
+architecture — no bespoke repair engine, and the correctness gate is structural.
+
 ### What remains
 - A dedicated in-app **approval modal** (protected changes currently use an
   interim confirm dialog).
-- **Phase 4 — self-repair:** reproduce → failing test → fix → green, driving the
-  `self_modify` tool from a diagnosis.
 - **Phase 5 — deploy:** promote a validated isolated branch to the running
   system, health-checked with rollback (open-tier auto; protected owner-gated).
 

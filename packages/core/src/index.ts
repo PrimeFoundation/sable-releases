@@ -98,6 +98,8 @@ export type {
 // unvalidated. See docs/EVOLUTION.md.
 export { CONSTITUTION, protectedMatch, isOpenPath } from "./forge/constitution.js";
 export type { ProtectedRule } from "./forge/constitution.js";
+export { extractReferences } from "./forge/diagnose.js";
+export type { CodeReference } from "./forge/diagnose.js";
 export { SelfModificationPolicy } from "./forge/policy.js";
 export type {
   ChangeProposal,

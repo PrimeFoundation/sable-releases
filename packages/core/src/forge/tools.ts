@@ -2,6 +2,7 @@ import { z } from "zod";
 import { Permission } from "@sable/shared";
 import type { Tool, ToolResult } from "../tools/Tool.js";
 import type { ForgeProvider, CheckName } from "./Forge.js";
+import { extractReferences } from "./diagnose.js";
 
 /**
  * Phase 1 self-inspection tools. All require SELF_INSPECT — even reading its own
@@ -130,8 +131,13 @@ export class SelfCheckTool implements Tool<{ checks?: CheckName[] }> {
               ? `All ${results.length} checks passed — Sable is healthy.`
               : `${failures.length} of ${results.length} checks FAILED: ${failures.map((f) => f.check).join(", ")}.`,
           checks: results.map((r) => ({ check: r.check, ok: r.ok, exitCode: r.exitCode, durationMs: r.durationMs, timedOut: r.timedOut })),
-          // Detected problems, with a tail of output to begin diagnosis.
-          issues: failures.map((f) => ({ check: f.check, output: f.output.slice(-1500) })),
+          // Detected problems, each with a tail of output AND the file
+          // references parsed from it — the starting points for a fix.
+          issues: failures.map((f) => ({
+            check: f.check,
+            output: f.output.slice(-1500),
+            referencedFiles: extractReferences(f.output),
+          })),
           repo: git ? { branch: git.branch, clean: git.clean } : undefined,
         },
       };
