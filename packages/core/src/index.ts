@@ -96,7 +96,7 @@ export type {
 // Self-modification governance (Phase 3 foundation): the constitution + the
 // change classifier. Ability is never authorization; autonomy never means
 // unvalidated. See docs/EVOLUTION.md.
-export { CONSTITUTION, protectedMatch, isOpenPath } from "./forge/constitution.js";
+export { CONSTITUTION, protectedMatch, isOpenPath, isSafeEditPath } from "./forge/constitution.js";
 export type { ProtectedRule } from "./forge/constitution.js";
 export { extractReferences } from "./forge/diagnose.js";
 export type { CodeReference } from "./forge/diagnose.js";

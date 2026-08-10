@@ -24,6 +24,7 @@ import type { PermissionManager } from "../permissions/PermissionManager.js";
 import type { CheckName } from "./Forge.js";
 import type { MutationProvider } from "./MutationProvider.js";
 import { SelfModificationPolicy, type ChangeProposal, type PolicyDecision, type RiskTag } from "./policy.js";
+import { isSafeEditPath } from "./constitution.js";
 
 export type SelfEdit =
   | { path: string; kind: "modify" | "create"; content: string }
@@ -93,6 +94,17 @@ export class SelfModifier {
     const proposal = toProposal(edits, opts.summary, opts.touches);
     const decision = this.policy.classify(proposal);
     this.events.emit("SELF_MOD_PROPOSED", { summary: opts.summary, decision }, opts.traceId);
+
+    // Path safety FIRST — before classification can be trusted. A path that could
+    // escape the repo or traverse into a protected area (../) is refused outright,
+    // so nothing can be laundered past the Constitution.
+    if (edits.length === 0) {
+      return this.reject(decision, "No edits were provided.", "blocked", opts.traceId);
+    }
+    const badPath = edits.find((e) => !isSafeEditPath(e.path));
+    if (badPath) {
+      return this.reject(decision, `Unsafe edit path refused: "${badPath.path}". Paths must be plain repo-relative (no absolute, ~, drive letter, or ".." segments).`, "blocked", opts.traceId);
+    }
 
     if (!this.mutation) {
       return this.reject(decision, "Self-modification is unavailable in this environment (no mutation backend).", "blocked", opts.traceId);

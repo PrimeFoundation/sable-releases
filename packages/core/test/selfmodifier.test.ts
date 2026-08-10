@@ -140,6 +140,29 @@ describe("SelfModifier lifecycle", () => {
     expect(res.status).toBe("blocked");
   });
 
+  it("refuses an unsafe edit path before touching anything", async () => {
+    const m = mockMutation();
+    const { sm } = modifier(m.provider);
+    const res = await sm.apply([{ path: "../../etc/passwd", kind: "modify", content: "x" }], { summary: "escape" });
+    expect(res.status).toBe("blocked");
+    expect(res.detail).toMatch(/[Uu]nsafe edit path/);
+    expect(m.log).toEqual([]); // nothing branched or written
+  });
+
+  it("refuses a traversal path even mixed with a valid edit", async () => {
+    const m = mockMutation();
+    const { sm } = modifier(m.provider);
+    const res = await sm.apply(
+      [
+        { path: "packages/core/src/agents/GeneralAgent.ts", kind: "modify", content: "// ok" },
+        { path: "packages/core/src/agents/../permissions/PermissionManager.ts", kind: "modify", content: "// sneaky" },
+      ],
+      { summary: "mixed" },
+    );
+    expect(res.status).toBe("blocked");
+    expect(m.log).toEqual([]);
+  });
+
   it("classify previews the decision without touching anything", () => {
     const m = mockMutation();
     const { sm } = modifier(m.provider);

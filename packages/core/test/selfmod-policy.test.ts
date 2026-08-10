@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { protectedMatch, isOpenPath, CONSTITUTION } from "../src/forge/constitution.js";
+import { protectedMatch, isOpenPath, isSafeEditPath, CONSTITUTION } from "../src/forge/constitution.js";
 import { SelfModificationPolicy, type ChangeProposal } from "../src/forge/policy.js";
 
 const policy = new SelfModificationPolicy();
@@ -97,5 +97,34 @@ describe("SelfModificationPolicy — tiered decisions", () => {
   it("the constitution is non-empty and every rule has a reason", () => {
     expect(CONSTITUTION.length).toBeGreaterThan(0);
     for (const rule of CONSTITUTION) expect(rule.reason.length).toBeGreaterThan(0);
+  });
+});
+
+describe("isSafeEditPath — no boundary escape or laundering", () => {
+  it("accepts plain repo-relative paths", () => {
+    expect(isSafeEditPath("packages/core/src/agents/GeneralAgent.ts")).toBe(true);
+    expect(isSafeEditPath("apps/desktop/src/App.tsx")).toBe(true);
+  });
+
+  it("rejects absolute, home, drive-letter, and UNC paths", () => {
+    expect(isSafeEditPath("/etc/passwd")).toBe(false);
+    expect(isSafeEditPath("~/secrets")).toBe(false);
+    expect(isSafeEditPath("C:/Windows/System32/x.ts")).toBe(false);
+    expect(isSafeEditPath("//server/share/x.ts")).toBe(false);
+  });
+
+  it("rejects any traversal or git-internal target", () => {
+    expect(isSafeEditPath("packages/../../../etc/x")).toBe(false);
+    expect(isSafeEditPath("packages/core/src/../../../secrets.ts")).toBe(false);
+    expect(isSafeEditPath("..\\..\\windows\\x.ts")).toBe(false);
+    expect(isSafeEditPath(".git/config")).toBe(false);
+    expect(isSafeEditPath("")).toBe(false);
+  });
+
+  it("a traversal path cannot launder into the open tier past the Constitution", () => {
+    // Would resolve into the protected permissions dir, but isSafeEditPath blocks
+    // it before classification ever runs.
+    const sneaky = "packages/core/src/agents/../permissions/PermissionManager.ts";
+    expect(isSafeEditPath(sneaky)).toBe(false);
   });
 });

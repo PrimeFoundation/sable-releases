@@ -72,3 +72,22 @@ export function protectedMatch(path: string): ProtectedRule | null {
 export function isOpenPath(path: string): boolean {
   return protectedMatch(path) === null;
 }
+
+/**
+ * A self-edit path must be a plain repo-relative path — no way to point outside
+ * the repository or dodge the Constitution by traversal. Rejects absolute paths,
+ * Windows drive letters, UNC/`~`, any `..` segment, and empty/`.git` targets.
+ * This runs BEFORE classification, so a path can never be laundered past the
+ * protected-region check.
+ */
+export function isSafeEditPath(path: string): boolean {
+  if (typeof path !== "string" || path.trim() === "") return false;
+  const p = path.replace(/\\/g, "/");
+  if (p.startsWith("/") || p.startsWith("~")) return false; // absolute / home
+  if (/^[A-Za-z]:/.test(p)) return false; // Windows drive
+  if (p.startsWith("//")) return false; // UNC
+  const segments = p.split("/");
+  if (segments.some((s) => s === ".." )) return false; // no traversal
+  if (segments.some((s) => s === ".git")) return false; // never touch git internals
+  return true;
+}
