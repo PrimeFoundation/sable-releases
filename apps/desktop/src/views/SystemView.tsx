@@ -407,9 +407,11 @@ export function SystemView({
                     {sentinelStatus?.checking && <span className="sentinel-live"> · checking {sentinelStatus.checking}…</span>}
                   </div>
                   <div className="switch-sub">
-                    {sentinelStatus?.running
-                      ? "Runs Sable's checks continuously (~every 10s) and flags any regression."
-                      : "Off — Sable is not watching itself right now."}
+                    {!sentinelStatus?.running
+                      ? "Off — Sable is not watching itself right now."
+                      : sentinelStatus.mode === "idle"
+                        ? "Idle — everything verified green; resting until the code changes (saves CPU)."
+                        : "Active — the code changed; sweeping to re-verify every dimension."}
                   </div>
                 </div>
               </div>

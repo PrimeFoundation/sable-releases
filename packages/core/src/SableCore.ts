@@ -200,8 +200,20 @@ export class SableCore {
     // its own checks. It stays stopped until the owner turns it on (persisted).
     const forgeRunCheck = options.forge?.runCheck;
     if (forgeRunCheck) {
+      const forgeGit = options.forge?.gitInfo;
       this.sentinel = new Sentinel(
-        { runCheck: (c) => forgeRunCheck(c) },
+        {
+          runCheck: (c) => forgeRunCheck(c),
+          // Change-awareness: a cheap token of code state (HEAD + working tree).
+          // Present only if the host exposes git; without it the Sentinel just
+          // checks every tick.
+          revision: forgeGit
+            ? async () => {
+                const g = await forgeGit({ limit: 1 });
+                return `${g.commits[0] ?? ""}|${g.changes.join(",")}`;
+              }
+            : undefined,
+        },
         this.events,
         { checks: ["typecheck", "test"], onIssue: (issue) => this.onSentinelIssue(issue) },
       );

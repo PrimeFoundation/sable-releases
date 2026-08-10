@@ -84,6 +84,40 @@ describe("Sentinel — continuous self-monitoring", () => {
     expect(handed).toHaveLength(2);
   });
 
+  it("with a revision signal: idles after a full green sweep, re-sweeps on change", async () => {
+    let rev = "r1";
+    const r = { ...runner({ typecheck: true, test: true }), async revision() { return rev; } };
+    const s = new Sentinel(r, new EventBus(), { checks: ["typecheck", "test"], idleHeartbeatEvery: 5 });
+    s.setRunning(true);
+    await s.tick(); // typecheck (r1)
+    await s.tick(); // test (r1) → fully verified → idle
+    expect(s.status().mode).toBe("idle");
+    const afterSweep = r.calls.length;
+    // Idle: the next few ticks run NO checks (heartbeat not yet due).
+    await s.tick();
+    await s.tick();
+    await s.tick();
+    expect(r.calls.length).toBe(afterSweep); // nothing ran while idle + unchanged
+    // Code changes → back to active, re-verifies.
+    rev = "r2";
+    await s.tick();
+    expect(s.status().mode).toBe("active");
+    expect(r.calls.length).toBe(afterSweep + 1);
+  });
+
+  it("idle heartbeat eventually runs a check even with no change", async () => {
+    const r = { ...runner({ typecheck: true, test: true }), async revision() { return "same"; } };
+    const s = new Sentinel(r, new EventBus(), { checks: ["typecheck", "test"], idleHeartbeatEvery: 3 });
+    s.setRunning(true);
+    await s.tick();
+    await s.tick(); // verified → idle
+    const base = r.calls.length;
+    await s.tick(); // idle 1 (skip)
+    await s.tick(); // idle 2 (skip)
+    await s.tick(); // heartbeat (run)
+    expect(r.calls.length).toBe(base + 1);
+  });
+
   it("skips overlapping ticks while a check is in flight", async () => {
     let release!: () => void;
     const gate = new Promise<void>((res) => (release = res));
