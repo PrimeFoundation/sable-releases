@@ -1,0 +1,117 @@
+import type { Conversation, SystemStatus } from "@sable/core";
+import { Icon, SableMark, type IconName } from "./icons";
+
+export type View =
+  | "home"
+  | "session"
+  | "sessions"
+  | "memory"
+  | "tasks"
+  | "agents"
+  | "tools"
+  | "system";
+
+const ITEMS: { view: View; label: string; icon: IconName }[] = [
+  { view: "home", label: "Home", icon: "home" },
+  { view: "sessions", label: "Sessions", icon: "sessions" },
+  { view: "memory", label: "Memory", icon: "memory" },
+  { view: "tasks", label: "Tasks", icon: "tasks" },
+  { view: "agents", label: "Agents", icon: "agents" },
+  { view: "tools", label: "Tools", icon: "tools" },
+  { view: "system", label: "System", icon: "system" },
+];
+
+interface Props {
+  view: View;
+  ownerName: string;
+  status: SystemStatus | null;
+  conversations: Conversation[];
+  activeId: string | null;
+  counts: { memory: number; tools: number; agents: number };
+  onNavigate: (v: View) => void;
+  onNewSession: () => void;
+  onOpenSession: (id: string) => void;
+}
+
+export function LeftNav({
+  view,
+  ownerName,
+  status,
+  conversations,
+  activeId,
+  counts,
+  onNavigate,
+  onNewSession,
+  onOpenSession,
+}: Props) {
+  const state = status?.core.state ?? "demo";
+  const stateDot = state === "connected" ? "ok" : state === "offline" ? "err" : "warn";
+  const stateLabel = state === "connected" ? "ONLINE" : state === "offline" ? "OFFLINE" : "DEMO";
+
+  const countFor = (v: View): number | undefined => {
+    if (v === "memory") return counts.memory;
+    if (v === "tools") return counts.tools;
+    if (v === "agents") return counts.agents;
+    if (v === "sessions") return conversations.length;
+    return undefined;
+  };
+
+  return (
+    <nav className="nav">
+      <div className="nav-brand">
+        <span style={{ color: "var(--text)" }}>
+          <SableMark size={26} />
+        </span>
+        <span className="word">SABLE</span>
+      </div>
+
+      <button className="nav-new" onClick={onNewSession}>
+        <Icon name="plus" size={16} /> New Session
+      </button>
+
+      <div className="nav-section">
+        {ITEMS.map((it) => {
+          const c = countFor(it.view);
+          const active = view === it.view || (it.view === "sessions" && view === "session");
+          return (
+            <button
+              key={it.view}
+              className={`nav-item${active ? " active" : ""}`}
+              onClick={() => onNavigate(it.view)}
+            >
+              <Icon name={it.icon} />
+              {it.label}
+              {c !== undefined && c > 0 && <span className="nav-count">{c}</span>}
+            </button>
+          );
+        })}
+      </div>
+
+      <div className="nav-divider" />
+
+      <div className="nav-recent">
+        <div className="eyebrow lab">Recent Sessions</div>
+        {conversations.length === 0 && <div className="act-empty" style={{ padding: "4px 12px" }}>None yet</div>}
+        {conversations.slice(0, 12).map((c) => (
+          <button
+            key={c.id}
+            className={`recent-item${c.id === activeId && view === "session" ? " active" : ""}`}
+            onClick={() => onOpenSession(c.id)}
+            title={c.title}
+          >
+            {c.title}
+          </button>
+        ))}
+      </div>
+
+      <div className="nav-foot">
+        <div className="avatar-sq">{ownerName.slice(0, 2).toUpperCase()}</div>
+        <div className="who">
+          <div className="n">{ownerName}</div>
+          <div className="s">Operator</div>
+        </div>
+        <span className={`dot ${stateDot} live`} title={`Sable ${stateLabel}`} style={{ marginLeft: "auto" }} />
+      </div>
+    </nav>
+  );
+}

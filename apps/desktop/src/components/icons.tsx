@@ -1,0 +1,107 @@
+/** The Sable insignia — an angular hexagonal mark with a restrained crimson cut. */
+export function SableMark({ size = 28 }: { size?: number }) {
+  return (
+    <svg width={size} height={size} viewBox="0 0 100 100" fill="none" aria-hidden>
+      <path
+        d="M50 5 L89 27.5 L89 72.5 L50 95 L11 72.5 L11 27.5 Z"
+        stroke="currentColor"
+        strokeWidth="4"
+        strokeLinejoin="round"
+        opacity="0.9"
+      />
+      <path
+        d="M35 63 Q50 55 50 45 Q50 37 65 37"
+        stroke="var(--crimson-bright)"
+        strokeWidth="5"
+        strokeLinecap="round"
+        fill="none"
+      />
+      <circle cx="65" cy="37" r="3.4" fill="var(--crimson-bright)" />
+    </svg>
+  );
+}
+
+type IconName =
+  | "plus"
+  | "home"
+  | "sessions"
+  | "memory"
+  | "tasks"
+  | "agents"
+  | "tools"
+  | "system"
+  | "search"
+  | "mic"
+  | "send"
+  | "analyze"
+  | "research"
+  | "plan"
+  | "create"
+  | "execute";
+
+const P: Record<IconName, JSX.Element> = {
+  plus: <path d="M12 5v14M5 12h14" />,
+  home: <path d="M4 11l8-7 8 7M6 10v9h12v-9" />,
+  sessions: <path d="M4 6h16M4 12h16M4 18h10" />,
+  memory: (
+    <>
+      <ellipse cx="12" cy="6" rx="7" ry="3" />
+      <path d="M5 6v12c0 1.7 3.1 3 7 3s7-1.3 7-3V6M5 12c0 1.7 3.1 3 7 3s7-1.3 7-3" />
+    </>
+  ),
+  tasks: <path d="M4 6l2 2 3-3M4 13l2 2 3-3M4 20l2 2 3-3M13 6h7M13 13h7M13 20h7" />,
+  agents: (
+    <>
+      <rect x="4" y="4" width="7" height="7" rx="1" />
+      <rect x="13" y="4" width="7" height="7" rx="1" />
+      <rect x="4" y="13" width="7" height="7" rx="1" />
+      <rect x="13" y="13" width="7" height="7" rx="1" />
+    </>
+  ),
+  tools: <path d="M14.5 6.5a3.5 3.5 0 00-4.8 4.6L4 17l3 3 5.9-5.7a3.5 3.5 0 004.6-4.8l-2.5 2.5-2-2 2.5-2.5z" />,
+  system: (
+    <>
+      <path d="M4 7h10M18 7h2M4 17h4M12 17h8" />
+      <circle cx="16" cy="7" r="2" />
+      <circle cx="10" cy="17" r="2" />
+    </>
+  ),
+  search: (
+    <>
+      <circle cx="11" cy="11" r="6" />
+      <path d="M20 20l-3.5-3.5" />
+    </>
+  ),
+  mic: <path d="M12 3a3 3 0 00-3 3v5a3 3 0 006 0V6a3 3 0 00-3-3zM6 11a6 6 0 0012 0M12 17v4" />,
+  send: <path d="M12 20V5M6 11l6-6 6 6" />,
+  analyze: <path d="M4 19V5M4 19h16M8 15l3-4 3 3 4-6" />,
+  research: (
+    <>
+      <circle cx="11" cy="11" r="6" />
+      <path d="M20 20l-3.5-3.5" />
+    </>
+  ),
+  plan: <path d="M5 4h14v16H5zM9 4v16M5 9h4M5 14h4" />,
+  create: <path d="M12 5v14M5 12h14" />,
+  execute: <path d="M7 5l11 7-11 7z" />,
+};
+
+export function Icon({ name, size = 16 }: { name: IconName; size?: number }) {
+  return (
+    <svg
+      width={size}
+      height={size}
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="1.6"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden
+    >
+      {P[name]}
+    </svg>
+  );
+}
+
+export type { IconName };

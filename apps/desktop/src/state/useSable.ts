@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type {
   Conversation,
   MemoryEntry,
@@ -38,6 +38,10 @@ export function useSable() {
   const [streaming, setStreaming] = useState<{ messageId: string; content: string } | null>(null);
   const [memories, setMemories] = useState<MemoryEntry[]>([]);
   const [native, setNative] = useState<NativeInfo | undefined>();
+  const tools = useMemo(() => sable.listTools(), []);
+  const agents = useMemo(() => sable.listAgents(), []);
+  const ownerName = useMemo(() => sable.getConfig().creator.split(/\s+/)[0] ?? "Operator", []);
+  const autonomy = useMemo(() => sable.getConfig().autonomy, []);
   const activeIdRef = useRef<string | null>(null);
   activeIdRef.current = activeId;
 
@@ -79,8 +83,8 @@ export function useSable() {
   );
 
   const send = useCallback(
-    async (text: string) => {
-      const id = activeIdRef.current;
+    async (text: string, convId?: string) => {
+      const id = convId ?? activeIdRef.current;
       const trimmed = text.trim();
       if (!id || !trimmed || sending) return;
       setSending(true);
@@ -190,6 +194,10 @@ export function useSable() {
     streaming,
     memories,
     native,
+    tools,
+    agents,
+    ownerName,
+    autonomy,
     newConversation,
     openConversation,
     deleteConversation,

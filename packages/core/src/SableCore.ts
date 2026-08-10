@@ -186,6 +186,30 @@ export class SableCore {
     return this.memory.listMemories(limit);
   }
 
+  /** Registered tools, for the Tools view. */
+  listTools(): { name: string; description: string; permissions: string[] }[] {
+    return this.tools.list().map((t) => ({
+      name: t.name,
+      description: t.description,
+      permissions: t.permissions.map((p) => String(p)),
+    }));
+  }
+
+  /** Registered agents, for the Agents view. */
+  listAgents(): { id: string; name: string; description: string; capabilities: string[] }[] {
+    return this.agents.list().map((a) => ({
+      id: a.id,
+      name: a.name,
+      description: a.description,
+      capabilities: a.capabilities,
+    }));
+  }
+
+  /** Recent tasks, for the Tasks view. */
+  listTasks() {
+    return this.tasks.list();
+  }
+
   /** Correct Sable's memory — owner-only, invoked via an admin command. */
   async forgetMemory(text: string): Promise<boolean> {
     const removed = await this.memory.forgetMemory(text);

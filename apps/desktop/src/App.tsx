@@ -1,57 +1,108 @@
-import { useState } from "react";
+import { useCallback, useState } from "react";
 import { useSable } from "./state/useSable";
-import { Sidebar } from "./components/Sidebar";
-import { Workspace } from "./components/Workspace";
-import { SystemPanel } from "./components/SystemPanel";
-import { SettingsModal } from "./components/SettingsModal";
+import { LeftNav, type View } from "./components/LeftNav";
+import { RightCore } from "./components/RightCore";
+import { SableMark } from "./components/icons";
+import { HomeView } from "./views/HomeView";
+import { SessionView } from "./views/SessionView";
+import { SessionsView } from "./views/SessionsView";
+import { MemoryView } from "./views/MemoryView";
+import { TasksView } from "./views/TasksView";
+import { AgentsView } from "./views/AgentsView";
+import { ToolsView } from "./views/ToolsView";
+import { SystemView } from "./views/SystemView";
 
 export function App() {
-  const sable = useSable();
-  const [settingsOpen, setSettingsOpen] = useState(false);
+  const s = useSable();
+  const [view, setView] = useState<View>("home");
 
-  if (!sable.ready) {
+  const openSession = useCallback(
+    (id: string) => {
+      void s.openConversation(id);
+      setView("session");
+    },
+    [s],
+  );
+
+  const newSession = useCallback(async () => {
+    await s.newConversation();
+    setView("session");
+  }, [s]);
+
+  const startFromHome = useCallback(
+    async (text: string) => {
+      const conv = await s.newConversation();
+      setView("session");
+      await s.send(text, conv.id);
+    },
+    [s],
+  );
+
+  if (!s.ready) {
     return (
       <div className="boot">
-        <div className="boot-mark" />
+        <div className="boot-inner">
+          <span style={{ color: "var(--crimson)" }}>
+            <SableMark size={46} />
+          </span>
+          <span className="lab">Initializing Sable</span>
+        </div>
       </div>
     );
   }
 
-  const activeConversation = sable.conversations.find((c) => c.id === sable.activeId);
+  const active = s.conversations.find((c) => c.id === s.activeId);
 
   return (
     <div className="shell">
-      <Sidebar
-        conversations={sable.conversations}
-        activeId={sable.activeId}
-        status={sable.status}
-        onNew={sable.newConversation}
-        onOpen={sable.openConversation}
-        onDelete={sable.deleteConversation}
-        onSettings={() => setSettingsOpen(true)}
+      <LeftNav
+        view={view}
+        ownerName={s.ownerName}
+        status={s.status}
+        conversations={s.conversations}
+        activeId={s.activeId}
+        counts={{ memory: s.status?.memory.facts ?? 0, tools: s.tools.length, agents: s.agents.length }}
+        onNavigate={setView}
+        onNewSession={newSession}
+        onOpenSession={openSession}
       />
 
-      <Workspace
-        conversation={activeConversation}
-        messages={sable.messages}
-        status={sable.status}
-        sending={sable.sending}
-        streaming={sable.streaming}
-        onSend={sable.send}
-      />
+      <main className="work">
+        {view === "home" && <HomeView ownerName={s.ownerName} status={s.status} onSubmit={startFromHome} />}
+        {view === "session" && (
+          <SessionView
+            conversation={active}
+            messages={s.messages}
+            streaming={s.streaming}
+            sending={s.sending}
+            status={s.status}
+            onSend={s.send}
+          />
+        )}
+        {view === "sessions" && (
+          <SessionsView
+            conversations={s.conversations}
+            onOpen={openSession}
+            onNew={newSession}
+            onDelete={s.deleteConversation}
+          />
+        )}
+        {view === "memory" && <MemoryView memories={s.memories} />}
+        {view === "tasks" && <TasksView />}
+        {view === "agents" && <AgentsView agents={s.agents} />}
+        {view === "tools" && <ToolsView tools={s.tools} />}
+        {view === "system" && (
+          <SystemView
+            status={s.status}
+            native={s.native}
+            autonomy={s.autonomy}
+            onProvider={s.setProvider}
+            onConfigure={s.configureProvider}
+          />
+        )}
+      </main>
 
-      <SystemPanel status={sable.status} activity={sable.activity} native={sable.native} />
-
-      {settingsOpen && (
-        <SettingsModal
-          status={sable.status}
-          native={sable.native}
-          memories={sable.memories}
-          onProvider={sable.setProvider}
-          onConfigure={sable.configureProvider}
-          onClose={() => setSettingsOpen(false)}
-        />
-      )}
+      <RightCore status={s.status} activity={s.activity} tasksActive={0} />
     </div>
   );
 }
