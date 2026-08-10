@@ -29,6 +29,9 @@ import { AgentRegistry } from "./agents/AgentRegistry.js";
 import { GeneralAgent } from "./agents/GeneralAgent.js";
 import { ResearchAgent } from "./agents/ResearchAgent.js";
 import { CodingAgent } from "./agents/CodingAgent.js";
+import { ForgeAgent } from "./agents/ForgeAgent.js";
+import { InspectProjectTool, SearchCodeTool, ReadSourceTool } from "./forge/tools.js";
+import type { ForgeProvider } from "./forge/Forge.js";
 import { ContextManager } from "./context/ContextManager.js";
 import { TaskManager } from "./tasks/TaskManager.js";
 import { SkillRegistry } from "./skills/SkillRegistry.js";
@@ -54,6 +57,8 @@ export interface SableCoreOptions {
   net?: NetProvider;
   /** Raw SKILL.md / agent.md documents to load into the skill catalog. */
   skills?: { raw: string; source?: string }[];
+  /** Privileged self-engineering access (the Forge). Enables self-inspection. */
+  forge?: ForgeProvider;
 }
 
 /**
@@ -132,6 +137,14 @@ export class SableCore {
     this.agents.register(new GeneralAgent(), true);
     this.agents.register(new ResearchAgent());
     this.agents.register(new CodingAgent());
+    // The Forge: self-engineering. Phase 1 read-only tools + the software-
+    // engineer agent, only when a host provides privileged codebase access.
+    if (options.forge) {
+      this.tools.register(new InspectProjectTool(options.forge));
+      this.tools.register(new SearchCodeTool(options.forge));
+      this.tools.register(new ReadSourceTool(options.forge));
+      this.agents.register(new ForgeAgent());
+    }
 
     // Apply configured provider + any injected credentials.
     this.applyProviderConfig();

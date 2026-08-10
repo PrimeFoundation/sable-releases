@@ -1,0 +1,138 @@
+# Sable Evolution Architecture — Self-Engineering (the Forge)
+
+> Sable should eventually be capable of engineering Sable — understanding its own
+> software, diagnosing problems, and applying **authorized**, reversible changes.
+> This is a foundational design principle, not a bolt-on. This document defines
+> the architecture that makes it possible and the phased path to it.
+
+**Core principle: ABILITY ≠ AUTHORIZATION.** Sable may *know how* to perform an
+operation without being *allowed* to. Every self-engineering capability passes
+through the permission system, and the dangerous ones are owner-gated.
+
+## The Forge
+
+The **Forge** is Sable's first-class self-engineering subsystem. It is not hidden
+inside a generic coding agent — it is a distinct capability with its own seam,
+tools, agent, and permissions.
+
+```
+packages/core/src/forge/
+  Forge.ts     ── the ForgeProvider seam (capability interface) + types
+  tools.ts     ── self-inspection tools (SELF_INSPECT), Phase 1
+packages/core/src/agents/ForgeAgent.ts  ── the software-engineer agent
+apps/desktop/electron/forge.ts          ── privileged main-process implementation
+```
+
+### Why the implementation lives in the Electron main process
+
+The Forge needs filesystem, git, and process access — precisely what the
+sandboxed renderer must **not** have. So the privileged implementation runs in
+the **main process** (a natural "development environment" separate from the
+production UI runtime) and is exposed to core through a narrow IPC bridge, the
+same pattern as web access. Core depends only on the `ForgeProvider` interface;
+where there is no source tree (packaged app, headless tests) there is simply no
+provider and the self-inspection tools aren't registered.
+
+## Permission model
+
+New capability-permissions (`packages/shared/src/types/permissions.ts`), ordered
+by danger and **never auto-granted** (all `prompt` by default):
+
+| Permission | Meaning | Phase |
+|---|---|---|
+| `SELF_INSPECT` | read own repo / source / structure | **1 (now)** |
+| `SELF_EXTEND` | add new capabilities to itself | 6 |
+| `SELF_IMPROVE` | refactor / optimize itself | 7 |
+| `SELF_MODIFY` | write own source (isolated dev state) | 3 |
+| `DEPLOY` | apply a validated change to the running system | 5 |
+
+These sit on top of the existing `READ / ANALYZE / CREATE / MODIFY / EXECUTE /
+EXTERNAL_ACTION` model. The permission broker (owner-gated approval UI) is the
+enforcement point.
+
+## How self-development maps onto the existing architecture
+
+Most of the substrate already exists — the directive largely composes what Sable
+already has:
+
+| Requirement | Existing mechanism |
+|---|---|
+| Tools with per-capability gating | `ToolRegistry` + `PermissionManager` |
+| Specialized agents behind one contract | `BaseAgent` / `AgentRegistry` routing |
+| Model-driven tool use (decide → act → observe) | the agent tool loop |
+| Observability | `EventBus` (activity, tasks) |
+| Task tracking | `TaskManager` |
+| Version control / reversibility | git (branch/commit/revert) |
+| Ability ≠ authorization | the permission broker |
+| Development tooling seam | the main-process IPC bridge (net, forge) |
+
+What was genuinely missing — and is added now — is **codebase intelligence**,
+the **self-\* permissions**, and the **software-engineer agent**.
+
+## The self-modification lifecycle (the destination)
+
+Self-modification is never "overwrite the running runtime." The intended,
+controlled lifecycle — most of which is *future* — is:
+
+```
+REQUEST → UNDERSTAND → INSPECT → DIAGNOSE → PLAN → AUTHORIZATION
+       → ISOLATED DEV STATE (git branch / worktree) → MODIFY → TEST → BUILD
+       → SELF-REVIEW → VALIDATE → DEPLOY → HEALTH CHECK → ROLLBACK IF NEEDED
+```
+
+- **Isolated development state:** a git branch/worktree, never the production
+  checkout in place. "Sable must be able to break itself without permanently
+  destroying itself."
+- **Test-driven self-repair:** reproduce → write a failing regression test →
+  fix → test passes → run the suite → build. A fix isn't "done" because it looks
+  right.
+- **Self-review:** before applying, Sable critiques its own diff (root cause?
+  regression? boundary violation? unrelated edits? simpler solution? tests
+  sufficient? docs?).
+- **Reversibility:** every significant change is a commit with rollback; deploy
+  is health-checked and revertible.
+- **Self-improvement as proposals:** major improvements begin as a written
+  proposal (problem, evidence, solution, benefit, risks, files, tests, rollback,
+  authorization: REQUIRED) — capability, then authorization.
+
+## Phased plan
+
+| Phase | Capability | Status |
+|---|---|---|
+| **1 — Code awareness** | inspect repo, search source, read source, map architecture | **Implemented (read-only, SELF_INSPECT)** |
+| 2 — Developer capabilities | run tests/builds/linters, read logs, inspect git | future |
+| 3 — Controlled modification | modify files in an isolated branch, create tests, review diffs | future (SELF_MODIFY) |
+| 4 — Self-repair | diagnose → reproduce → fix → regression test → commit | future |
+| 5 — Controlled deployment | deploy approved change, restart component, health-check, rollback | future (DEPLOY) |
+| 6 — Self-extension | design/implement/validate new capabilities, then integrate on approval | future (SELF_EXTEND) |
+| 7 — Advanced self-improvement | analyze performance, propose + benchmark architectural improvements | future (SELF_IMPROVE) |
+
+## Phase 1 today — Codebase Intelligence
+
+Tools (all `SELF_INSPECT`, owner-approved on use):
+
+- `inspect_project` — structured repo map: languages, packages, module tree,
+  test count, build scripts.
+- `search_code` — regex/text search across source, returns `file:line` hits.
+- `read_source` — read a source file (bounded, confined to the repository).
+
+The **Forge Agent** is routed for questions about Sable's own software
+("investigate your memory system", "how are you built"). It gathers evidence
+with these tools before answering, cites files, and — crucially — states that it
+can read but **not modify** itself yet, and that changes would require
+`SELF_MODIFY` and owner authorization.
+
+**Efficient understanding:** `read_source` is line-ranged and `search_code` is
+capped so Sable can navigate by evidence (map → search → read the relevant
+slice) instead of re-reading the whole repository per task. A cached
+project/architecture graph is a Phase-2 optimization.
+
+## Boundaries (invariants)
+
+- The renderer stays sandboxed; all privileged self-engineering is in main,
+  behind IPC, behind permissions.
+- No path escapes the repository (`read_source` guards traversal).
+- No write/git/build/deploy capability exists until its phase is implemented and
+  authorized — the interface deliberately omits them.
+- Production runtime and development environment stay separate; self-modification
+  happens in isolation and is reversible.

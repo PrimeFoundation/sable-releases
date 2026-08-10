@@ -3,6 +3,7 @@ import { fileURLToPath } from "node:url";
 import path from "node:path";
 import os from "node:os";
 import { fetchUrl, webSearch } from "./net.js";
+import * as forge from "./forge.js";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 
@@ -76,6 +77,14 @@ ipcMain.handle("sable:appInfo", () => ({
 // The tool layer gates each of these behind the EXTERNAL_ACTION permission.
 ipcMain.handle("sable:fetchUrl", (_e, url: string) => fetchUrl(url));
 ipcMain.handle("sable:webSearch", (_e, query: string) => webSearch(query));
+
+// Forge (self-engineering, Phase 1: read-only codebase intelligence). Runs in
+// main with filesystem access confined to the repo; the tool layer gates each
+// call behind SELF_INSPECT.
+ipcMain.handle("forge:projectMap", () => forge.projectMap());
+ipcMain.handle("forge:search", (_e, query: string, opts?: { glob?: string; limit?: number }) => forge.search(query, opts));
+ipcMain.handle("forge:read", (_e, p: string, opts?: { start?: number; end?: number }) => forge.readSource(p, opts));
+ipcMain.handle("forge:listFiles", (_e, glob?: string) => forge.listFiles(glob));
 
 // Custom titlebar window controls.
 ipcMain.on("win:minimize", () => mainWindow?.minimize());

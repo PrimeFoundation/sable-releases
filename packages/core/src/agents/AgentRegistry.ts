@@ -28,6 +28,8 @@ export class AgentRegistry {
    */
   select(userText: string): Agent {
     const t = userText.toLowerCase();
+    // Self-engineering intent takes priority: questions about Sable's OWN code.
+    if (this.agents.has("forge") && FORGE.test(t)) return this.agents.get("forge")!;
     if (this.agents.has("research") && RESEARCH.test(t)) return this.agents.get("research")!;
     if (this.agents.has("coding") && CODING.test(t)) return this.agents.get("coding")!;
     const agent = this.defaultId ? this.agents.get(this.defaultId) : undefined;
@@ -36,6 +38,9 @@ export class AgentRegistry {
   }
 }
 
+// "your <subsystem>", "how are you built", "your source/architecture/repo", etc.
+const FORGE =
+  /\byour (own )?(code|source|architecture|repo|repository|memory system|subsystem|module|implementation|tools?|agents?|permission|design)\b|\bhow (are|were) you (built|made|implemented|designed)\b|\binspect yourself\b|\byour codebase\b/;
 const RESEARCH =
   /\b(research|look up|find out|search for|latest|current|news|who is|what happened|price of|compare|sources?)\b/;
 const CODING =

@@ -1,4 +1,4 @@
-import { SableCore, type NetProvider } from "@sable/core";
+import { SableCore, type NetProvider, type ForgeProvider, type ProjectMap, type SearchHit, type SourceFile } from "@sable/core";
 import { LocalStorageAdapter } from "./LocalStorageAdapter";
 import { bundledSkills } from "../skills";
 import type { SableNative } from "../../electron/preload";
@@ -13,6 +13,21 @@ const net: NetProvider | undefined =
     ? {
         fetchUrl: (url) => window.sableNative!.fetchUrl(url),
         webSearch: (query) => window.sableNative!.webSearch(query),
+      }
+    : undefined;
+
+/**
+ * The Forge (self-engineering) bridge — privileged, from the Electron main
+ * process. Present only in the desktop shell with a source tree; absent in the
+ * browser preview, so self-inspection tools simply aren't registered there.
+ */
+const forge: ForgeProvider | undefined =
+  typeof window !== "undefined" && window.sableNative
+    ? {
+        projectMap: () => window.sableNative!.forge.projectMap() as Promise<ProjectMap>,
+        search: (query, opts) => window.sableNative!.forge.search(query, opts) as Promise<SearchHit[]>,
+        readSource: (path, opts) => window.sableNative!.forge.read(path, opts) as Promise<SourceFile>,
+        listFiles: (glob) => window.sableNative!.forge.listFiles(glob),
       }
     : undefined;
 
@@ -32,6 +47,7 @@ export const sable = new SableCore({
   // runtime via Settings keep their key in memory only.
   env: {},
   net,
+  forge,
   skills: bundledSkills,
 });
 

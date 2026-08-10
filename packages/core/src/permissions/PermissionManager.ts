@@ -25,6 +25,13 @@ export const DEFAULT_POLICY: PermissionPolicy = {
   [Permission.MODIFY]: "prompt",
   [Permission.EXECUTE]: "prompt",
   [Permission.EXTERNAL_ACTION]: "prompt",
+  // Self-engineering: even reading own source is opt-in; changing itself is
+  // strongly gated. None of these are ever auto-granted.
+  [Permission.SELF_INSPECT]: "prompt",
+  [Permission.SELF_MODIFY]: "prompt",
+  [Permission.SELF_EXTEND]: "prompt",
+  [Permission.SELF_IMPROVE]: "prompt",
+  [Permission.DEPLOY]: "prompt",
 };
 
 /** Default broker denies anything requiring a prompt — nothing dangerous auto-runs. */

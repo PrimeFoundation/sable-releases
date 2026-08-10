@@ -34,6 +34,12 @@ export interface SableNative {
   minimize(): void;
   toggleMaximize(): void;
   closeWindow(): void;
+  forge: {
+    projectMap(): Promise<unknown>;
+    search(query: string, opts?: { glob?: string; limit?: number }): Promise<unknown>;
+    read(path: string, opts?: { start?: number; end?: number }): Promise<unknown>;
+    listFiles(glob?: string): Promise<string[]>;
+  };
 }
 
 const api: SableNative = {
@@ -43,6 +49,12 @@ const api: SableNative = {
   minimize: () => ipcRenderer.send("win:minimize"),
   toggleMaximize: () => ipcRenderer.send("win:maximize"),
   closeWindow: () => ipcRenderer.send("win:close"),
+  forge: {
+    projectMap: () => ipcRenderer.invoke("forge:projectMap"),
+    search: (query, opts) => ipcRenderer.invoke("forge:search", query, opts),
+    read: (p, opts) => ipcRenderer.invoke("forge:read", p, opts),
+    listFiles: (glob) => ipcRenderer.invoke("forge:listFiles", glob),
+  },
 };
 
 contextBridge.exposeInMainWorld("sableNative", api);
