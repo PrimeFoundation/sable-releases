@@ -53,6 +53,7 @@ export interface SableNative {
     classify(edits: unknown, touches?: unknown): Promise<unknown>;
     isEnabled(): Promise<boolean>;
     setEnabled(v: boolean): Promise<boolean>;
+    deploy(branch: string): Promise<unknown>;
     respondApproval(id: number, approved: boolean): Promise<void>;
     onApprovalRequest(cb: (req: { id: number; permission: string; reason: string }) => void): () => void;
     onEvent(cb: (event: { type: string; payload: unknown }) => void): () => void;
@@ -80,6 +81,7 @@ const api: SableNative = {
     classify: (edits, touches) => ipcRenderer.invoke("forge:selfmod:classify", edits, touches),
     isEnabled: () => ipcRenderer.invoke("forge:selfmod:isEnabled"),
     setEnabled: (v) => ipcRenderer.invoke("forge:selfmod:setEnabled", v),
+    deploy: (branch) => ipcRenderer.invoke("forge:selfmod:deploy", branch),
     respondApproval: (id, approved) => ipcRenderer.invoke("forge:selfmod:approvalResponse", id, approved),
     onApprovalRequest: (cb) => {
       const h = (_e: unknown, req: { id: number; permission: string; reason: string }) => cb(req);

@@ -19,11 +19,13 @@
 import { BrowserWindow, type WebContents } from "electron";
 import {
   SelfModifier,
+  Deployer,
   PermissionManager,
   EventBus,
   type MutationProvider,
   type SelfEdit,
   type SelfModResult,
+  type DeployResult,
   type CheckName,
   type RiskTag,
   type PermissionBroker,
@@ -41,6 +43,9 @@ const mutation: MutationProvider = {
   runCheck: (c: CheckName) => mutate.runCheck(c) as ReturnType<MutationProvider["runCheck"]>,
   switchBranch: (b) => mutate.switchBranch(b),
   discardBranch: (b) => mutate.discardBranch(b),
+  revParse: (ref) => mutate.revParse(ref),
+  mergeBranch: (b) => mutate.mergeBranch(b),
+  resetHard: (ref) => mutate.resetHard(ref),
 };
 
 /**
@@ -83,10 +88,11 @@ const events = new EventBus();
 const broker = new OwnerApprovalBroker(focusedWebContents);
 const permissions = new PermissionManager(events, broker);
 const modifier = new SelfModifier(mutation, permissions, events);
+const deployer = new Deployer(mutation, permissions, events);
 
-// Forward every self-modification audit event to the renderer for display/log.
+// Forward every self-modification / deploy audit event to the renderer.
 events.onAny((e) => {
-  if (e.type.startsWith("SELF_MOD_")) focusedWebContents()?.send("forge:selfmod:event", e);
+  if (e.type.startsWith("SELF_MOD_") || e.type.startsWith("DEPLOY_")) focusedWebContents()?.send("forge:selfmod:event", e);
 });
 
 // --- Master switch (default OFF) ---
@@ -128,4 +134,17 @@ export async function applyProposal(req: ProposalRequest): Promise<SelfModResult
 /** Classify a proposal without applying anything (safe preview). */
 export function classify(edits: SelfEdit[], touches?: RiskTag[]) {
   return modifier.classify(edits, touches);
+}
+
+/**
+ * Promote a validated branch into the running codebase (Phase 5). Owner-invoked
+ * (admin-gated) and only when the master switch is on. Health-checked with
+ * auto-rollback. Owner initiation is the approval, so requiresApproval is false.
+ */
+export async function deployBranch(branch: string): Promise<DeployResult> {
+  if (!enabled) {
+    return { status: "blocked", branch, detail: "Self-modification is disabled (master switch OFF)." };
+  }
+  const base = await mutation.currentBranch();
+  return deployer.deploy(branch, base, { requiresApproval: false, summary: `owner deploy of ${branch}` });
 }

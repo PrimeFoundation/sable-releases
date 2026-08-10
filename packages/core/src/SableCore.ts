@@ -500,6 +500,16 @@ export class SableCore {
         const enabled = await this.selfModify.isEnabled();
         return `Self-modification is currently ${enabled ? "ENABLED" : "DISABLED"}. Use /admin <key> selfmod on|off to change it.`;
       }
+      case "deploy": {
+        if (!this.selfModify?.deploy) {
+          return "Deploy is unavailable in this environment (desktop app only).";
+        }
+        const branch = cmd.args.trim();
+        if (!branch) return "Usage: /admin <key> deploy <branch>  (e.g. a forge/… branch from a validated self-fix)";
+        const res = await this.selfModify.deploy(branch);
+        const mark = res.status === "deployed" ? "🚀" : res.status === "rolled-back" ? "↩️" : "⚠️";
+        return `${mark} Deploy ${res.status}: ${res.detail}`;
+      }
       case "help":
       default:
         return [
@@ -509,6 +519,7 @@ export class SableCore {
           "• /admin <key> remember [category] <text> — add a memory",
           "• /admin <key> wipe memory — erase all learned memory",
           "• /admin <key> selfmod on|off|status — master switch for self-modification",
+          "• /admin <key> deploy <branch> — promote a validated self-fix branch (health-checked)",
           "Sable never forgets or rewrites itself on its own; only these commands change that.",
         ].join("\n");
     }

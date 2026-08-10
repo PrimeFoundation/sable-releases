@@ -22,6 +22,9 @@ export type SableEventType =
   | "SELF_MOD_APPLIED"
   | "SELF_MOD_REVERTED"
   | "SELF_MOD_REJECTED"
+  | "DEPLOY_APPLIED"
+  | "DEPLOY_ROLLED_BACK"
+  | "DEPLOY_REJECTED"
   | "STATE_CHANGED"
   | "ERROR";
 

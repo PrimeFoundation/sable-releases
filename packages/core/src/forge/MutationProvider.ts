@@ -33,4 +33,13 @@ export interface MutationProvider {
   switchBranch(branch: string): Promise<void>;
   /** Discard a work branch entirely — the rollback primitive. */
   discardBranch(branch: string): Promise<void>;
+
+  // --- Phase 5: deploy (promote a validated branch into the base branch) ---
+  /** Resolve a ref to its commit hash — used to record a rollback point. */
+  revParse?(ref: string): Promise<string>;
+  /** Merge a work branch into the CURRENT branch. On conflict it aborts the
+   *  merge and returns { ok:false, conflict:true } — the base is left untouched. */
+  mergeBranch?(branch: string): Promise<{ ok: boolean; conflict: boolean; detail?: string }>;
+  /** Hard-reset the current branch to a commit — the deploy rollback primitive. */
+  resetHard?(ref: string): Promise<void>;
 }

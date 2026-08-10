@@ -113,6 +113,8 @@ export { SelfModifier } from "./forge/SelfModifier.js";
 export type { SelfEdit, SelfModResult, SelfModStatus, ApplyOptions, SelfModifyProvider } from "./forge/SelfModifier.js";
 export type { MutationProvider } from "./forge/MutationProvider.js";
 export { SelfModifyTool } from "./forge/selfModifyTool.js";
+export { Deployer } from "./forge/Deployer.js";
+export type { DeployResult, DeployStatus, DeployOptions } from "./forge/Deployer.js";
 export type { Agent, AgentInput, AgentResult, AgentServices } from "./agents/Agent.js";
 
 export { SkillRegistry } from "./skills/SkillRegistry.js";

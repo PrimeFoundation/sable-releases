@@ -42,6 +42,8 @@ export interface SelfModifyProvider {
   isEnabled?(): Promise<boolean>;
   /** Flip the master switch. Owner-only in practice (admin-gated). */
   setEnabled?(v: boolean): Promise<boolean>;
+  /** Promote a validated branch into the running codebase (Phase 5), health-checked. */
+  deploy?(branch: string): Promise<{ status: string; detail: string; commit?: string }>;
 }
 
 export type SelfModStatus = "applied" | "reverted" | "rejected" | "blocked";

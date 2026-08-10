@@ -99,6 +99,7 @@ ipcMain.handle("forge:selfmod:classify", (_e, edits: Parameters<typeof selfmod.c
 ipcMain.handle("forge:selfmod:isEnabled", () => selfmod.isEnabled());
 ipcMain.handle("forge:selfmod:setEnabled", (_e, v: boolean) => selfmod.setEnabled(v));
 ipcMain.handle("forge:selfmod:approvalResponse", (_e, id: number, approved: boolean) => selfmod.resolveApproval(id, approved));
+ipcMain.handle("forge:selfmod:deploy", (_e, branch: string) => selfmod.deployBranch(branch));
 
 // Custom titlebar window controls. Resolve the window from the event sender
 // (robust against a stale module-level reference), falling back to mainWindow.

@@ -24,6 +24,7 @@ export type AdminAction =
   | "list"
   | "lock"
   | "selfmod"
+  | "deploy"
   | "help"
   | "unknown";
 
@@ -49,6 +50,7 @@ export function parseAdminCommand(text: string): AdminCommand {
   else if (actionWord === "list" || actionWord === "memories") action = "list";
   else if (actionWord === "lock") action = "lock";
   else if (actionWord === "selfmod" || actionWord === "self-modify") action = "selfmod";
+  else if (actionWord === "deploy") action = "deploy";
   else if (actionWord === "help" || actionWord === "") action = "help";
 
   let args = rest.slice(actionWord.length).trim();

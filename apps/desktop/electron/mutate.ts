@@ -110,3 +110,24 @@ export async function discardBranch(branch: string): Promise<void> {
   if (cur === branch) throw new Error(`Refusing to delete the currently checked-out branch (${branch})`);
   await gitOrThrow(["branch", "-D", branch], `discard work branch ${branch}`);
 }
+
+// --- Phase 5: deploy primitives ---
+
+export async function revParse(ref: string): Promise<string> {
+  return (await gitOrThrow(["rev-parse", ref], `resolve ${ref}`)).trim();
+}
+
+/** Merge a branch into the current branch (no-ff for an auditable merge commit).
+ *  On any failure, abort the merge so the base is left exactly as it was. */
+export async function mergeBranch(branch: string): Promise<{ ok: boolean; conflict: boolean; detail?: string }> {
+  const res = await git(["merge", "--no-ff", "--no-edit", branch]);
+  if (res.code === 0) return { ok: true, conflict: false };
+  const conflict = /conflict/i.test(res.out);
+  // Leave nothing half-merged.
+  await git(["merge", "--abort"]);
+  return { ok: false, conflict, detail: res.out.slice(0, 500) };
+}
+
+export async function resetHard(ref: string): Promise<void> {
+  await gitOrThrow(["reset", "--hard", ref], `reset to ${ref}`);
+}

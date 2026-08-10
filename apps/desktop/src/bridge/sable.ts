@@ -58,6 +58,7 @@ const selfModify: SelfModifyProvider | undefined =
         apply: (proposal) => window.sableNative!.selfmod.apply(proposal) as Promise<SelfModResult>,
         isEnabled: () => window.sableNative!.selfmod.isEnabled(),
         setEnabled: (v) => window.sableNative!.selfmod.setEnabled(v),
+        deploy: (branch) => window.sableNative!.selfmod.deploy(branch) as Promise<{ status: string; detail: string; commit?: string }>,
       }
     : undefined;
 
