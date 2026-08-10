@@ -75,6 +75,10 @@ export { ResearchAgent } from "./agents/ResearchAgent.js";
 export { CodingAgent } from "./agents/CodingAgent.js";
 export type { Agent, AgentInput, AgentResult, AgentServices } from "./agents/Agent.js";
 
+export { SkillRegistry } from "./skills/SkillRegistry.js";
+export { parseSkillMarkdown } from "./skills/Skill.js";
+export type { Skill } from "./skills/Skill.js";
+
 export { ContextManager } from "./context/ContextManager.js";
 export { buildSystemPrompt } from "./context/persona.js";
 export type { PersonaContext } from "./context/persona.js";

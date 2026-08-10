@@ -9,6 +9,7 @@ export type View =
   | "tasks"
   | "agents"
   | "tools"
+  | "skills"
   | "system";
 
 const ITEMS: { view: View; label: string; icon: IconName }[] = [
@@ -18,6 +19,7 @@ const ITEMS: { view: View; label: string; icon: IconName }[] = [
   { view: "tasks", label: "Tasks", icon: "tasks" },
   { view: "agents", label: "Agents", icon: "agents" },
   { view: "tools", label: "Tools", icon: "tools" },
+  { view: "skills", label: "Skills", icon: "skills" },
   { view: "system", label: "System", icon: "system" },
 ];
 
@@ -29,7 +31,7 @@ interface Props {
   status: SystemStatus | null;
   conversations: Conversation[];
   activeId: string | null;
-  counts: { memory: number; tools: number; agents: number };
+  counts: { memory: number; tools: number; agents: number; skills: number };
   onNavigate: (v: View) => void;
   onNewSession: () => void;
   onOpenSession: (id: string) => void;
@@ -57,6 +59,7 @@ export function LeftNav({
   const countFor = (v: View): number | undefined => {
     if (v === "memory") return counts.memory;
     if (v === "tools") return counts.tools;
+    if (v === "skills") return counts.skills;
     if (v === "agents") return counts.agents;
     if (v === "sessions") return conversations.length;
     return undefined;

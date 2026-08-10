@@ -31,6 +31,8 @@ import { ResearchAgent } from "./agents/ResearchAgent.js";
 import { CodingAgent } from "./agents/CodingAgent.js";
 import { ContextManager } from "./context/ContextManager.js";
 import { TaskManager } from "./tasks/TaskManager.js";
+import { SkillRegistry } from "./skills/SkillRegistry.js";
+import type { Skill } from "./skills/Skill.js";
 import { Orchestrator } from "./orchestrator/Orchestrator.js";
 import { parseAdminCommand, type AdminCommand } from "./admin/AdminCommands.js";
 import type { MemoryEntry } from "./memory/MemorySystem.js";
@@ -50,6 +52,8 @@ export interface SableCoreOptions {
   learn?: boolean;
   /** Privileged network access (from the Electron main process). Enables web tools. */
   net?: NetProvider;
+  /** Raw SKILL.md / agent.md documents to load into the skill catalog. */
+  skills?: { raw: string; source?: string }[];
 }
 
 /**
@@ -69,6 +73,7 @@ export class SableCore {
   private readonly agents = new AgentRegistry();
   private readonly context: ContextManager;
   private readonly tasks: TaskManager;
+  private readonly skills = new SkillRegistry();
   private readonly reflector: MemoryReflector;
   private readonly orchestrator: Orchestrator;
   private readonly identity: IdentityManager;
@@ -99,6 +104,10 @@ export class SableCore {
       () => this.activeProfile,
     );
     this.tasks = new TaskManager(this.events);
+    if (options.skills?.length) {
+      const n = this.skills.load(options.skills);
+      this.logger.info("sable.skills_loaded", { count: n });
+    }
 
     // Register the built-in tools and the default agent.
     this.tools.register(new SystemStatusTool(() => this.statusSnapshot() as unknown as Record<string, unknown>));
@@ -141,6 +150,7 @@ export class SableCore {
       providers: this.providers,
       tools: this.tools,
       tasks: this.tasks,
+      skills: this.skills,
     });
   }
 
@@ -322,6 +332,11 @@ export class SableCore {
   /** Recent tasks, for the Tasks view. */
   listTasks() {
     return this.tasks.list();
+  }
+
+  /** The loaded skill/persona catalog, for the Skills view. */
+  listSkills(): Skill[] {
+    return this.skills.list();
   }
 
   /** Correct memory for the active profile — owner-only, via an admin command. */

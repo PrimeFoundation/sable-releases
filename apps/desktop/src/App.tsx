@@ -13,6 +13,7 @@ import { MemoryView } from "./views/MemoryView";
 import { TasksView } from "./views/TasksView";
 import { AgentsView } from "./views/AgentsView";
 import { ToolsView } from "./views/ToolsView";
+import { SkillsView } from "./views/SkillsView";
 import { SystemView } from "./views/SystemView";
 
 export function App() {
@@ -78,7 +79,12 @@ export function App() {
         status={s.status}
         conversations={s.conversations}
         activeId={s.activeId}
-        counts={{ memory: s.status?.memory.facts ?? 0, tools: s.tools.length, agents: s.agents.length }}
+        counts={{
+          memory: s.status?.memory.facts ?? 0,
+          tools: s.tools.length,
+          agents: s.agents.length,
+          skills: s.skills.length,
+        }}
         onNavigate={setView}
         onNewSession={newSession}
         onOpenSession={openSession}
@@ -112,6 +118,7 @@ export function App() {
         {view === "tasks" && <TasksView tasks={s.tasks} />}
         {view === "agents" && <AgentsView agents={s.agents} />}
         {view === "tools" && <ToolsView tools={s.tools} />}
+        {view === "skills" && <SkillsView skills={s.skills} />}
         {view === "system" && (
           <SystemView
             status={s.status}

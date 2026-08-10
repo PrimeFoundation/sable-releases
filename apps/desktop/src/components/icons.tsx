@@ -29,6 +29,7 @@ type IconName =
   | "tasks"
   | "agents"
   | "tools"
+  | "skills"
   | "system"
   | "search"
   | "mic"
@@ -59,6 +60,7 @@ const P: Record<IconName, JSX.Element> = {
     </>
   ),
   tools: <path d="M14.5 6.5a3.5 3.5 0 00-4.8 4.6L4 17l3 3 5.9-5.7a3.5 3.5 0 004.6-4.8l-2.5 2.5-2-2 2.5-2.5z" />,
+  skills: <path d="M12 3l2 5 5 2-5 2-2 5-2-5-5-2 5-2 2-5zM19 14l1 2.5L22.5 18 20 19l-1 2.5L18 19l-2.5-1L18 16.5 19 14z" />,
   system: (
     <>
       <path d="M4 7h10M18 7h2M4 17h4M12 17h8" />

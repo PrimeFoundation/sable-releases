@@ -25,6 +25,8 @@ export interface MessageMetadata {
   demo?: boolean;
   error?: boolean;
   toolActivity?: ToolActivity[];
+  /** Skills/personas applied to this turn. */
+  skills?: string[];
 }
 
 export interface ToolActivity {

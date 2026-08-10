@@ -1,5 +1,6 @@
 import { SableCore, type NetProvider } from "@sable/core";
 import { LocalStorageAdapter } from "./LocalStorageAdapter";
+import { bundledSkills } from "../skills";
 import type { SableNative } from "../../electron/preload";
 
 /**
@@ -31,6 +32,7 @@ export const sable = new SableCore({
   // runtime via Settings keep their key in memory only.
   env: {},
   net,
+  skills: bundledSkills,
 });
 
 declare global {

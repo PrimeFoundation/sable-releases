@@ -8,6 +8,7 @@ import type { AgentRegistry } from "../agents/AgentRegistry.js";
 import type { ProviderRegistry } from "../models/ProviderRegistry.js";
 import type { ToolRegistry } from "../tools/ToolRegistry.js";
 import type { TaskManager } from "../tasks/TaskManager.js";
+import type { SkillRegistry } from "../skills/SkillRegistry.js";
 
 export interface OrchestratorDeps {
   events: EventBus;
@@ -18,6 +19,7 @@ export interface OrchestratorDeps {
   providers: ProviderRegistry;
   tools: ToolRegistry;
   tasks: TaskManager;
+  skills: SkillRegistry;
 }
 
 /**
@@ -49,6 +51,16 @@ export class Orchestrator {
     try {
       const request = await this.d.context.build(conversationId, traceId);
       this.d.events.emit("MEMORY_RETRIEVED", { count: request.messages.length }, traceId);
+
+      // Pull in any relevant skills/personas and inject their instructions.
+      const matched = this.d.skills.match(text);
+      const appliedSkills = matched.map((s) => s.name);
+      if (matched.length > 0) {
+        request.system = [request.system, ...matched.map((s) => `# Skill: ${s.name}\n${s.instructions}`)]
+          .filter(Boolean)
+          .join("\n\n");
+        this.d.events.emit("SKILL_APPLIED", { skills: appliedSkills }, traceId);
+      }
 
       const provider = this.d.providers.active();
       const agent = this.d.agents.select(text);
@@ -108,6 +120,7 @@ export class Orchestrator {
           latencyMs,
           demo: provider.info.demo,
           toolActivity: result.toolActivity,
+          skills: appliedSkills.length ? appliedSkills : undefined,
         },
       };
       await this.d.memory.append(assistantMessage);

@@ -109,6 +109,11 @@ function Turn({ message }: { message: Message }) {
         )}
       </div>
       <div className="turn-text">{message.content}</div>
+      {(meta?.skills ?? []).map((s) => (
+        <div key={s} className="tool-note" style={{ color: "var(--crimson-bright)" }}>
+          ✦ skill · {s}
+        </div>
+      ))}
       {tools.map((t, i) => (
         <div key={i} className="tool-note">
           ⋯ {t.tool} · {t.status}

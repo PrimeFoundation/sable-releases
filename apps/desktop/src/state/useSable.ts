@@ -48,6 +48,7 @@ export function useSable() {
   const [native, setNative] = useState<NativeInfo | undefined>();
   const tools = useMemo(() => sable.listTools(), []);
   const agents = useMemo(() => sable.listAgents(), []);
+  const skills = useMemo(() => sable.listSkills(), []);
   const autonomy = useMemo(() => sable.getConfig().autonomy, []);
   const [ownerName, setOwnerName] = useState("Operator");
   const [initialized, setInitialized] = useState<boolean | null>(null);
@@ -300,6 +301,7 @@ export function useSable() {
     native,
     tools,
     agents,
+    skills,
     ownerName,
     autonomy,
     initialized,
@@ -352,6 +354,8 @@ function describe(e: SableEvent): string {
       return `Agent started: ${String(p.agent ?? "")}`;
     case "AGENT_COMPLETED":
       return `Agent completed: ${String(p.agent ?? "")}`;
+    case "SKILL_APPLIED":
+      return `Applied skill: ${(p.skills as string[] | undefined)?.join(", ") ?? ""}`;
     case "TASK_CREATED":
       return `Task created: ${String(p.label ?? "")}`;
     case "TASK_COMPLETED":
