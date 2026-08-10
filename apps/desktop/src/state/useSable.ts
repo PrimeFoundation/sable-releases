@@ -191,6 +191,15 @@ export function useSable() {
     await refreshIdentity();
   }, [refreshIdentity]);
 
+  const recoverOwner = useCallback(
+    async (recoveryCode: string, newCredential: string) => {
+      const ok = await sable.recoverOwner(recoveryCode.trim(), newCredential);
+      await refreshIdentity();
+      return ok;
+    },
+    [refreshIdentity],
+  );
+
   const resolvePermission = useCallback((granted: boolean) => {
     setPendingPermission((p) => {
       p?.resolve(granted);
@@ -454,6 +463,7 @@ export function useSable() {
     completeInit,
     verifyOwner,
     lockOwner,
+    recoverOwner,
     refreshIdentity,
     pendingPermission,
     resolvePermission,

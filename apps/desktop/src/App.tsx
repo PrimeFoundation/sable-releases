@@ -132,6 +132,7 @@ export function App() {
             onProvider={s.setProvider}
             onConfigure={s.configureProvider}
             onVerifyOwner={s.verifyOwner}
+            onRecoverOwner={s.recoverOwner}
             onLock={s.lockOwner}
             selfModEnabled={s.selfModEnabled}
             onToggleSelfMod={s.toggleSelfMod}

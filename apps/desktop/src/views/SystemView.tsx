@@ -21,6 +21,7 @@ interface Props {
   onProvider: (id: ProviderId) => void;
   onConfigure: (id: ProviderId, apiKey: string, model?: string) => void;
   onVerifyOwner: (credential: string) => Promise<boolean>;
+  onRecoverOwner: (recoveryCode: string, newCredential: string) => Promise<boolean>;
   onLock: () => void;
   selfModEnabled: boolean | null;
   onToggleSelfMod: (on: boolean) => Promise<void>;
@@ -72,6 +73,7 @@ export function SystemView({
   onProvider,
   onConfigure,
   onVerifyOwner,
+  onRecoverOwner,
   onLock,
   selfModEnabled,
   onToggleSelfMod,
@@ -99,6 +101,27 @@ export function SystemView({
     const ok = await onVerifyOwner(cred);
     setCred("");
     setAuthMsg(ok ? "" : "Credential rejected.");
+  };
+
+  const [showRecover, setShowRecover] = useState(false);
+  const [recCode, setRecCode] = useState("");
+  const [recNew, setRecNew] = useState("");
+  const [recNew2, setRecNew2] = useState("");
+  const [recMsg, setRecMsg] = useState("");
+  const recover = async () => {
+    setRecMsg("");
+    if (recNew.length < 8) return setRecMsg("New credential must be at least 8 characters.");
+    if (recNew !== recNew2) return setRecMsg("New credentials do not match.");
+    const ok = await onRecoverOwner(recCode, recNew);
+    if (ok) {
+      setRecCode("");
+      setRecNew("");
+      setRecNew2("");
+      setShowRecover(false);
+      setRecMsg("");
+    } else {
+      setRecMsg("Recovery code not accepted. Check it matches the code shown at setup.");
+    }
   };
 
   const apply = () => {
@@ -171,6 +194,50 @@ export function SystemView({
               Unlocking authorizes owner-only actions (memory correction, security changes) for this
               session. Normal conversation never requires it.
             </p>
+
+            {!verified && (
+              <div style={{ marginTop: 10 }}>
+                {!showRecover ? (
+                  <button className="linklike" onClick={() => setShowRecover(true)}>
+                    Credential rejected? Use your recovery code →
+                  </button>
+                ) : (
+                  <div className="recover-box">
+                    <div className="switch-title" style={{ marginBottom: 8 }}>Recover owner access</div>
+                    <p className="help" style={{ marginBottom: 10 }}>
+                      Enter the one-time recovery code shown when you first set up Sable, then choose a new
+                      credential. This proves ownership without your old credential and resets it.
+                    </p>
+                    <input
+                      className="recover-input mono"
+                      placeholder="Recovery code (e.g. ABCDE-FGHJK-…)"
+                      value={recCode}
+                      onChange={(e) => setRecCode(e.target.value)}
+                    />
+                    <input
+                      className="recover-input"
+                      type="password"
+                      placeholder="New owner credential (min 8 characters)"
+                      value={recNew}
+                      onChange={(e) => setRecNew(e.target.value)}
+                    />
+                    <input
+                      className="recover-input"
+                      type="password"
+                      placeholder="Confirm new credential"
+                      value={recNew2}
+                      onChange={(e) => setRecNew2(e.target.value)}
+                      onKeyDown={(e) => e.key === "Enter" && recover()}
+                    />
+                    {recMsg && <div className="init-error" style={{ marginTop: 4 }}>{recMsg}</div>}
+                    <div style={{ display: "flex", gap: 8, marginTop: 10 }}>
+                      <button className="btn primary" onClick={recover}>Reset credential</button>
+                      <button className="btn" onClick={() => { setShowRecover(false); setRecMsg(""); }}>Cancel</button>
+                    </div>
+                  </div>
+                )}
+              </div>
+            )}
           </div>
 
           <div className="group-label">Intelligence</div>
