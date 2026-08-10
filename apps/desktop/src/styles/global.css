@@ -1461,6 +1461,20 @@ textarea {
   font-size: 11px;
   color: var(--text-mute);
 }
+/* Self-modification approval: a heavier frame for a higher-stakes decision. */
+.perm-card.selfmod {
+  width: 460px;
+  border-color: var(--crimson);
+  box-shadow: 0 20px 60px rgba(0, 0, 0, 0.7), 0 0 0 1px var(--crimson-line);
+}
+.perm-note {
+  font-size: 12px;
+  line-height: 1.5;
+  color: var(--text-mute);
+  border-left: 2px solid var(--crimson-line);
+  padding-left: 10px;
+  margin-top: 4px;
+}
 .perm-actions {
   display: flex;
   justify-content: flex-end;

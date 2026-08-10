@@ -15,6 +15,13 @@ import type {
 } from "@sable/core";
 
 export type PendingPermission = PermissionRequest & { resolve: (granted: boolean) => void };
+
+/** A protected self-modification awaiting the owner's approval (from main). */
+export interface PendingSelfMod {
+  id: number;
+  permission: string;
+  reason: string;
+}
 import { sable, nativeInfo } from "../bridge/sable";
 import { speak, stopSpeaking, isTTSAvailable, type Conversation as VoiceLoop } from "../voice/speech";
 import { startWhisperConversation, isWhisperSupported, type STTStatus } from "../voice/whisper";
@@ -56,6 +63,7 @@ export function useSable() {
   const [initialized, setInitialized] = useState<boolean | null>(null);
   const [identity, setIdentity] = useState<IdentitySummary | null>(null);
   const [pendingPermission, setPendingPermission] = useState<PendingPermission | null>(null);
+  const [pendingSelfMod, setPendingSelfMod] = useState<PendingSelfMod | null>(null);
   const [tasks, setTasks] = useState<Task[]>([]);
   const [profiles, setProfiles] = useState<Profile[]>([]);
   const [activeProfile, setActiveProfile] = useState<ActiveProfileInfo | null>(null);
@@ -185,6 +193,19 @@ export function useSable() {
     sable.setPermissionBroker({
       request: (req) => new Promise<boolean>((resolve) => setPendingPermission({ ...req, resolve })),
     });
+  }, []);
+
+  // Surface protected self-modification approvals (from the main process) as an
+  // in-app modal instead of a raw confirm dialog. The reply is sent back over IPC.
+  const resolveSelfMod = useCallback((approved: boolean) => {
+    setPendingSelfMod((p) => {
+      if (p) void window.sableNative?.selfmod.respondApproval(p.id, approved);
+      return null;
+    });
+  }, []);
+  useEffect(() => {
+    const off = window.sableNative?.selfmod.onApprovalRequest((req) => setPendingSelfMod(req));
+    return () => off?.();
   }, []);
 
   const refreshConversations = useCallback(async () => {
@@ -387,6 +408,8 @@ export function useSable() {
     refreshIdentity,
     pendingPermission,
     resolvePermission,
+    pendingSelfMod,
+    resolveSelfMod,
     tasks,
     profiles,
     activeProfile,

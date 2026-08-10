@@ -61,19 +61,11 @@ const selfModify: SelfModifyProvider | undefined =
       }
     : undefined;
 
-// Answer the main process's owner-approval prompts for PROTECTED self-changes.
-// Interim UI: a clear blocking confirm. (A dedicated in-app modal is a follow-up.)
-if (typeof window !== "undefined" && window.sableNative) {
-  window.sableNative.selfmod.onApprovalRequest((req) => {
-    const approved = window.confirm(
-      `Sable is requesting approval to modify a PROTECTED part of itself.\n\n${req.reason}\n\n` +
-        `Approve this change? (It will still be validated on an isolated branch before anything is kept.)`,
-    );
-    void window.sableNative!.selfmod.respondApproval(req.id, approved);
-  });
-}
-
 /**
+ * Protected self-modification approvals are surfaced as an in-app modal by the
+ * React layer (see useSable → SelfModApproval), which listens on
+ * window.sableNative.selfmod.onApprovalRequest and replies over IPC.
+ *
  * The single Sable instance for this window.
  *
  * ARCHITECTURE SEAM: today the UI holds a SableCore directly (in-process). The

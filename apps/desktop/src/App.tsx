@@ -4,6 +4,7 @@ import { Titlebar } from "./components/Titlebar";
 import { LeftNav, type View } from "./components/LeftNav";
 import { RightCore } from "./components/RightCore";
 import { PermissionPrompt } from "./components/PermissionPrompt";
+import { SelfModApproval } from "./components/SelfModApproval";
 import { ProfilesModal } from "./components/ProfilesModal";
 import { SableMark } from "./components/icons";
 import { InitializationView } from "./views/InitializationView";
@@ -142,6 +143,10 @@ export function App() {
 
       {s.pendingPermission && (
         <PermissionPrompt pending={s.pendingPermission} onDecide={s.resolvePermission} />
+      )}
+
+      {s.pendingSelfMod && (
+        <SelfModApproval pending={s.pendingSelfMod} onDecide={s.resolveSelfMod} />
       )}
 
       {profilesOpen && (
