@@ -293,15 +293,34 @@ export class SableCore {
    * ships. Serialized via `repairing` so overlapping regressions don't stack
    * concurrent self-modifications.
    */
-  private onSentinelIssue(issue: DetectedIssue): void {
+  private async onSentinelIssue(issue: DetectedIssue): Promise<void> {
     this.logger.warn("sentinel.regression", { check: issue.check, at: issue.at });
     if (!this.autoRepairEnabled || !this.autoRepair || this.repairing) return;
+    // Safeguard: only auto-repair Sable's OWN committed, settled state. If the
+    // working tree has uncommitted changes, a human is editing — Sable must never
+    // "fix" or ship someone's work-in-progress. Fail-safe: repair only when the
+    // tree is CONFIRMED clean (unknown/error counts as not-clean).
+    if (!(await this.workingTreeClean())) {
+      this.logger.info("autorepair.skipped", { reason: "uncommitted-changes", check: issue.check });
+      this.events.emit("STATE_CHANGED", { autoRepairSkipped: "uncommitted-changes", check: issue.check });
+      return;
+    }
     this.repairing = true;
     void this.autoRepair
       .repair(issue)
       .then((res) => this.logger.info("autorepair.result", { check: res.check, status: res.status }))
       .catch(() => {})
       .finally(() => { this.repairing = false; });
+  }
+
+  /** True only when the working tree is confirmed to have no uncommitted changes. */
+  private async workingTreeClean(): Promise<boolean> {
+    try {
+      const g = await this.forge?.gitInfo?.({ limit: 1 });
+      return g?.clean === true;
+    } catch {
+      return false;
+    }
   }
 
   /** Enable/disable full-auto repair (owner-gated at the UI). Persisted. */
