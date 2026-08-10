@@ -9,9 +9,10 @@ interface Props {
   sending: boolean;
   status: SystemStatus | null;
   onSend: (text: string) => void;
+  onDelete: (id: string) => void;
 }
 
-export function SessionView({ conversation, messages, streaming, sending, status, onSend }: Props) {
+export function SessionView({ conversation, messages, streaming, sending, status, onSend, onDelete }: Props) {
   const [draft, setDraft] = useState("");
   const bodyRef = useRef<HTMLDivElement>(null);
 
@@ -31,6 +32,15 @@ export function SessionView({ conversation, messages, streaming, sending, status
         <span className="pill" style={{ marginLeft: "auto" }}>
           <span className={`dot ${connDot} live`} /> {connLabel}
         </span>
+        {conversation && (
+          <button
+            className="head-action"
+            title="Delete this session"
+            onClick={() => onDelete(conversation.id)}
+          >
+            Delete
+          </button>
+        )}
       </header>
 
       <div className="work-body" ref={bodyRef}>

@@ -31,6 +31,7 @@ interface Props {
   onNavigate: (v: View) => void;
   onNewSession: () => void;
   onOpenSession: (id: string) => void;
+  onDeleteSession: (id: string) => void;
 }
 
 export function LeftNav({
@@ -43,6 +44,7 @@ export function LeftNav({
   onNavigate,
   onNewSession,
   onOpenSession,
+  onDeleteSession,
 }: Props) {
   const state = status?.core.state ?? "demo";
   const stateDot = state === "connected" ? "ok" : state === "offline" ? "err" : "warn";
@@ -93,14 +95,21 @@ export function LeftNav({
         <div className="eyebrow lab">Recent Sessions</div>
         {conversations.length === 0 && <div className="act-empty" style={{ padding: "4px 12px" }}>None yet</div>}
         {conversations.slice(0, 12).map((c) => (
-          <button
-            key={c.id}
-            className={`recent-item${c.id === activeId && view === "session" ? " active" : ""}`}
-            onClick={() => onOpenSession(c.id)}
-            title={c.title}
-          >
-            {c.title}
-          </button>
+          <div key={c.id} className={`recent-row${c.id === activeId && view === "session" ? " active" : ""}`}>
+            <button className="recent-item" onClick={() => onOpenSession(c.id)} title={c.title}>
+              {c.title}
+            </button>
+            <button
+              className="recent-del"
+              title="Delete session"
+              onClick={(e) => {
+                e.stopPropagation();
+                onDeleteSession(c.id);
+              }}
+            >
+              ✕
+            </button>
+          </div>
         ))}
       </div>
 

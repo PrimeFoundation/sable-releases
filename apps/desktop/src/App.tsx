@@ -77,6 +77,7 @@ export function App() {
         onNavigate={setView}
         onNewSession={newSession}
         onOpenSession={openSession}
+        onDeleteSession={s.deleteConversation}
       />
 
       <main className="work">
@@ -89,6 +90,7 @@ export function App() {
             sending={s.sending}
             status={s.status}
             onSend={s.send}
+            onDelete={s.deleteConversation}
           />
         )}
         {view === "sessions" && (
