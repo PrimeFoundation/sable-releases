@@ -62,6 +62,23 @@ already stubbed with a real interface.
   routed through `EXECUTE` / `EXTERNAL_ACTION` approvals. Full activity audit
   via the event bus.
 
+## v0.8 — Self-engineering (the Forge)  ◐ (Phases 1–2 delivered)
+
+Sable engineering Sable, on the principle **ability ≠ authorization** — every
+self-capability is a permission that defaults to owner-prompt. Full architecture
+and the 7-phase plan in [EVOLUTION.md](EVOLUTION.md).
+
+- ✅ **Phase 1 — Code awareness:** `inspect_project`, `search_code`,
+  `read_source` (SELF_INSPECT). Sable can read and map its own source.
+- ✅ **Phase 2 — Developer awareness:** `inspect_history`, `read_diff` (git,
+  read-only) and `run_check` (whitelisted test/typecheck/build/lint,
+  EXECUTE+SELF_INSPECT). Sable can observe its dev state and verify its own
+  health — non-destructively.
+- _Next:_ Phase 3 controlled modification in an isolated git branch
+  (SELF_MODIFY), Phase 4 self-repair (reproduce→test→fix), Phase 5 health-checked
+  deploy + rollback (DEPLOY), Phases 6–7 self-extension/improvement. Each remains
+  owner-authorized and reversible.
+
 ## v1.0 — Integrated Sable system
 
 - The first-party `sable-native` provider becomes selectable.

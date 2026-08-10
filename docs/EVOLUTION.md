@@ -100,7 +100,7 @@ REQUEST → UNDERSTAND → INSPECT → DIAGNOSE → PLAN → AUTHORIZATION
 | Phase | Capability | Status |
 |---|---|---|
 | **1 — Code awareness** | inspect repo, search source, read source, map architecture | **Implemented (read-only, SELF_INSPECT)** |
-| 2 — Developer capabilities | run tests/builds/linters, read logs, inspect git | future |
+| **2 — Developer awareness** | inspect git (branch/commits/changes/diff), run own validation (test/typecheck/build/lint) | **Implemented (read-only + whitelisted validation)** |
 | 3 — Controlled modification | modify files in an isolated branch, create tests, review diffs | future (SELF_MODIFY) |
 | 4 — Self-repair | diagnose → reproduce → fix → regression test → commit | future |
 | 5 — Controlled deployment | deploy approved change, restart component, health-check, rollback | future (DEPLOY) |
@@ -124,15 +124,35 @@ can read but **not modify** itself yet, and that changes would require
 
 **Efficient understanding:** `read_source` is line-ranged and `search_code` is
 capped so Sable can navigate by evidence (map → search → read the relevant
-slice) instead of re-reading the whole repository per task. A cached
-project/architecture graph is a Phase-2 optimization.
+slice) instead of re-reading the whole repository per task.
+
+## Phase 2 today — Developer Awareness
+
+Sable can now see its own development state and verify its own health — but
+still cannot change itself.
+
+- `inspect_history` (`SELF_INSPECT`) — branch, recent commits, and the current
+  working-tree changes, read-only via `git`.
+- `read_diff` (`SELF_INSPECT`) — the current uncommitted diff (optionally one
+  path), bounded.
+- `run_check` (`EXECUTE` **and** `SELF_INSPECT`) — runs exactly one whitelisted
+  npm script — `test | typecheck | build | lint` — against Sable itself and
+  reports pass/fail, exit code, duration, and trimmed output. Non-destructive;
+  there is **no arbitrary-command tool**. Running a process on itself is doubly
+  gated because it is both execution and self-directed.
+
+This is the observability substrate that Phase 4 (self-repair) will stand on:
+before Sable can fix itself it must be able to *reproduce and confirm* a problem
+with its own tests. It can do that now; it cannot yet write the fix.
 
 ## Boundaries (invariants)
 
 - The renderer stays sandboxed; all privileged self-engineering is in main,
   behind IPC, behind permissions.
 - No path escapes the repository (`read_source` guards traversal).
-- No write/git/build/deploy capability exists until its phase is implemented and
-  authorized — the interface deliberately omits them.
+- No write / git-mutating / deploy capability exists until its phase is
+  implemented and authorized — the interface deliberately omits them. Phase 2's
+  git access is strictly read (log/status/diff); `run_check` runs only a fixed
+  whitelist of the repo's own scripts, never an arbitrary command.
 - Production runtime and development environment stay separate; self-modification
   happens in isolation and is reversible.
