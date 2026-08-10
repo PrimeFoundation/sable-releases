@@ -12,8 +12,12 @@ remains as an offline fallback behind the identical interface, and cloud models
 
 > **The model is a component of Sable, not Sable itself.**
 
-**Current phase:** local intelligence (Ollama · Qwen2.5) + self-evolving memory.
-Created by **Marcus Tarrell Stokes Jr** — baked into Sable's core identity.
+**Current phase:** local intelligence (Ollama · Qwen2.5) + self-evolving memory
++ a portable ownership model. Sable's Creator/Owner is established at first-run
+via a trusted **initialization ceremony** with a cryptographic owner identity —
+never hard-coded, never tied to the developer or AI used to build it. See
+[docs/OWNERSHIP.md](docs/OWNERSHIP.md), [docs/SECURITY.md](docs/SECURITY.md),
+and [docs/DEVELOPER_HANDOFF.md](docs/DEVELOPER_HANDOFF.md).
 
 ---
 
@@ -26,8 +30,10 @@ Created by **Marcus Tarrell Stokes Jr** — baked into Sable's core identity.
 - **Self-evolving memory** — a background reflection loop learns durable facts
   about you and recalls them across conversations; view / forget / wipe them in
   Settings.
-- **Baked-in identity** — Sable knows its creator (Marcus Tarrell Stokes Jr) and
-  its persona on every turn, independent of learned memory.
+- **Owner identity & provenance** — a first-run ceremony establishes the
+  Creator and a cryptographic Owner key (encrypted at rest). Sable knows its
+  creator on every turn, independent of learned memory; privileged actions
+  require an authenticated owner session.
 - Create, switch, search, rename, and delete conversations.
 - Live **System panel**: core state, model/provider, memory (incl. facts
   learned), tools, agents, uptime, and a real-time **activity stream**.

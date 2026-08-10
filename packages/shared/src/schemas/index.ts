@@ -29,8 +29,6 @@ export const ProviderIdSchema = z.enum(["mock", "ollama", "openai", "anthropic",
 
 export const SableConfigSchema = z.object({
   name: z.string().min(1),
-  creator: z.string().min(1),
-  adminKey: z.string().min(1),
   provider: ProviderIdSchema,
   model: z.string(),
   endpoint: z.string().url().optional(),

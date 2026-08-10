@@ -10,10 +10,9 @@ export interface ProviderConfig {
 
 export interface SableConfig {
   name: string;
-  /** Sable's creator — a permanent identity fact woven into the persona. */
-  creator: string;
-  /** Secret key gating owner-only admin commands (e.g. forgetting memory). */
-  adminKey: string;
+  // NOTE: creator/owner identity is deliberately NOT here. It is established at
+  // first-run via the initialization ceremony and lives in the encrypted
+  // identity store — never hard-coded, never in config, never in Git.
   provider: ProviderId;
   model: string;
   endpoint?: string;

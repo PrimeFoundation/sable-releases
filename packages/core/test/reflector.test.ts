@@ -89,10 +89,10 @@ describe("ContextManager memory injection", () => {
 
   it("always states the creator, independent of learned memory", async () => {
     const memory = new MemorySystem(new MemoryStorageAdapter());
-    const ctx = new ContextManager(memory, 40, "Marcus Tarrell Stokes Jr");
+    const ctx = new ContextManager(memory, 40, () => "Ada Lovelace");
     const conv = await memory.create();
     const req = await ctx.build(conv.id);
-    expect(req.system).toContain("Marcus Tarrell Stokes Jr");
+    expect(req.system).toContain("Ada Lovelace");
     expect(req.system).toMatch(/created by/i);
   });
 });

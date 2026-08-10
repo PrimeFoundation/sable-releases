@@ -25,8 +25,9 @@ import { GeneralAgent } from "./agents/GeneralAgent.js";
 import { ContextManager } from "./context/ContextManager.js";
 import { TaskManager } from "./tasks/TaskManager.js";
 import { Orchestrator } from "./orchestrator/Orchestrator.js";
-import { parseAdminCommand, redactAdminKey, type AdminCommand } from "./admin/AdminCommands.js";
+import { parseAdminCommand, type AdminCommand } from "./admin/AdminCommands.js";
 import type { MemoryEntry } from "./memory/MemorySystem.js";
+import { IdentityManager, type IdentitySummary, type InitializeInput } from "./identity/IdentityManager.js";
 
 export const SABLE_VERSION = "0.1.0";
 
@@ -61,10 +62,12 @@ export class SableCore {
   private readonly tasks: TaskManager;
   private readonly reflector: MemoryReflector;
   private readonly orchestrator: Orchestrator;
+  private readonly identity: IdentityManager;
   private readonly learnEnabled: boolean;
   private readonly startedAt = now();
   private lastState: ConnectionState | null = null;
   private readonly autoDetect: boolean;
+  private creatorName: string | undefined;
 
   constructor(options: SableCoreOptions = {}) {
     this.logger = new Logger(options.logSinks);
@@ -72,13 +75,15 @@ export class SableCore {
     this.learnEnabled = options.learn ?? true;
     this.config = resolveConfig(options.config, options.env ?? {});
 
+    const storage = options.storage ?? new MemoryStorageAdapter();
     this.permissions = new PermissionManager(this.events, options.permissionBroker);
-    this.memory = new MemorySystem(options.storage ?? new MemoryStorageAdapter());
+    this.memory = new MemorySystem(storage);
+    this.identity = new IdentityManager(storage, this.events, this.logger);
     this.tools = new ToolRegistry(this.events, this.permissions);
     this.context = new ContextManager(
       this.memory,
       this.config.memory.maxWorkingMessages,
-      this.config.creator,
+      () => this.creatorName,
     );
     this.tasks = new TaskManager(this.events);
 
@@ -110,8 +115,40 @@ export class SableCore {
 
   async init(): Promise<void> {
     this.logger.info("sable.startup", { version: SABLE_VERSION, provider: this.config.provider });
+    // Load the established creator (if initialized) so the persona knows its
+    // provenance. Never hard-coded — comes from the encrypted identity store.
+    this.creatorName = await this.identity.creatorName();
     await this.autodetectProvider();
     this.refreshState();
+  }
+
+  // ---- Identity & ownership (see docs/OWNERSHIP.md) ----
+  isInitialized(): Promise<boolean> {
+    return this.identity.isInitialized();
+  }
+  async initializeOwner(input: InitializeInput): Promise<{ recoveryCode: string }> {
+    const result = await this.identity.initialize(input);
+    this.creatorName = await this.identity.creatorName();
+    this.refreshState();
+    return result;
+  }
+  verifyOwner(credential: string): Promise<boolean> {
+    return this.identity.verifyOwner(credential);
+  }
+  ownerAuthenticated(): boolean {
+    return this.identity.ownerAuthenticated();
+  }
+  lockOwner(): void {
+    this.identity.endSession();
+  }
+  identitySummary(): Promise<IdentitySummary> {
+    return this.identity.summary();
+  }
+  recoverOwner(recoveryCode: string, newCredential: string): Promise<boolean> {
+    return this.identity.recover(recoveryCode, newCredential);
+  }
+  transferOwnership(currentCredential: string, next: InitializeInput) {
+    return this.identity.transferOwnership(currentCredential, next);
   }
 
   /**
@@ -169,7 +206,7 @@ export class SableCore {
   /** Send a user message and get Sable's reply. Never throws to the caller. */
   async sendMessage(conversationId: string, text: string, signal?: AbortSignal): Promise<Message> {
     // Owner admin commands are handled in-core and never reach the model.
-    const admin = parseAdminCommand(text, this.config.adminKey);
+    const admin = parseAdminCommand(text);
     if (admin.isAdmin) return this.handleAdmin(conversationId, text, admin);
 
     const reply = await this.orchestrator.runTurn(conversationId, text, signal);
@@ -228,21 +265,22 @@ export class SableCore {
     rawText: string,
     cmd: AdminCommand,
   ): Promise<Message> {
-    // Persist the command with the key redacted so it never lands in history.
     const userMsg: Message = {
       id: createId("msg"),
       conversationId,
       role: "user",
-      content: redactAdminKey(rawText, this.config.adminKey),
+      content: rawText,
       createdAt: now(),
     };
     await this.memory.append(userMsg);
 
     let reply: string;
-    if (!cmd.keyOk) {
-      reply = "⛔ Admin key rejected. That command was not executed.";
-      this.logger.warn("admin.rejected", { action: cmd.action });
+    if (!this.identity.ownerAuthenticated()) {
+      reply =
+        "🔒 Owner authentication required. Unlock in System → Identity with your owner credential, then run this command again.";
+      this.logger.warn("admin.unauthenticated", { action: cmd.action });
     } else {
+      this.identity.requireOwner(); // extends the owner session
       reply = await this.runAdminAction(cmd);
       this.logger.info("admin.executed", { action: cmd.action });
     }

@@ -39,6 +39,15 @@ export type {
 export { MemoryReflector, parseEntries } from "./memory/MemoryReflector.js";
 export { parseAdminCommand, ADMIN_PREFIX } from "./admin/AdminCommands.js";
 export type { AdminCommand } from "./admin/AdminCommands.js";
+
+export { IdentityManager, Role, OwnerAuthError } from "./identity/IdentityManager.js";
+export type {
+  IdentitySummary,
+  InitializeInput,
+  CreatorRecord,
+  OwnerRecord,
+  DeviceRecord,
+} from "./identity/IdentityManager.js";
 export {
   MemoryStorageAdapter,
 } from "./infrastructure/storage/StorageAdapter.js";

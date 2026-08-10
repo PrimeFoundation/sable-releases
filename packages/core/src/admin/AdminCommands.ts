@@ -2,61 +2,54 @@ import type { MemoryCategory } from "../memory/MemorySystem.js";
 import { MEMORY_CATEGORIES } from "../memory/MemorySystem.js";
 
 /**
- * Admin commands let the owner make privileged changes (like forgetting memory)
- * that Sable will never do on its own. They are gated by a secret key only the
- * owner knows, and are parsed/handled inside core — they never reach the model.
+ * Owner commands make privileged changes (like forgetting memory) that Sable
+ * never does on its own. They require an authenticated OWNER session — the
+ * owner unlocks with their credential in System → Identity (never typed into
+ * chat, never logged), then these commands work for the session's duration.
  *
- * Syntax:  /admin <key> <action> [args]
- *   /admin <key> forget <text>            remove one memory
- *   /admin <key> remember [category] <text>   add a memory
- *   /admin <key> wipe memory              erase all learned memory
- *   /admin <key> list                     list learned memory
- *   /admin <key> help
+ * Syntax:  /admin <action> [args]
+ *   /admin list                    list learned memory
+ *   /admin forget <text>           remove one memory
+ *   /admin remember [category] <text>   add a memory
+ *   /admin wipe memory             erase all learned memory
+ *   /admin lock                    end the owner session
+ *   /admin help
  */
 export const ADMIN_PREFIX = "/admin";
 
-export type AdminAction = "forget" | "remember" | "wipe" | "list" | "help" | "unknown";
+export type AdminAction = "forget" | "remember" | "wipe" | "list" | "lock" | "help" | "unknown";
 
 export interface AdminCommand {
   isAdmin: boolean;
-  keyOk: boolean;
   action: AdminAction;
   args: string;
   category?: MemoryCategory;
 }
 
-export function parseAdminCommand(text: string, adminKey: string): AdminCommand {
+export function parseAdminCommand(text: string): AdminCommand {
   const trimmed = text.trim();
   if (!trimmed.toLowerCase().startsWith(ADMIN_PREFIX)) {
-    return { isAdmin: false, keyOk: false, action: "unknown", args: "" };
+    return { isAdmin: false, action: "unknown", args: "" };
   }
   const rest = trimmed.slice(ADMIN_PREFIX.length).trim();
-  const [providedKey, ...tail] = rest.split(/\s+/);
-  const keyOk = providedKey !== undefined && providedKey === adminKey;
-  const afterKey = rest.slice((providedKey ?? "").length).trim();
-  const actionWord = (tail[0] ?? "").toLowerCase();
+  const parts = rest.split(/\s+/);
+  const actionWord = (parts[0] ?? "").toLowerCase();
   let action: AdminAction = "unknown";
   if (actionWord === "forget") action = "forget";
   else if (actionWord === "remember") action = "remember";
   else if (actionWord === "wipe" || actionWord === "clear") action = "wipe";
   else if (actionWord === "list" || actionWord === "memories") action = "list";
+  else if (actionWord === "lock") action = "lock";
   else if (actionWord === "help" || actionWord === "") action = "help";
 
-  let args = afterKey.slice(actionWord.length).trim();
+  let args = rest.slice(actionWord.length).trim();
   let category: MemoryCategory | undefined;
   if (action === "remember") {
-    // Optional leading [category].
     const first = args.split(/\s+/)[0]?.toLowerCase();
     if (first && (MEMORY_CATEGORIES as string[]).includes(first)) {
       category = first as MemoryCategory;
       args = args.slice(first.length).trim();
     }
   }
-  return { isAdmin: true, keyOk, action, args, category };
-}
-
-/** Redact the admin key before a command is persisted to conversation history. */
-export function redactAdminKey(text: string, adminKey: string): string {
-  if (!adminKey) return text;
-  return text.split(adminKey).join("••••");
+  return { isAdmin: true, action, args, category };
 }

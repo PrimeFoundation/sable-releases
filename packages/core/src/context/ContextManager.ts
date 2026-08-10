@@ -12,7 +12,9 @@ export class ContextManager {
   constructor(
     private readonly memory: MemorySystem,
     private readonly maxWorkingMessages: number,
-    private readonly creator?: string,
+    // Creator is resolved at runtime from the identity store (established at the
+    // first-run ceremony) — never a hard-coded string.
+    private readonly creatorProvider?: () => string | undefined,
     // Memory storage is permanent (never forgotten); this only bounds how many
     // recent memories are injected per prompt. Semantic retrieval will replace
     // recency-windowing later so older memories resurface when relevant.
@@ -27,7 +29,7 @@ export class ContextManager {
     ]);
 
     const memories = entries.map((e) => ({ category: e.category, text: e.text }));
-    const system = buildSystemPrompt({ creator: this.creator, userName, memories });
+    const system = buildSystemPrompt({ creator: this.creatorProvider?.(), userName, memories });
     const messages: ModelMessage[] = recent.map((m) => ({
       role: m.role === "tool" ? "assistant" : m.role,
       content: m.content,

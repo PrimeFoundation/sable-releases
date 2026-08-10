@@ -1,6 +1,8 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type {
   Conversation,
+  IdentitySummary,
+  InitializeInput,
   MemoryEntry,
   Message,
   ProviderId,
@@ -40,8 +42,10 @@ export function useSable() {
   const [native, setNative] = useState<NativeInfo | undefined>();
   const tools = useMemo(() => sable.listTools(), []);
   const agents = useMemo(() => sable.listAgents(), []);
-  const ownerName = useMemo(() => sable.getConfig().creator.split(/\s+/)[0] ?? "Operator", []);
   const autonomy = useMemo(() => sable.getConfig().autonomy, []);
+  const [ownerName, setOwnerName] = useState("Operator");
+  const [initialized, setInitialized] = useState<boolean | null>(null);
+  const [identity, setIdentity] = useState<IdentitySummary | null>(null);
   const activeIdRef = useRef<string | null>(null);
   activeIdRef.current = activeId;
 
@@ -52,6 +56,36 @@ export function useSable() {
   const refreshMemories = useCallback(async () => {
     setMemories(await sable.listMemories());
   }, []);
+
+  const refreshIdentity = useCallback(async () => {
+    const sum = await sable.identitySummary();
+    setIdentity(sum);
+    setInitialized(sum.initialized);
+    if (sum.owner) setOwnerName((sum.owner.displayName || "Operator").split(/\s+/)[0] ?? "Operator");
+  }, []);
+
+  const completeInit = useCallback(
+    async (input: InitializeInput) => {
+      const res = await sable.initializeOwner(input);
+      await refreshIdentity();
+      return res.recoveryCode;
+    },
+    [refreshIdentity],
+  );
+
+  const verifyOwner = useCallback(
+    async (credential: string) => {
+      const ok = await sable.verifyOwner(credential);
+      await refreshIdentity();
+      return ok;
+    },
+    [refreshIdentity],
+  );
+
+  const lockOwner = useCallback(async () => {
+    sable.lockOwner();
+    await refreshIdentity();
+  }, [refreshIdentity]);
 
   const refreshConversations = useCallback(async () => {
     setConversations(await sable.listConversations());
@@ -160,6 +194,7 @@ export function useSable() {
 
     (async () => {
       await sable.init();
+      await refreshIdentity();
       const list = await sable.listConversations();
       if (list.length === 0) {
         const conv = await sable.createConversation();
@@ -198,6 +233,12 @@ export function useSable() {
     agents,
     ownerName,
     autonomy,
+    initialized,
+    identity,
+    completeInit,
+    verifyOwner,
+    lockOwner,
+    refreshIdentity,
     newConversation,
     openConversation,
     deleteConversation,

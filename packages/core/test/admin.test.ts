@@ -1,81 +1,62 @@
 import { describe, it, expect } from "vitest";
-import { parseAdminCommand, redactAdminKey } from "../src/admin/AdminCommands.js";
+import { parseAdminCommand } from "../src/admin/AdminCommands.js";
 import { SableCore } from "../src/SableCore.js";
 import { MemoryStorageAdapter } from "../src/infrastructure/storage/StorageAdapter.js";
 
-const KEY = "sable-override";
-
 describe("parseAdminCommand", () => {
   it("ignores non-admin messages", () => {
-    expect(parseAdminCommand("hello there", KEY).isAdmin).toBe(false);
+    expect(parseAdminCommand("hello there").isAdmin).toBe(false);
   });
-
-  it("parses actions and validates the key", () => {
-    const ok = parseAdminCommand(`/admin ${KEY} forget my old job`, KEY);
-    expect(ok.isAdmin).toBe(true);
-    expect(ok.keyOk).toBe(true);
-    expect(ok.action).toBe("forget");
-    expect(ok.args).toBe("my old job");
-
-    const bad = parseAdminCommand("/admin wrongkey wipe memory", KEY);
-    expect(bad.isAdmin).toBe(true);
-    expect(bad.keyOk).toBe(false);
+  it("parses actions without any inline key", () => {
+    const c = parseAdminCommand("/admin forget my old job");
+    expect(c.isAdmin).toBe(true);
+    expect(c.action).toBe("forget");
+    expect(c.args).toBe("my old job");
   });
-
   it("parses an optional category for remember", () => {
-    const cmd = parseAdminCommand(`/admin ${KEY} remember preference likes tea`, KEY);
-    expect(cmd.action).toBe("remember");
-    expect(cmd.category).toBe("preference");
-    expect(cmd.args).toBe("likes tea");
-  });
-
-  it("redacts the key for persistence", () => {
-    expect(redactAdminKey(`/admin ${KEY} wipe memory`, KEY)).toBe("/admin •••• wipe memory");
+    const c = parseAdminCommand("/admin remember preference likes tea");
+    expect(c.action).toBe("remember");
+    expect(c.category).toBe("preference");
+    expect(c.args).toBe("likes tea");
   });
 });
 
-describe("SableCore admin commands", () => {
-  function core() {
-    return new SableCore({
+describe("SableCore owner-gated admin commands", () => {
+  async function core() {
+    const s = new SableCore({
       storage: new MemoryStorageAdapter(),
       logSinks: [],
       autoDetectProvider: false,
       learn: false,
     });
+    await s.init();
+    return s;
   }
 
-  it("rejects a wrong key without changing memory", async () => {
-    const sable = core();
-    await sable.init();
-    const conv = await sable.createConversation();
-    const reply = await sable.sendMessage(conv.id, "/admin nope remember fact test");
-    expect(reply.content).toMatch(/rejected/i);
-    expect((await sable.listMemories()).length).toBe(0);
+  it("refuses admin commands until the owner authenticates", async () => {
+    const s = await core();
+    await s.initializeOwner({ displayName: "Marcus", credential: "correct-horse" });
+    s.lockOwner(); // drop the session the ceremony opened
+    const conv = await s.createConversation();
+
+    const blocked = await s.sendMessage(conv.id, "/admin remember identity Name is Marcus");
+    expect(blocked.content).toMatch(/authentication required/i);
+    expect((await s.listMemories()).length).toBe(0);
   });
 
-  it("remembers and forgets via authorized commands, and never reaches the model", async () => {
-    const sable = core();
-    await sable.init();
-    const conv = await sable.createConversation();
+  it("executes admin commands within an authenticated session", async () => {
+    const s = await core();
+    await s.initializeOwner({ displayName: "Marcus", credential: "correct-horse" });
+    // Ceremony leaves an authenticated session open.
+    const conv = await s.createConversation();
 
-    const added = await sable.sendMessage(conv.id, `/admin ${KEY} remember identity Name is Marcus`);
+    const added = await s.sendMessage(conv.id, "/admin remember identity Name is Marcus");
     expect(added.content).toMatch(/Remembered/i);
     expect(added.metadata?.agent).toBe("admin");
-    expect((await sable.listMemories()).length).toBe(1);
+    expect((await s.listMemories()).length).toBe(1);
 
-    const forgot = await sable.sendMessage(conv.id, `/admin ${KEY} forget Name is Marcus`);
+    const forgot = await s.sendMessage(conv.id, "/admin forget Name is Marcus");
     expect(forgot.content).toMatch(/Forgotten/i);
-    expect((await sable.listMemories()).length).toBe(0);
-  });
-
-  it("wipes all memory on command", async () => {
-    const sable = core();
-    await sable.init();
-    const conv = await sable.createConversation();
-    await sable.sendMessage(conv.id, `/admin ${KEY} remember fact one`);
-    await sable.sendMessage(conv.id, `/admin ${KEY} remember fact two`);
-    const wiped = await sable.sendMessage(conv.id, `/admin ${KEY} wipe memory`);
-    expect(wiped.content).toMatch(/Wiped/i);
-    expect((await sable.listMemories()).length).toBe(0);
+    expect((await s.listMemories()).length).toBe(0);
   });
 });

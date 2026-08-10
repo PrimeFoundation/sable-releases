@@ -1,8 +1,9 @@
-import { useCallback, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { useSable } from "./state/useSable";
 import { LeftNav, type View } from "./components/LeftNav";
 import { RightCore } from "./components/RightCore";
 import { SableMark } from "./components/icons";
+import { InitializationView } from "./views/InitializationView";
 import { HomeView } from "./views/HomeView";
 import { SessionView } from "./views/SessionView";
 import { SessionsView } from "./views/SessionsView";
@@ -15,6 +16,13 @@ import { SystemView } from "./views/SystemView";
 export function App() {
   const s = useSable();
   const [view, setView] = useState<View>("home");
+  const [showCeremony, setShowCeremony] = useState(false);
+
+  // Show the first-run ceremony until the user finishes it (initialized flips
+  // true mid-ceremony, so we keep it up via local state until they enter).
+  useEffect(() => {
+    if (s.initialized === false) setShowCeremony(true);
+  }, [s.initialized]);
 
   const openSession = useCallback(
     (id: string) => {
@@ -49,6 +57,10 @@ export function App() {
         </div>
       </div>
     );
+  }
+
+  if (showCeremony) {
+    return <InitializationView onComplete={s.completeInit} onEnter={() => setShowCeremony(false)} />;
   }
 
   const active = s.conversations.find((c) => c.id === s.activeId);
@@ -96,8 +108,11 @@ export function App() {
             status={s.status}
             native={s.native}
             autonomy={s.autonomy}
+            identity={s.identity}
             onProvider={s.setProvider}
             onConfigure={s.configureProvider}
+            onVerifyOwner={s.verifyOwner}
+            onLock={s.lockOwner}
           />
         )}
       </main>
