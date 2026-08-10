@@ -1717,3 +1717,36 @@ textarea {
   overflow-x: auto;
   user-select: text;
 }
+/* Inline (per-pane) fault card — isolates a single view's crash. */
+.crash-inline {
+  margin: 40px auto;
+  max-width: 520px;
+  padding: 22px 24px;
+  border: 1px solid var(--crimson-line);
+  border-radius: var(--r-lg);
+  background: var(--panel);
+}
+.crash-inline h2 {
+  font-family: var(--mono);
+  font-size: 12px;
+  letter-spacing: 0.14em;
+  color: var(--crimson-bright);
+  margin-bottom: 10px;
+}
+.crash-inline p {
+  color: var(--text-dim);
+  font-size: 13px;
+  line-height: 1.6;
+}
+.crash-inline pre {
+  margin: 14px 0;
+  font-family: var(--mono);
+  font-size: 11px;
+  color: var(--text-mute);
+  background: var(--panel-2);
+  padding: 11px;
+  border-radius: var(--r);
+  border: 1px solid var(--line);
+  overflow-x: auto;
+  user-select: text;
+}

@@ -5,6 +5,7 @@ import { LeftNav, type View } from "./components/LeftNav";
 import { RightCore } from "./components/RightCore";
 import { PermissionPrompt } from "./components/PermissionPrompt";
 import { SelfModApproval } from "./components/SelfModApproval";
+import { ErrorBoundary } from "./components/ErrorBoundary";
 import { ProfilesModal } from "./components/ProfilesModal";
 import { SableMark } from "./components/icons";
 import { InitializationView } from "./views/InitializationView";
@@ -86,6 +87,7 @@ export function App() {
       />
 
       <main className="work">
+        <ErrorBoundary variant="inline" resetKey={view}>
         {view === "home" && (
           <HomeView
             ownerName={s.activeProfile?.displayName ?? s.ownerName}
@@ -136,6 +138,7 @@ export function App() {
             selfModLog={s.selfModLog}
           />
         )}
+        </ErrorBoundary>
       </main>
 
       <RightCore
