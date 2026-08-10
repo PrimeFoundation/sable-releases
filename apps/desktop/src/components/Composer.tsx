@@ -8,9 +8,22 @@ interface Props {
   disabled?: boolean;
   placeholder?: string;
   autoFocus?: boolean;
+  voiceMode?: boolean;
+  voiceAvailable?: boolean;
+  onToggleVoice?: () => void;
 }
 
-export function Composer({ value, onValue, onSubmit, disabled, placeholder = "Message Sable…", autoFocus }: Props) {
+export function Composer({
+  value,
+  onValue,
+  onSubmit,
+  disabled,
+  placeholder = "Message Sable…",
+  autoFocus,
+  voiceMode,
+  voiceAvailable,
+  onToggleVoice,
+}: Props) {
   const ta = useRef<HTMLTextAreaElement>(null);
 
   useEffect(() => {
@@ -46,7 +59,18 @@ export function Composer({ value, onValue, onSubmit, disabled, placeholder = "Me
         }}
       />
       <div className="composer-tools">
-        <button className="cbtn" title="Voice input — coming soon" disabled>
+        <button
+          className={`cbtn${voiceMode ? " rec" : ""}`}
+          title={
+            voiceAvailable
+              ? voiceMode
+                ? "Voice mode on — click to turn off"
+                : "Turn on hands-free voice mode"
+              : "Voice unavailable here"
+          }
+          disabled={!voiceAvailable}
+          onClick={() => onToggleVoice?.()}
+        >
           <Icon name="mic" />
         </button>
         <button className="cbtn go" title="Send" onClick={submit} disabled={disabled || !value.trim()}>

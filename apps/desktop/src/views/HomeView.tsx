@@ -15,9 +15,12 @@ interface Props {
   ownerName: string;
   status: SystemStatus | null;
   onSubmit: (text: string) => void;
+  voiceMode?: boolean;
+  voiceAvailable?: boolean;
+  onToggleVoice?: () => void;
 }
 
-export function HomeView({ ownerName, status, onSubmit }: Props) {
+export function HomeView({ ownerName, status, onSubmit, voiceMode, voiceAvailable, onToggleVoice }: Props) {
   const [draft, setDraft] = useState("");
   const hour = new Date().getHours();
   const part = hour < 12 ? "morning" : hour < 18 ? "afternoon" : "evening";
@@ -67,6 +70,9 @@ export function HomeView({ ownerName, status, onSubmit }: Props) {
             }}
             autoFocus
             placeholder="Give Sable a command, or ask anything…"
+            voiceMode={voiceMode}
+            voiceAvailable={voiceAvailable}
+            onToggleVoice={onToggleVoice}
           />
           <div className="eyebrow" style={{ marginTop: 26, marginBottom: 12 }}>Quick Actions</div>
           <div className="quick-grid">

@@ -16,6 +16,14 @@ import type {
 
 export type PendingPermission = PermissionRequest & { resolve: (granted: boolean) => void };
 import { sable, nativeInfo } from "../bridge/sable";
+import {
+  speak,
+  stopSpeaking,
+  isTTSAvailable,
+  isSTTAvailable,
+  startConversation,
+  type Conversation as VoiceLoop,
+} from "../voice/speech";
 
 export interface ActivityItem {
   id: number;
@@ -58,6 +66,22 @@ export function useSable() {
   const [profiles, setProfiles] = useState<Profile[]>([]);
   const [activeProfile, setActiveProfile] = useState<ActiveProfileInfo | null>(null);
   const [publicBio, setPublicBioState] = useState("");
+  // Voice is on by default (JARVIS-style); the owner can deactivate and it sticks.
+  const [voiceMode, setVoiceMode] = useState(() => localStorage.getItem("sable:voice") !== "0");
+  const voiceRef = useRef(voiceMode);
+  voiceRef.current = voiceMode;
+  const convRef = useRef<VoiceLoop | null>(null);
+  const ttsAvailable = useMemo(() => isTTSAvailable(), []);
+  const sttAvailable = useMemo(() => isSTTAvailable(), []);
+
+  const toggleVoice = useCallback(() => {
+    setVoiceMode((prev) => {
+      const next = !prev;
+      localStorage.setItem("sable:voice", next ? "1" : "0");
+      if (!next) stopSpeaking();
+      return next;
+    });
+  }, []);
   const activeIdRef = useRef<string | null>(null);
   activeIdRef.current = activeId;
 
@@ -207,8 +231,9 @@ export function useSable() {
         createdAt: Date.now(),
       };
       setMessages((m) => [...m, optimistic]);
+      let reply: Message | undefined;
       try {
-        await sable.sendMessage(id, trimmed);
+        reply = await sable.sendMessage(id, trimmed);
       } finally {
         setMessages(await sable.getMessages(id));
         setStreaming(null);
@@ -216,6 +241,12 @@ export function useSable() {
         await refreshStatus();
         await refreshMemories();
         setSending(false);
+      }
+      // Hands-free: Sable speaks its answer, pausing the mic so it doesn't hear
+      // itself, then resumes listening when it finishes.
+      if (reply && voiceRef.current && !reply.metadata?.error) {
+        convRef.current?.suspend();
+        speak(reply.content, { onEnd: () => convRef.current?.resume() });
       }
     },
     [sending, refreshConversations, refreshStatus],
@@ -228,6 +259,20 @@ export function useSable() {
     },
     [refreshStatus],
   );
+
+  // Hands-free voice loop: while voice mode is on, listen continuously and send
+  // each completed utterance. Uses a ref so toggling send() doesn't restart it.
+  const sendRef = useRef(send);
+  sendRef.current = send;
+  useEffect(() => {
+    if (voiceMode && sttAvailable) {
+      convRef.current = startConversation((text) => void sendRef.current(text));
+    }
+    return () => {
+      convRef.current?.stop();
+      convRef.current = null;
+    };
+  }, [voiceMode, sttAvailable]);
 
   const configureProvider = useCallback(
     (provider: ProviderId, apiKey: string, model?: string) => {
@@ -330,6 +375,10 @@ export function useSable() {
     removeProfile,
     publicBio,
     savePublicBio,
+    voiceMode,
+    toggleVoice,
+    ttsAvailable,
+    sttAvailable,
     newConversation,
     openConversation,
     deleteConversation,

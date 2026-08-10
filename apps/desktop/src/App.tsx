@@ -86,7 +86,14 @@ export function App() {
 
       <main className="work">
         {view === "home" && (
-          <HomeView ownerName={s.activeProfile?.displayName ?? s.ownerName} status={s.status} onSubmit={startFromHome} />
+          <HomeView
+            ownerName={s.activeProfile?.displayName ?? s.ownerName}
+            status={s.status}
+            onSubmit={startFromHome}
+            voiceMode={s.voiceMode}
+            voiceAvailable={s.ttsAvailable || s.sttAvailable}
+            onToggleVoice={s.toggleVoice}
+          />
         )}
         {view === "session" && (
           <SessionView
@@ -97,6 +104,9 @@ export function App() {
             status={s.status}
             onSend={s.send}
             onDelete={s.deleteConversation}
+            voiceMode={s.voiceMode}
+            voiceAvailable={s.ttsAvailable || s.sttAvailable}
+            onToggleVoice={s.toggleVoice}
           />
         )}
         {view === "sessions" && (

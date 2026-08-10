@@ -711,6 +711,23 @@ textarea {
   color: #fff;
   border-color: transparent;
 }
+.cbtn.rec {
+  background: var(--crimson);
+  color: #fff;
+  border-color: transparent;
+  animation: recpulse 1.5s var(--ease) infinite;
+}
+@keyframes recpulse {
+  0% {
+    box-shadow: 0 0 0 0 var(--crimson-glow);
+  }
+  70% {
+    box-shadow: 0 0 0 7px rgba(255, 59, 48, 0);
+  }
+  100% {
+    box-shadow: 0 0 0 0 rgba(255, 59, 48, 0);
+  }
+}
 .cbtn.go:hover:not(:disabled) {
   background: var(--crimson-bright);
 }
