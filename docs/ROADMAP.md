@@ -74,10 +74,16 @@ and the 7-phase plan in [EVOLUTION.md](EVOLUTION.md).
   read-only) and `run_check` (whitelisted test/typecheck/build/lint,
   EXECUTE+SELF_INSPECT). Sable can observe its dev state and verify its own
   health — non-destructively.
-- _Next:_ Phase 3 controlled modification in an isolated git branch
-  (SELF_MODIFY), Phase 4 self-repair (reproduce→test→fix), Phase 5 health-checked
-  deploy + rollback (DEPLOY), Phases 6–7 self-extension/improvement. Each remains
-  owner-authorized and reversible.
+- ✅ **Phase 3 — Controlled modification:** the Constitution + tiered policy +
+  the validated, reversible SelfModifier lifecycle on an isolated branch, wired
+  end-to-end and activated behind a persisted master switch (`/admin selfmod`).
+- ✅ **Phase 4 — Self-repair:** detect (`self_check`) → locate (parsed refs,
+  source-first) → fix (`self_modify`, kept only if green).
+- ✅ **Phase 5 — Deploy:** promote a validated branch into the codebase,
+  health-checked with exact auto-rollback (`/admin deploy`), open-tier auto /
+  protected owner-gated. Full audit trail in System → Self-Engineering.
+- _Next:_ Phases 6–7 (self-extension / benchmarked self-improvement), each an
+  owner-approved proposal. Every step stays owner-authorized and reversible.
 
 ## v1.0 — Integrated Sable system
 

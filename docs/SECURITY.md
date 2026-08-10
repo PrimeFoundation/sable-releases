@@ -35,6 +35,36 @@ Security is a **first-class architectural concern**, kept minimal but real.
 - **Owner-gated operations** (memory correction, security changes, transfer,
   recovery) require an authenticated owner session. Normal chat does not.
 
+## Self-modification boundary (the Forge)
+
+Sable can modify its own source. This is the most powerful capability in the
+system, so it is defended in depth (full design in [EVOLUTION.md](EVOLUTION.md)):
+
+- **Ability ≠ authorization.** `SELF_INSPECT / SELF_MODIFY / SELF_EXTEND /
+  SELF_IMPROVE / DEPLOY` are distinct permissions, none auto-granted.
+- **Master switch**, default OFF, owner-gated (`/admin selfmod` or the verified-
+  owner toggle), persisted per the owner's choice. While off, nothing
+  self-modifies regardless of tier.
+- **The Constitution** (`forge/constitution.ts`) marks a protected region —
+  permissions, identity/keys, privacy (memory + profiles), the privileged/egress
+  boundary, and the guardrail files themselves. Protected changes always require
+  owner approval; the classifier and Constitution are themselves protected, so
+  Sable can never autonomously widen its own autonomy.
+- **Path safety.** Edit paths are validated before classification (no absolute,
+  `~`, drive-letter, UNC, `..` traversal, or `.git` targets), so nothing can be
+  laundered past the protected-region check. The privileged engine additionally
+  confines all writes to the repository.
+- **Isolation + validation.** Every change is made on a throwaway git branch and
+  kept only if the full test + typecheck suite passes; otherwise it is discarded
+  and the working tree restored.
+- **Privilege separation.** The write engine (git/fs) runs only in the Electron
+  main process; the renderer can submit a proposal but holds no write power. Raw
+  write primitives never cross IPC.
+- **Deploy is reversible.** Promotion re-validates on the base and hard-resets to
+  the recorded pre-merge HEAD on any failure; merge conflicts abort untouched.
+- **Auditable.** Every `SELF_MOD_*` / `DEPLOY_*` event is surfaced in
+  System → Self-Engineering.
+
 ## Threat model (v0.x)
 
 In scope:

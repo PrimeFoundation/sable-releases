@@ -103,7 +103,7 @@ REQUEST → UNDERSTAND → INSPECT → DIAGNOSE → PLAN → AUTHORIZATION
 | **2 — Developer awareness** | inspect git (branch/commits/changes/diff), run own validation (test/typecheck/build/lint) | **Implemented (read-only + whitelisted validation)** |
 | **3 — Controlled modification** | tiered policy (Constitution) + validated, reversible lifecycle on an isolated branch, wired end-to-end | **Implemented + activated (master switch, OFF by default)** |
 | **4 — Self-repair** | detect (self_check) → locate (parsed refs) → fix (self_modify, validated) → kept only if green | **Implemented (model-driven loop; correctness enforced by the pipeline)** |
-| 5 — Controlled deployment | deploy approved change, restart component, health-check, rollback | future (DEPLOY) |
+| **5 — Controlled deployment** | promote a validated branch into the codebase, health-check, auto-rollback | **Implemented (owner/loop-triggered, gated)** |
 | 6 — Self-extension | design/implement/validate new capabilities, then integrate on approval | future (SELF_EXTEND) |
 | 7 — Advanced self-improvement | analyze performance, propose + benchmark architectural improvements | future (SELF_IMPROVE) |
 
@@ -222,11 +222,37 @@ auto-reverted. "Fix → must be green" is enforced by the machine, not by trust.
 This is a **model-driven** loop (the agent chains existing tools), which is the
 architecture — no bespoke repair engine, and the correctness gate is structural.
 
+## Phase 5 today — Controlled Deployment
+
+`forge/Deployer.ts` promotes a validated branch into the base branch, re-validates
+it there, and rolls back exactly on any failure:
+
+```
+record base HEAD → merge branch → re-validate on base
+  → deployed   (merged AND still green)
+  → rolled-back (reset base to the recorded HEAD)   on any failed check
+  → failed      (merge conflict aborted; base untouched)
+```
+
+Protected changes require owner `DEPLOY` approval; open-tier may deploy
+autonomously. It never restarts the process — promoting code and reloading a
+running app are separate concerns, so a deploy makes the change part of the
+codebase and a restart applies main-process changes. Owner-invoked today via
+`/admin <key> deploy <branch>` (and reachable by the self-repair loop), always
+behind the master switch. Every deploy emits `DEPLOY_*` audit events shown in the
+System → Self-Engineering panel.
+
+The loop is now end-to-end: **detect → diagnose → fix (validated, isolated) →
+deploy (health-checked, reversible)** — every dangerous step owner-gated,
+auditable, and reversible.
+
 ### What remains
-- A dedicated in-app **approval modal** (protected changes currently use an
-  interim confirm dialog).
-- **Phase 5 — deploy:** promote a validated isolated branch to the running
-  system, health-checked with rollback (open-tier auto; protected owner-gated).
+- **Self-extension (Phase 6)** and **advanced self-improvement (Phase 7)** —
+  designing/adding new capabilities and benchmarked architectural improvements,
+  each as an owner-approved proposal.
+- Autonomy tuning: whether the self-repair loop may deploy open-tier fixes fully
+  hands-free, or always pause for a glance (the master switch + tier policy make
+  either safe).
 
 ## Boundaries (invariants)
 
