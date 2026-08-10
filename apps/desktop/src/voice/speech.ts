@@ -45,7 +45,7 @@ export function speak(text: string, opts: { rate?: number; onEnd?: () => void } 
     return;
   }
   const synth = window.speechSynthesis;
-  synth.cancel();
+  if (synth.speaking || synth.pending) synth.cancel();
   const u = new SpeechSynthesisUtterance(clean.slice(0, 4000));
   u.rate = opts.rate ?? 1.02;
   u.pitch = 1;

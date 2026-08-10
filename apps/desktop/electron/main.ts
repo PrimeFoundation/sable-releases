@@ -32,6 +32,9 @@ function createWindow(): void {
       contextIsolation: true,
       nodeIntegration: false,
       sandbox: false,
+      // Let Sable speak without a direct click each time (TTS fires after the
+      // model responds, outside the user-gesture window).
+      autoplayPolicy: "no-user-gesture-required",
     },
   });
 
