@@ -141,7 +141,9 @@ textarea {
   justify-content: space-between;
   background: var(--bg-raise);
   border-bottom: 1px solid var(--line);
-  -webkit-app-region: drag;
+  /* NOT draggable as a whole: nested no-drag on buttons is unreliable on Windows.
+     Instead, only the brand + clock below opt INTO drag, so controls always click. */
+  -webkit-app-region: no-drag;
   user-select: none;
   padding-left: 13px;
 }
@@ -149,6 +151,7 @@ textarea {
   display: flex;
   align-items: center;
   gap: 9px;
+  -webkit-app-region: drag;
 }
 .tb-word {
   font-size: 11px;
@@ -160,6 +163,8 @@ textarea {
   font-size: 11px;
   color: var(--text-mute);
   letter-spacing: 0.06em;
+  -webkit-app-region: drag;
+  padding: 0 20px;
 }
 .tb-right {
   display: flex;

@@ -15,6 +15,10 @@ export function isWhisperSupported(): boolean {
   return typeof navigator !== "undefined" && !!navigator.mediaDevices?.getUserMedia;
 }
 
+// The loaded model is expensive to build (seconds) but cheap to keep. Cache it
+// across voice off/on toggles so re-enabling is instant instead of reloading.
+let cachedTranscriber: ((audio: Float32Array) => Promise<{ text: string }>) | null = null;
+
 const SILENCE_RMS = 0.008; // below this = silence
 const SILENCE_HANG_S = 0.7; // silence this long ends an utterance
 const MIN_UTTERANCE_S = 0.35; // ignore blips shorter than this
@@ -54,36 +58,41 @@ export async function startWhisperConversation(
 
   let transcriber: (audio: Float32Array) => Promise<{ text: string }>;
   try {
-    const { pipeline, env } = await import("@huggingface/transformers");
-    env.allowLocalModels = false;
-    // Load the ONNX runtime from the app itself (bundled in /ort), not a CDN —
-    // keeps voice offline and satisfies the strict CSP.
-    try {
-      (env.backends.onnx.wasm as { wasmPaths?: string }).wasmPaths = new URL("./ort/", document.baseURI).href;
-    } catch {
-      /* older shape */
-    }
-    const hasGPU = typeof navigator !== "undefined" && "gpu" in navigator;
-    let asr: (a: Float32Array, o?: Record<string, unknown>) => Promise<{ text: string }>;
-    let device = "wasm";
-    try {
-      if (!hasGPU) throw new Error("no-webgpu");
-      asr = (await pipeline("automatic-speech-recognition", "onnx-community/whisper-base.en", {
-        device: "webgpu",
-        dtype: "fp32",
-      })) as unknown as typeof asr;
-      device = "webgpu";
-    } catch (gpuErr) {
+    if (cachedTranscriber) {
+      transcriber = cachedTranscriber; // reuse across toggles — no reload
+    } else {
+      const { pipeline, env } = await import("@huggingface/transformers");
+      env.allowLocalModels = false;
+      // Load the ONNX runtime from the app itself (bundled in /ort), not a CDN —
+      // keeps voice offline and satisfies the strict CSP.
+      try {
+        (env.backends.onnx.wasm as { wasmPaths?: string }).wasmPaths = new URL("./ort/", document.baseURI).href;
+      } catch {
+        /* older shape */
+      }
+      const hasGPU = typeof navigator !== "undefined" && "gpu" in navigator;
+      let asr: (a: Float32Array, o?: Record<string, unknown>) => Promise<{ text: string }>;
+      let device = "wasm";
+      try {
+        if (!hasGPU) throw new Error("no-webgpu");
+        asr = (await pipeline("automatic-speech-recognition", "onnx-community/whisper-base.en", {
+          device: "webgpu",
+          dtype: "fp32",
+        })) as unknown as typeof asr;
+        device = "webgpu";
+      } catch (gpuErr) {
+        // eslint-disable-next-line no-console
+        console.warn("[voice] WebGPU unavailable, using CPU:", gpuErr);
+        asr = (await pipeline("automatic-speech-recognition", "Xenova/whisper-tiny.en", {
+          device: "wasm",
+        })) as unknown as typeof asr;
+        device = "wasm";
+      }
       // eslint-disable-next-line no-console
-      console.warn("[voice] WebGPU unavailable, using CPU:", gpuErr);
-      asr = (await pipeline("automatic-speech-recognition", "Xenova/whisper-tiny.en", {
-        device: "wasm",
-      })) as unknown as typeof asr;
-      device = "wasm";
+      console.log(`[voice] Whisper ready on ${device}`);
+      transcriber = (audio) => asr(audio, { chunk_length_s: 30 });
+      cachedTranscriber = transcriber;
     }
-    // eslint-disable-next-line no-console
-    console.log(`[voice] Whisper ready on ${device}`);
-    transcriber = (audio) => asr(audio, { chunk_length_s: 30 });
   } catch (e) {
     const msg = e instanceof Error ? `${e.name}: ${e.message}` : String(e);
     // eslint-disable-next-line no-console

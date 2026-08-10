@@ -52,14 +52,25 @@ export function speak(text: string, opts: { rate?: number; onEnd?: () => void } 
   const voice = pickVoice();
   if (voice) u.voice = voice;
   let done = false;
+  let poll: ReturnType<typeof setInterval> | undefined;
   const finish = () => {
     if (done) return;
     done = true;
+    if (poll) clearInterval(poll);
     opts.onEnd?.();
   };
   u.onend = finish;
   u.onerror = finish;
   synth.speak(u);
+  // Watchdog: Electron/Chromium sometimes drops the 'end' event, which would
+  // leave callers stuck "speaking" forever (and, for voice, the mic gate raised
+  // so it looks dead). Poll the queue and finish when synthesis is truly idle.
+  // While paused (barge-in confirmation) `speaking` stays true, so we won't fire.
+  const started = performance.now();
+  poll = setInterval(() => {
+    if (performance.now() - started < 500) return; // let it start
+    if (!synth.speaking && !synth.pending) finish();
+  }, 200);
 }
 
 export function stopSpeaking(): void {
