@@ -101,7 +101,7 @@ REQUEST → UNDERSTAND → INSPECT → DIAGNOSE → PLAN → AUTHORIZATION
 |---|---|---|
 | **1 — Code awareness** | inspect repo, search source, read source, map architecture | **Implemented (read-only, SELF_INSPECT)** |
 | **2 — Developer awareness** | inspect git (branch/commits/changes/diff), run own validation (test/typecheck/build/lint) | **Implemented (read-only + whitelisted validation)** |
-| 3 — Controlled modification | modify files in an isolated branch, create tests, review diffs | future (SELF_MODIFY) |
+| **3 — Controlled modification** | tiered policy (Constitution) + validated, reversible lifecycle on an isolated branch | **Foundation implemented; privileged disk/git backend + deploy pending** |
 | 4 — Self-repair | diagnose → reproduce → fix → regression test → commit | future |
 | 5 — Controlled deployment | deploy approved change, restart component, health-check, rollback | future (DEPLOY) |
 | 6 — Self-extension | design/implement/validate new capabilities, then integrate on approval | future (SELF_EXTEND) |
@@ -144,6 +144,54 @@ still cannot change itself.
 This is the observability substrate that Phase 4 (self-repair) will stand on:
 before Sable can fix itself it must be able to *reproduce and confirm* a problem
 with its own tests. It can do that now; it cannot yet write the fix.
+
+## Phase 3 today — Controlled Modification (the foundation)
+
+The owner's ratified policy: **restrict only what absolutely needs approval;
+allow self-modification everywhere else** (Sable is a private AI). Encoded as two
+tiers, with the guardrail built *before* the engine.
+
+### The Constitution — what Sable may not rewrite on its own
+`forge/constitution.ts` defines the **protected region**: the permission model,
+owner identity/keys, privacy (memory + profiles), the privileged/egress boundary,
+config/secrets — and, as the keystone, **the constitution and policy files
+themselves**. Everything else is the **open tier**.
+
+> Sable can freely change what it *does*. It cannot freely change what it's
+> *allowed to do*. Because loosening a boundary is itself a protected change,
+> a bug or a prompt-injection cannot quietly dissolve the guardrails — dissolving
+> them is exactly what stops for the owner. **Sable can never autonomously expand
+> its own autonomy.**
+
+### The policy — `forge/policy.ts`
+`SelfModificationPolicy.classify(proposal)` returns:
+- **open** → autonomous, no approval — *but always validated and reversible*.
+- **protected** → always requires the owner's approval, however safe it looks.
+
+Deleting real source and self-declared risk tags (`network`, `identity`, …) also
+escalate to protected. `requiresValidation` is **always true** — autonomous never
+means unvalidated. Deploy follows the tier: open-tier validated changes may
+deploy autonomously (health-checked, auto-rollback); protected changes deploy
+only on approval. (That is the owner's "both door 2 and door 3", per change.)
+
+### The lifecycle — `forge/SelfModifier.ts`
+```
+classify → [protected? owner approval] → isolate (work branch)
+  → apply edits → VALIDATE (typecheck + tests) → commit  OR  auto-rollback
+```
+Guarantees by construction: protected changes never proceed unapproved; nothing
+(open or protected) is kept unless validation passes; all work is on a throwaway
+branch so failures are discarded and the working tree restored; every attempt
+emits an auditable `SELF_MOD_*` event. It stops at a **validated commit on an
+isolated branch** — it does not touch the running system.
+
+### What remains before Sable actually edits itself
+1. **Owner ratifies the Constitution** (the protected-path list) — this is your
+   safety boundary to confirm, like ownership itself.
+2. The privileged `MutationProvider` (real disk writes + git in the main process,
+   repo-confined) — the only piece with actual write power, deliberately not yet
+   implemented.
+3. Deploy + health-check + rollback (Phase 5) to promote a validated branch.
 
 ## Boundaries (invariants)
 
