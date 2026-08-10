@@ -40,7 +40,7 @@ export class AgentRegistry {
 
 // "your <subsystem>", "how are you built", "your source/architecture/repo", etc.
 const FORGE =
-  /\byour (own )?(code|source|architecture|repo|repository|memory system|subsystem|module|implementation|tools?|agents?|permission|design)\b|\bhow (are|were) you (built|made|implemented|designed)\b|\binspect yourself\b|\byour codebase\b/;
+  /\byour (own )?(code|source|architecture|repo|repository|memory system|subsystem|module|implementation|tools?|agents?|permission|design)\b|\bhow (are|were) you (built|made|implemented|designed)\b|\binspect yourself\b|\byour codebase\b|\b(systems?|self)[- ]?check\b|\bare you (healthy|ok|broken|working)\b|\bcheck yourself\b|\b(any|detect) bugs?\b|\brun your (tests|checks)\b/;
 const RESEARCH =
   /\b(research|look up|find out|search for|latest|current|news|who is|what happened|price of|compare|sources?)\b/;
 const CODING =

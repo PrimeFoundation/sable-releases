@@ -37,6 +37,7 @@ import {
   InspectHistoryTool,
   ReadDiffTool,
   RunCheckTool,
+  SelfCheckTool,
 } from "./forge/tools.js";
 import type { ForgeProvider } from "./forge/Forge.js";
 import { ContextManager } from "./context/ContextManager.js";
@@ -154,7 +155,10 @@ export class SableCore {
       this.tools.register(new ReadSourceTool(options.forge));
       if (options.forge.gitInfo) this.tools.register(new InspectHistoryTool(options.forge));
       if (options.forge.diff) this.tools.register(new ReadDiffTool(options.forge));
-      if (options.forge.runCheck) this.tools.register(new RunCheckTool(options.forge));
+      if (options.forge.runCheck) {
+        this.tools.register(new RunCheckTool(options.forge));
+        this.tools.register(new SelfCheckTool(options.forge));
+      }
       this.agents.register(new ForgeAgent());
     }
 

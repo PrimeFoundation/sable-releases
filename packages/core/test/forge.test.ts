@@ -7,6 +7,7 @@ import {
   InspectHistoryTool,
   ReadDiffTool,
   RunCheckTool,
+  SelfCheckTool,
 } from "../src/forge/tools.js";
 import type { ForgeProvider } from "../src/forge/Forge.js";
 import { ToolRegistry } from "../src/tools/ToolRegistry.js";
@@ -148,6 +149,46 @@ describe("Forge Phase 2 developer-awareness tools", () => {
     const res = await reg.execute("inspect_history", {});
     expect(res.ok).toBe(false);
     expect(res.error).toMatch(/unavailable/);
+  });
+});
+
+describe("Forge systems check (self_check)", () => {
+  it("requires EXECUTE + SELF_INSPECT", () => {
+    const p = new SelfCheckTool(forge).permissions;
+    expect(p).toContain(Permission.EXECUTE);
+    expect(p).toContain(Permission.SELF_INSPECT);
+  });
+
+  it("reports healthy when every check passes", async () => {
+    const reg = registry();
+    reg.register(new SelfCheckTool(forge));
+    const res = await reg.execute("self_check", { checks: ["typecheck", "test"] });
+    expect(res.ok).toBe(true);
+    const data = res.data as { healthy: boolean; issues: unknown[]; summary: string };
+    expect(data.healthy).toBe(true);
+    expect(data.issues).toHaveLength(0);
+    expect(data.summary).toMatch(/healthy/i);
+  });
+
+  it("surfaces a failing check as a detected issue (a failing test is a detected bug)", async () => {
+    // A forge whose "test" check fails.
+    const brokenForge: ForgeProvider = {
+      ...forge,
+      async runCheck(check) {
+        const ok = check !== "test";
+        return { check, ok, exitCode: ok ? 0 : 1, output: ok ? "ok" : "FAIL: expected 2 got 3", timedOut: false, durationMs: 10 };
+      },
+    };
+    const reg = registry();
+    reg.register(new SelfCheckTool(brokenForge));
+    const res = await reg.execute("self_check", { checks: ["typecheck", "test"] });
+    expect(res.ok).toBe(true);
+    const data = res.data as { healthy: boolean; issues: { check: string; output: string }[]; summary: string };
+    expect(data.healthy).toBe(false);
+    expect(data.issues).toHaveLength(1);
+    expect(data.issues[0].check).toBe("test");
+    expect(data.issues[0].output).toMatch(/FAIL/);
+    expect(data.summary).toMatch(/FAILED/);
   });
 });
 

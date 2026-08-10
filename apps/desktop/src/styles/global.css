@@ -173,6 +173,12 @@ textarea {
   place-items: center;
   color: var(--text-mute);
   transition: background 0.12s, color 0.12s;
+  -webkit-app-region: no-drag;
+  cursor: default;
+}
+/* Decorative glyphs must never become the click target inside a drag titlebar. */
+.tb-btn svg {
+  pointer-events: none;
 }
 .tb-btn:hover {
   background: rgba(255, 255, 255, 0.06);
@@ -194,9 +200,11 @@ textarea {
   border-left: 1px solid var(--line);
   border-right: 1px solid var(--line);
   transition: color 0.14s;
+  -webkit-app-region: no-drag;
 }
 .tb-voice svg {
   opacity: 0.6;
+  pointer-events: none;
 }
 .tb-voice:hover:not(:disabled) {
   color: var(--text);

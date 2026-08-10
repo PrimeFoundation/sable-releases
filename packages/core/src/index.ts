@@ -82,6 +82,7 @@ export {
   InspectHistoryTool,
   ReadDiffTool,
   RunCheckTool,
+  SelfCheckTool,
 } from "./forge/tools.js";
 export type {
   ForgeProvider,

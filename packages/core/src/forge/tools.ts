@@ -97,6 +97,50 @@ export class ReadDiffTool implements Tool<{ path?: string }> {
 
 const CHECKS = ["test", "typecheck", "build", "lint"] as const;
 
+/**
+ * Sable's SYSTEMS CHECK — a one-call self-diagnostic. Runs its own validation
+ * gauntlet (typecheck + tests + build) against itself and reports overall
+ * health plus any detected failures. A failing test or type error IS a detected
+ * bug: this is how Sable notices it's broken. Non-destructive; requires EXECUTE
+ * + SELF_INSPECT like run_check.
+ */
+export class SelfCheckTool implements Tool<{ checks?: CheckName[] }> {
+  name = "self_check";
+  description =
+    "Run Sable's systems check on itself: typecheck, tests, and build, plus repo state. Reports overall " +
+    "health and any detected failures (a failing test or type error is a detected bug). Use to answer " +
+    "'are you healthy?' or to find what's currently broken before diagnosing it.";
+  permissions = [Permission.EXECUTE, Permission.SELF_INSPECT];
+  schema = z.object({ checks: z.array(z.enum(CHECKS)).optional() });
+  constructor(private readonly forge: ForgeProvider) {}
+  async execute(input: { checks?: CheckName[] }): Promise<ToolResult> {
+    if (!this.forge.runCheck) return { ok: false, error: "Systems check is unavailable in this environment." };
+    const checks = input.checks ?? (["typecheck", "test", "build"] as CheckName[]);
+    try {
+      const results = [];
+      for (const c of checks) results.push(await this.forge.runCheck(c));
+      const git = this.forge.gitInfo ? await this.forge.gitInfo({ limit: 1 }).catch(() => undefined) : undefined;
+      const failures = results.filter((r) => !r.ok);
+      return {
+        ok: true,
+        data: {
+          healthy: failures.length === 0,
+          summary:
+            failures.length === 0
+              ? `All ${results.length} checks passed — Sable is healthy.`
+              : `${failures.length} of ${results.length} checks FAILED: ${failures.map((f) => f.check).join(", ")}.`,
+          checks: results.map((r) => ({ check: r.check, ok: r.ok, exitCode: r.exitCode, durationMs: r.durationMs, timedOut: r.timedOut })),
+          // Detected problems, with a tail of output to begin diagnosis.
+          issues: failures.map((f) => ({ check: f.check, output: f.output.slice(-1500) })),
+          repo: git ? { branch: git.branch, clean: git.clean } : undefined,
+        },
+      };
+    } catch (e) {
+      return { ok: false, error: e instanceof Error ? e.message : String(e) };
+    }
+  }
+}
+
 export class RunCheckTool implements Tool<{ check: CheckName }> {
   name = "run_check";
   description =

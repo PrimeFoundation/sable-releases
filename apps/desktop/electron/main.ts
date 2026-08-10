@@ -90,14 +90,26 @@ ipcMain.handle("forge:gitInfo", (_e, opts?: { limit?: number }) => forge.gitInfo
 ipcMain.handle("forge:diff", (_e, p?: string) => forge.diff(p));
 ipcMain.handle("forge:runCheck", (_e, check: string) => forge.runCheck(check));
 
-// Custom titlebar window controls.
-ipcMain.on("win:minimize", () => mainWindow?.minimize());
-ipcMain.on("win:maximize", () => {
-  if (!mainWindow) return;
-  if (mainWindow.isMaximized()) mainWindow.unmaximize();
-  else mainWindow.maximize();
+// Custom titlebar window controls. Resolve the window from the event sender
+// (robust against a stale module-level reference), falling back to mainWindow.
+function senderWindow(e: Electron.IpcMainEvent): BrowserWindow | null {
+  return BrowserWindow.fromWebContents(e.sender) ?? mainWindow;
+}
+ipcMain.on("win:minimize", (e) => {
+  console.log("[sable] win:minimize");
+  senderWindow(e)?.minimize();
 });
-ipcMain.on("win:close", () => mainWindow?.close());
+ipcMain.on("win:maximize", (e) => {
+  console.log("[sable] win:maximize");
+  const win = senderWindow(e);
+  if (!win) return;
+  if (win.isMaximized()) win.unmaximize();
+  else win.maximize();
+});
+ipcMain.on("win:close", (e) => {
+  console.log("[sable] win:close");
+  senderWindow(e)?.close();
+});
 
 app.whenReady().then(() => {
   // Allow microphone/media locally so voice input can capture audio. Everything
