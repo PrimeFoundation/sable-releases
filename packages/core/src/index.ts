@@ -56,6 +56,8 @@ export type { StorageAdapter } from "./infrastructure/storage/StorageAdapter.js"
 export { ToolRegistry } from "./tools/ToolRegistry.js";
 export { SystemStatusTool } from "./tools/SystemStatusTool.js";
 export { CurrentTimeTool, CalculatorTool, SaveNoteTool } from "./tools/builtins.js";
+export { WebFetchTool, WebSearchTool } from "./tools/web.js";
+export type { NetProvider } from "./tools/web.js";
 export type { PermissionRequest } from "@sable/shared";
 export { toToolSpec } from "./tools/Tool.js";
 export { zodToJsonSchema } from "./tools/jsonSchema.js";

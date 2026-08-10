@@ -1,10 +1,24 @@
 import { contextBridge, ipcRenderer } from "electron";
 
+export interface FetchResult {
+  ok: boolean;
+  status?: number;
+  url?: string;
+  title?: string;
+  text?: string;
+  error?: string;
+}
+export interface SearchResult {
+  ok: boolean;
+  results: { title: string; url: string }[];
+  error?: string;
+}
+
 /**
- * The privileged bridge. Only a tiny, explicit surface crosses into the
- * renderer — native app/runtime info. Everything else Sable does runs in the
- * renderer against @sable/core for v0.1. When core migrates to the main
- * process, this file grows into the full IPC transport behind SableBridge.
+ * The privileged bridge. A tiny, explicit surface crosses into the renderer:
+ * native app info and gated network access. The renderer holds no ambient
+ * network power of its own — every web call routes through here, and the tool
+ * layer requires owner approval (EXTERNAL_ACTION) before invoking it.
  */
 export interface SableNative {
   appInfo(): Promise<{
@@ -15,10 +29,14 @@ export interface SableNative {
     platform: string;
     arch: string;
   }>;
+  fetchUrl(url: string): Promise<FetchResult>;
+  webSearch(query: string): Promise<SearchResult>;
 }
 
 const api: SableNative = {
   appInfo: () => ipcRenderer.invoke("sable:appInfo"),
+  fetchUrl: (url) => ipcRenderer.invoke("sable:fetchUrl", url),
+  webSearch: (query) => ipcRenderer.invoke("sable:webSearch", query),
 };
 
 contextBridge.exposeInMainWorld("sableNative", api);

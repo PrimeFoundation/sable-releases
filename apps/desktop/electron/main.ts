@@ -2,6 +2,7 @@ import { app, BrowserWindow, ipcMain } from "electron";
 import { fileURLToPath } from "node:url";
 import path from "node:path";
 import os from "node:os";
+import { fetchUrl, webSearch } from "./net.js";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 
@@ -67,6 +68,11 @@ ipcMain.handle("sable:appInfo", () => ({
   platform: `${os.type()} ${os.release()}`,
   arch: process.arch,
 }));
+
+// Privileged network access (main process only; renderer stays sandboxed).
+// The tool layer gates each of these behind the EXTERNAL_ACTION permission.
+ipcMain.handle("sable:fetchUrl", (_e, url: string) => fetchUrl(url));
+ipcMain.handle("sable:webSearch", (_e, query: string) => webSearch(query));
 
 app.whenReady().then(createWindow);
 

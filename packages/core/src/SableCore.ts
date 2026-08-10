@@ -21,6 +21,7 @@ import { MemoryStorageAdapter, type StorageAdapter } from "./infrastructure/stor
 import { ToolRegistry } from "./tools/ToolRegistry.js";
 import { SystemStatusTool } from "./tools/SystemStatusTool.js";
 import { CurrentTimeTool, CalculatorTool, SaveNoteTool } from "./tools/builtins.js";
+import { WebFetchTool, WebSearchTool, type NetProvider } from "./tools/web.js";
 import { AgentRegistry } from "./agents/AgentRegistry.js";
 import { GeneralAgent } from "./agents/GeneralAgent.js";
 import { ContextManager } from "./context/ContextManager.js";
@@ -42,6 +43,8 @@ export interface SableCoreOptions {
   autoDetectProvider?: boolean;
   /** Run the background memory-reflection loop after each turn. Default true. */
   learn?: boolean;
+  /** Privileged network access (from the Electron main process). Enables web tools. */
+  net?: NetProvider;
 }
 
 /**
@@ -93,6 +96,11 @@ export class SableCore {
     this.tools.register(new CurrentTimeTool());
     this.tools.register(new CalculatorTool());
     this.tools.register(new SaveNoteTool((text, category) => this.memory.addMemory(text, category)));
+    // Web tools only exist when a host provides privileged network access.
+    if (options.net) {
+      this.tools.register(new WebFetchTool(options.net));
+      this.tools.register(new WebSearchTool(options.net));
+    }
     this.agents.register(new GeneralAgent(), true);
 
     // Apply configured provider + any injected credentials.

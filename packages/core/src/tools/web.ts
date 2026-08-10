@@ -1,0 +1,57 @@
+import { z } from "zod";
+import { Permission } from "@sable/shared";
+import type { Tool, ToolResult } from "./Tool.js";
+
+/**
+ * The seam to privileged network access. Core never fetches directly — a host
+ * (the Electron main process) supplies this. That keeps the renderer sandboxed
+ * and puts all outbound requests in one auditable place. In headless/test
+ * contexts there is no NetProvider, so the web tools simply aren't registered.
+ */
+export interface NetProvider {
+  fetchUrl(url: string): Promise<{
+    ok: boolean;
+    status?: number;
+    url?: string;
+    title?: string;
+    text?: string;
+    error?: string;
+  }>;
+  webSearch(query: string): Promise<{
+    ok: boolean;
+    results: { title: string; url: string }[];
+    error?: string;
+  }>;
+}
+
+/** Read a public web page. EXTERNAL_ACTION — owner-approved before each use. */
+export class WebFetchTool implements Tool<{ url: string }> {
+  name = "web_fetch";
+  description = "Fetch and read the text content of a public web page by its URL.";
+  permissions = [Permission.EXTERNAL_ACTION];
+  schema = z.object({ url: z.string() });
+
+  constructor(private readonly net: NetProvider) {}
+
+  async execute(input: { url: string }): Promise<ToolResult> {
+    const r = await this.net.fetchUrl(input.url);
+    return r.ok
+      ? { ok: true, data: { title: r.title, url: r.url, status: r.status, text: r.text } }
+      : { ok: false, error: r.error ?? "fetch failed" };
+  }
+}
+
+/** Search the web for result titles + URLs. EXTERNAL_ACTION — owner-approved. */
+export class WebSearchTool implements Tool<{ query: string }> {
+  name = "web_search";
+  description = "Search the web and return a short list of result titles and URLs.";
+  permissions = [Permission.EXTERNAL_ACTION];
+  schema = z.object({ query: z.string() });
+
+  constructor(private readonly net: NetProvider) {}
+
+  async execute(input: { query: string }): Promise<ToolResult> {
+    const r = await this.net.webSearch(input.query);
+    return r.ok ? { ok: true, data: { results: r.results } } : { ok: false, error: r.error ?? "search failed" };
+  }
+}

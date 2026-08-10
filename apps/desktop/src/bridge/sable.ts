@@ -1,6 +1,19 @@
-import { SableCore } from "@sable/core";
+import { SableCore, type NetProvider } from "@sable/core";
 import { LocalStorageAdapter } from "./LocalStorageAdapter";
 import type { SableNative } from "../../electron/preload";
+
+/**
+ * Privileged network access, bridged from the Electron main process. Present
+ * only when running inside the desktop shell (window.sableNative). In a plain
+ * browser preview it's absent, so the web tools simply aren't registered.
+ */
+const net: NetProvider | undefined =
+  typeof window !== "undefined" && window.sableNative
+    ? {
+        fetchUrl: (url) => window.sableNative!.fetchUrl(url),
+        webSearch: (query) => window.sableNative!.webSearch(query),
+      }
+    : undefined;
 
 /**
  * The single Sable instance for this window.
@@ -17,6 +30,7 @@ export const sable = new SableCore({
   // Secrets are NOT injected in the renderer. Real providers configured at
   // runtime via Settings keep their key in memory only.
   env: {},
+  net,
 });
 
 declare global {
