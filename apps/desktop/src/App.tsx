@@ -1,5 +1,6 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useState, type ReactNode } from "react";
 import { useSable } from "./state/useSable";
+import { Titlebar } from "./components/Titlebar";
 import { LeftNav, type View } from "./components/LeftNav";
 import { RightCore } from "./components/RightCore";
 import { PermissionPrompt } from "./components/PermissionPrompt";
@@ -9,7 +10,6 @@ import { InitializationView } from "./views/InitializationView";
 import { HomeView } from "./views/HomeView";
 import { SessionView } from "./views/SessionView";
 import { SessionsView } from "./views/SessionsView";
-import { MemoryView } from "./views/MemoryView";
 import { TasksView } from "./views/TasksView";
 import { AgentsView } from "./views/AgentsView";
 import { ToolsView } from "./views/ToolsView";
@@ -50,8 +50,11 @@ export function App() {
     [s],
   );
 
+  const active = s.conversations.find((c) => c.id === s.activeId);
+
+  let content: ReactNode;
   if (!s.ready) {
-    return (
+    content = (
       <div className="boot">
         <div className="boot-inner">
           <span style={{ color: "var(--crimson)" }}>
@@ -61,15 +64,10 @@ export function App() {
         </div>
       </div>
     );
-  }
-
-  if (showCeremony) {
-    return <InitializationView onComplete={s.completeInit} onEnter={() => setShowCeremony(false)} />;
-  }
-
-  const active = s.conversations.find((c) => c.id === s.activeId);
-
-  return (
+  } else if (showCeremony) {
+    content = <InitializationView onComplete={s.completeInit} onEnter={() => setShowCeremony(false)} />;
+  } else {
+    content = (
     <div className="shell">
       <LeftNav
         view={view}
@@ -79,12 +77,7 @@ export function App() {
         status={s.status}
         conversations={s.conversations}
         activeId={s.activeId}
-        counts={{
-          memory: s.status?.memory.facts ?? 0,
-          tools: s.tools.length,
-          agents: s.agents.length,
-          skills: s.skills.length,
-        }}
+        counts={{ tools: s.tools.length, agents: s.agents.length, skills: s.skills.length }}
         onNavigate={setView}
         onNewSession={newSession}
         onOpenSession={openSession}
@@ -114,7 +107,6 @@ export function App() {
             onDelete={s.deleteConversation}
           />
         )}
-        {view === "memory" && <MemoryView memories={s.memories} />}
         {view === "tasks" && <TasksView tasks={s.tasks} />}
         {view === "agents" && <AgentsView agents={s.agents} />}
         {view === "tools" && <ToolsView tools={s.tools} />}
@@ -125,6 +117,9 @@ export function App() {
             native={s.native}
             autonomy={s.autonomy}
             identity={s.identity}
+            memoriesCount={s.status?.memory.facts ?? 0}
+            publicBio={s.publicBio}
+            onSaveBio={s.savePublicBio}
             onProvider={s.setProvider}
             onConfigure={s.configureProvider}
             onVerifyOwner={s.verifyOwner}
@@ -155,6 +150,14 @@ export function App() {
           onClose={() => setProfilesOpen(false)}
         />
       )}
+    </div>
+    );
+  }
+
+  return (
+    <div className="app-frame">
+      <Titlebar />
+      <div className="app-body">{content}</div>
     </div>
   );
 }

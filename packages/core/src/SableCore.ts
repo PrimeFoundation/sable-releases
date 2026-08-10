@@ -84,6 +84,7 @@ export class SableCore {
   private readonly autoDetect: boolean;
   private creatorName: string | undefined;
   private activeProfile: ActiveProfileInfo = { id: OWNER_PROFILE_ID, displayName: "Owner", isOwner: true };
+  private publicBio = "";
 
   constructor(options: SableCoreOptions = {}) {
     this.logger = new Logger(options.logSinks);
@@ -102,6 +103,7 @@ export class SableCore {
       this.config.memory.maxWorkingMessages,
       () => this.creatorName,
       () => this.activeProfile,
+      () => this.publicBio,
     );
     this.tasks = new TaskManager(this.events);
     if (options.skills?.length) {
@@ -162,8 +164,25 @@ export class SableCore {
     await this.profiles.load();
     if (this.creatorName) await this.profiles.syncOwner(this.creatorName);
     await this.refreshActiveProfile();
+    this.publicBio = await this.getPublicBio();
     await this.autodetectProvider();
     this.refreshState();
+  }
+
+  /** The owner's single public identity statement (the only shareable fact). */
+  async getPublicBio(): Promise<string> {
+    return this.memory.getPref("ownerPublicBio", this.defaultPublicBio());
+  }
+  private defaultPublicBio(): string {
+    const name = this.creatorName ?? "the owner";
+    return `You are ${name}, the creator and principal behind Sable, an AI platform designed to assist you locally and privately.`;
+  }
+  /** Set the public statement — owner-only. */
+  async setPublicBio(text: string): Promise<void> {
+    this.identity.requireOwner();
+    this.publicBio = text.trim();
+    await this.memory.setPref("ownerPublicBio", this.publicBio);
+    this.logger.info("sable.public_bio_set", {});
   }
 
   private async refreshActiveProfile(): Promise<void> {
@@ -180,6 +199,7 @@ export class SableCore {
     this.creatorName = await this.identity.creatorName();
     if (this.creatorName) await this.profiles.syncOwner(this.creatorName);
     await this.refreshActiveProfile();
+    this.publicBio = await this.getPublicBio();
     this.refreshState();
     return result;
   }

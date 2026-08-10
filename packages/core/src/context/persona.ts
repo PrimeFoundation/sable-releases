@@ -17,8 +17,8 @@ export interface PersonaContext {
   ownerName?: string;
   /** What Sable knows about the ACTIVE user, grouped by category. */
   memories: PersonaMemory[];
-  /** The owner's PUBLIC facts, shown only when a non-owner is active. */
-  ownerPublic?: PersonaMemory[];
+  /** The owner's single public identity statement (shareable with anyone). */
+  ownerPublicBio?: string;
 }
 
 const CATEGORY_LABEL: Record<string, string> = {
@@ -68,9 +68,11 @@ export function buildSystemPrompt(ctx: PersonaContext): string {
     );
   }
 
-  if (ctx.ownerPublic && ctx.ownerPublic.length > 0) {
+  if (ctx.ownerPublicBio) {
     parts.push(
-      `\nPublic information about the owner${ctx.ownerName ? ` (${ctx.ownerName})` : ""} that you MAY share:\n${groupByCategory(ctx.ownerPublic)}`,
+      `\nThe owner's public identity statement — this is the ONLY information about the owner you may share with anyone. ` +
+        `It is the authoritative answer when someone asks who ${ctx.ownerName ?? "the owner"} is, or when the owner asks who they are:\n"${ctx.ownerPublicBio}"\n` +
+        `Do not disclose any other owner information to non-owner users.`,
     );
   }
 

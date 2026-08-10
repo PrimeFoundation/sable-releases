@@ -21,6 +21,7 @@ export class ContextManager {
     private readonly maxWorkingMessages: number,
     private readonly creatorProvider?: () => string | undefined,
     private readonly activeProfileProvider?: () => ActiveProfileInfo | undefined,
+    private readonly publicBioProvider?: () => string | undefined,
     private readonly maxInjectedFacts = 120,
   ) {}
 
@@ -31,12 +32,9 @@ export class ContextManager {
       isOwner: true,
     };
 
-    const [recent, ownEntries, ownerPublicEntries] = await Promise.all([
+    const [recent, ownEntries] = await Promise.all([
       this.memory.recent(conversationId, this.maxWorkingMessages),
       this.memory.listMemories({ profileId: active.id, limit: this.maxInjectedFacts }),
-      active.isOwner
-        ? Promise.resolve([])
-        : this.memory.listMemories({ profileId: OWNER_PROFILE_ID, visibility: "public", limit: 40 }),
     ]);
 
     const system = buildSystemPrompt({
@@ -44,7 +42,7 @@ export class ContextManager {
       activeUser: { name: active.displayName, isOwner: active.isOwner },
       ownerName: this.creatorProvider?.(),
       memories: ownEntries.map((e) => ({ category: e.category, text: e.text })),
-      ownerPublic: ownerPublicEntries.map((e) => ({ category: e.category, text: e.text })),
+      ownerPublicBio: this.publicBioProvider?.(),
     });
 
     const messages: ModelMessage[] = recent.map((m) => ({

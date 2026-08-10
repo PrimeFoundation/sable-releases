@@ -30,8 +30,11 @@ const SENSITIVE_PATTERN =
   /\b(address|street|apt|apartment|zip ?code|postal|ssn|social security|passport|driver.?s? licen|credit card|debit card|bank|account (number|no)|routing number|password|passphrase|pin\b|api key|secret|medical|diagnos|prescription|phone number|\d{3}[-.\s]?\d{3}[-.\s]?\d{4})\b/i;
 
 export function classifyVisibility(text: string, modelChoice?: string): Visibility {
+  // Nothing is ever made public automatically. The owner's ONLY shareable fact
+  // is their explicit public statement (see SableCore.getPublicBio). Learned
+  // memory is private by default, or sensitive when it matches protected data.
   if (SENSITIVE_PATTERN.test(text)) return "sensitive";
-  if (modelChoice === "public" || modelChoice === "sensitive") return modelChoice;
+  if (modelChoice === "sensitive") return "sensitive";
   return "private";
 }
 

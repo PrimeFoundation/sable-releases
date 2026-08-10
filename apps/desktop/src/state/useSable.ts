@@ -57,6 +57,7 @@ export function useSable() {
   const [tasks, setTasks] = useState<Task[]>([]);
   const [profiles, setProfiles] = useState<Profile[]>([]);
   const [activeProfile, setActiveProfile] = useState<ActiveProfileInfo | null>(null);
+  const [publicBio, setPublicBioState] = useState("");
   const activeIdRef = useRef<string | null>(null);
   activeIdRef.current = activeId;
 
@@ -113,7 +114,16 @@ export function useSable() {
     setIdentity(sum);
     setInitialized(sum.initialized);
     if (sum.owner) setOwnerName((sum.owner.displayName || "Operator").split(/\s+/)[0] ?? "Operator");
+    setPublicBioState(await sable.getPublicBio());
   }, []);
+
+  const savePublicBio = useCallback(
+    async (text: string) => {
+      await sable.setPublicBio(text);
+      setPublicBioState(await sable.getPublicBio());
+    },
+    [],
+  );
 
   const completeInit = useCallback(
     async (input: InitializeInput) => {
@@ -318,6 +328,8 @@ export function useSable() {
     switchProfile,
     createProfile,
     removeProfile,
+    publicBio,
+    savePublicBio,
     newConversation,
     openConversation,
     deleteConversation,

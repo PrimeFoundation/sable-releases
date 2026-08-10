@@ -33,20 +33,35 @@ describe("ContextManager privacy", () => {
     return { m, convId: conv.id };
   }
 
+  const BIO = "Marcus is the creator and principal behind Sable.";
+
   it("shows the owner their own sensitive memory", async () => {
     const { m, convId } = await seed();
-    const ctx = new ContextManager(m, 40, () => "Marcus", () => ({ id: OWNER_PROFILE_ID, displayName: "Marcus", isOwner: true }));
+    const ctx = new ContextManager(
+      m,
+      40,
+      () => "Marcus",
+      () => ({ id: OWNER_PROFILE_ID, displayName: "Marcus", isOwner: true }),
+      () => BIO,
+    );
     const req = await ctx.build(convId);
     expect(req.system).toContain("home address is 5 Main Street");
     expect(req.system).toContain("birthday is January 1");
   });
 
-  it("hides the owner's sensitive memory from a non-owner, but shares public", async () => {
+  it("hides ALL of the owner's memory from a non-owner, sharing only the public statement", async () => {
     const { m, convId } = await seed();
-    const ctx = new ContextManager(m, 40, () => "Marcus", () => ({ id: "guest1", displayName: "Guest", isOwner: false }));
+    const ctx = new ContextManager(
+      m,
+      40,
+      () => "Marcus",
+      () => ({ id: "guest1", displayName: "Guest", isOwner: false }),
+      () => BIO,
+    );
     const req = await ctx.build(convId);
-    expect(req.system).toContain("birthday is January 1"); // public → shared
+    expect(req.system).toContain(BIO); // the one public statement
     expect(req.system).not.toContain("home address"); // sensitive → hidden
+    expect(req.system).not.toContain("birthday is January 1"); // even other memory → hidden
     expect(req.system).toMatch(/Never reveal the owner's private or sensitive/i);
   });
 });

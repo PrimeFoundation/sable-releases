@@ -31,12 +31,18 @@ export interface SableNative {
   }>;
   fetchUrl(url: string): Promise<FetchResult>;
   webSearch(query: string): Promise<SearchResult>;
+  minimize(): void;
+  toggleMaximize(): void;
+  closeWindow(): void;
 }
 
 const api: SableNative = {
   appInfo: () => ipcRenderer.invoke("sable:appInfo"),
   fetchUrl: (url) => ipcRenderer.invoke("sable:fetchUrl", url),
   webSearch: (query) => ipcRenderer.invoke("sable:webSearch", query),
+  minimize: () => ipcRenderer.send("win:minimize"),
+  toggleMaximize: () => ipcRenderer.send("win:maximize"),
+  closeWindow: () => ipcRenderer.send("win:close"),
 };
 
 contextBridge.exposeInMainWorld("sableNative", api);

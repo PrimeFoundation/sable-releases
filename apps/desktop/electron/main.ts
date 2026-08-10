@@ -23,9 +23,9 @@ function createWindow(): void {
     minWidth: 980,
     minHeight: 640,
     show: false,
-    backgroundColor: "#0a0a0c",
+    backgroundColor: "#050505",
     title: "Sable",
-    frame: true,
+    titleBarStyle: "hidden",
     autoHideMenuBar: true,
     webPreferences: {
       preload: path.join(__dirname, "preload.mjs"),
@@ -73,6 +73,15 @@ ipcMain.handle("sable:appInfo", () => ({
 // The tool layer gates each of these behind the EXTERNAL_ACTION permission.
 ipcMain.handle("sable:fetchUrl", (_e, url: string) => fetchUrl(url));
 ipcMain.handle("sable:webSearch", (_e, query: string) => webSearch(query));
+
+// Custom titlebar window controls.
+ipcMain.on("win:minimize", () => mainWindow?.minimize());
+ipcMain.on("win:maximize", () => {
+  if (!mainWindow) return;
+  if (mainWindow.isMaximized()) mainWindow.unmaximize();
+  else mainWindow.maximize();
+});
+ipcMain.on("win:close", () => mainWindow?.close());
 
 app.whenReady().then(createWindow);
 

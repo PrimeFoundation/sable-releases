@@ -15,6 +15,9 @@ interface Props {
   native: NativeInfo | undefined;
   autonomy: string;
   identity: IdentitySummary | null;
+  memoriesCount: number;
+  publicBio: string;
+  onSaveBio: (text: string) => Promise<void>;
   onProvider: (id: ProviderId) => void;
   onConfigure: (id: ProviderId, apiKey: string, model?: string) => void;
   onVerifyOwner: (credential: string) => Promise<boolean>;
@@ -30,6 +33,9 @@ export function SystemView({
   native,
   autonomy,
   identity,
+  memoriesCount,
+  publicBio,
+  onSaveBio,
   onProvider,
   onConfigure,
   onVerifyOwner,
@@ -45,6 +51,13 @@ export function SystemView({
   const [cred, setCred] = useState("");
   const [authMsg, setAuthMsg] = useState("");
   const verified = identity?.ownerVerified ?? false;
+  const [bioDraft, setBioDraft] = useState(publicBio);
+  const [bioSaved, setBioSaved] = useState(false);
+  const saveBio = async () => {
+    await onSaveBio(bioDraft);
+    setBioSaved(true);
+    setTimeout(() => setBioSaved(false), 1800);
+  };
   const unlock = async () => {
     setAuthMsg("");
     const ok = await onVerifyOwner(cred);
@@ -172,11 +185,42 @@ export function SystemView({
           </button>
 
           <div className="group-label">Memory</div>
-          <div className="kv">
-            <span className="k">Learned</span>
-            <span className="v">{status?.memory.facts ?? 0} entries (permanent)</span>
-            <span className="k">Correction</span>
-            <span className="v mono">/admin &lt;key&gt; forget · wipe · remember</span>
+          <p className="help" style={{ maxWidth: 520, marginBottom: 14 }}>
+            Sable saves what it learns quietly as you talk — {memoriesCount} private{" "}
+            {memoriesCount === 1 ? "memory" : "memories"} on this profile, held locally and never
+            shared. Correct it any time with an owner command in chat:{" "}
+            <span className="mono">/admin forget &lt;text&gt;</span> ·{" "}
+            <span className="mono">wipe memory</span>.
+          </p>
+
+          <div className="field">
+            <label>Public statement</label>
+            <textarea
+              rows={3}
+              value={bioDraft}
+              onChange={(e) => setBioDraft(e.target.value)}
+              disabled={!verified}
+              style={{
+                padding: "11px 13px",
+                borderRadius: "var(--r)",
+                background: "var(--panel-2)",
+                border: "1px solid var(--line-2)",
+                fontSize: "13.5px",
+                outline: "none",
+                resize: "vertical",
+                fontFamily: "inherit",
+                color: verified ? "var(--text)" : "var(--text-mute)",
+              }}
+            />
+            <span className="help">
+              The <b>only</b> thing Sable will share about you — its answer when anyone asks who you
+              are. Everything else stays private. {verified ? "" : "Unlock owner to edit."}
+            </span>
+            {verified && (
+              <button className="btn primary" style={{ marginTop: 4 }} onClick={saveBio}>
+                {bioSaved ? "Saved ✓" : "Save statement"}
+              </button>
+            )}
           </div>
 
           <div className="group-label">Behavior</div>

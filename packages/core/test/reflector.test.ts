@@ -25,8 +25,9 @@ describe("parseEntries", () => {
   it("extracts categorized objects", () => {
     const raw =
       'Sure: [{"category":"identity","text":"Named Alex","visibility":"public"},{"category":"preference","text":"Dark mode"}]';
+    // Nothing is auto-public: a model "public" tag is downgraded to private.
     expect(parseEntries(raw)).toEqual([
-      { category: "identity", text: "Named Alex", visibility: "public" },
+      { category: "identity", text: "Named Alex", visibility: "private" },
       { category: "preference", text: "Dark mode", visibility: "private" },
     ]);
   });
