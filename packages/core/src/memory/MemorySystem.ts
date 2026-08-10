@@ -23,10 +23,23 @@ export interface ConversationMemory {
   messages(id: string): Promise<Message[]>;
 }
 
+export interface MemoryFact {
+  id: string;
+  text: string;
+  createdAt: number;
+}
+
 export interface LongTermMemory {
-  /** Placeholder for durable, cross-conversation recall (vectors, facts). */
+  /** Key/value durable store (used internally and by tools). */
   remember(key: string, value: unknown): Promise<void>;
   recall(key: string): Promise<unknown>;
+  /** Durable facts about the user; the substrate of Sable "learning". */
+  addFact(text: string): Promise<boolean>;
+  listFacts(limit?: number): Promise<string[]>;
+  factCount(): Promise<number>;
+  /** Correcting Sable's memory: remove a specific fact, or wipe all of them. */
+  forgetFact(text: string): Promise<boolean>;
+  clearFacts(): Promise<void>;
 }
 
 export interface PreferenceStore {
@@ -35,10 +48,14 @@ export interface PreferenceStore {
 }
 
 const CONV_INDEX = "conv:index";
+const FACTS_KEY = "ltm:facts";
+const MAX_FACTS = 500;
 const convKey = (id: string) => `conv:${id}`;
 const msgKey = (id: string) => `msgs:${id}`;
 const prefKey = (k: string) => `pref:${k}`;
 const ltmKey = (k: string) => `ltm:${k}`;
+
+const normalizeFact = (s: string): string => s.trim().replace(/\s+/g, " ").toLowerCase();
 
 /**
  * v0.1 memory implementation: a single StorageAdapter backing all four faces.
@@ -121,12 +138,57 @@ export class MemorySystem
     return all.slice(-limit);
   }
 
-  // --- LongTermMemory (placeholder) ---
+  // --- LongTermMemory ---
   async remember(key: string, value: unknown): Promise<void> {
     await this.storage.set(ltmKey(key), value);
   }
   async recall(key: string): Promise<unknown> {
     return this.storage.get(ltmKey(key));
+  }
+
+  /** Store a durable fact, skipping near-duplicates. Returns true if new. */
+  async addFact(text: string): Promise<boolean> {
+    const clean = text.trim();
+    if (!clean) return false;
+    const facts = await this.facts();
+    const norm = normalizeFact(clean);
+    if (facts.some((f) => normalizeFact(f.text) === norm)) return false;
+    facts.push({ id: createId("fact"), text: clean, createdAt: now() });
+    // Keep the newest MAX_FACTS.
+    const trimmed = facts.slice(-MAX_FACTS);
+    await this.storage.set(FACTS_KEY, trimmed);
+    return true;
+  }
+
+  /** Most-recent facts first, capped to `limit`. */
+  async listFacts(limit = 40): Promise<string[]> {
+    const facts = await this.facts();
+    return facts
+      .slice(-limit)
+      .reverse()
+      .map((f) => f.text);
+  }
+
+  async factCount(): Promise<number> {
+    return (await this.facts()).length;
+  }
+
+  /** Remove any fact matching `text` (normalized). Returns true if one was removed. */
+  async forgetFact(text: string): Promise<boolean> {
+    const norm = normalizeFact(text);
+    const facts = await this.facts();
+    const kept = facts.filter((f) => normalizeFact(f.text) !== norm);
+    if (kept.length === facts.length) return false;
+    await this.storage.set(FACTS_KEY, kept);
+    return true;
+  }
+
+  async clearFacts(): Promise<void> {
+    await this.storage.set(FACTS_KEY, []);
+  }
+
+  private async facts(): Promise<MemoryFact[]> {
+    return (await this.storage.get<MemoryFact[]>(FACTS_KEY)) ?? [];
   }
 
   // --- PreferenceStore ---
@@ -139,11 +201,11 @@ export class MemorySystem
   }
 
   // --- stats for telemetry ---
-  async stats(): Promise<{ conversations: number; messages: number }> {
+  async stats(): Promise<{ conversations: number; messages: number; facts: number }> {
     const index = await this.index();
     let messages = 0;
     for (const id of index) messages += (await this.messages(id)).length;
-    return { conversations: index.length, messages };
+    return { conversations: index.length, messages, facts: await this.factCount() };
   }
 
   private async index(): Promise<string[]> {

@@ -100,7 +100,7 @@ export interface ModelProviderInfo {
 export interface SystemStatus {
   core: { online: boolean; state: ConnectionState };
   model: { provider: string; label: string; model: string; status: ProviderStatus; demo: boolean };
-  memory: { ready: boolean; conversations: number; messages: number };
+  memory: { ready: boolean; conversations: number; messages: number; facts: number };
   tools: { registered: number; active: number };
   agents: { registered: number; active: number };
   system: { ready: boolean; version: string; uptimeMs: number };

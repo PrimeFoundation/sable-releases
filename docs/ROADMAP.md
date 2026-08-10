@@ -14,20 +14,28 @@ already stubbed with a real interface.
   inert. DEMO / OFFLINE / CONNECTED state surfaced.
 - 28 passing tests; production build verified; graceful error handling.
 
-## v0.2 — Real model provider
+## v0.2 — Real model provider  ✅ (delivered, local-first)
 
-- Wire the Settings key entry through to live `OpenAIProvider` /
-  `AnthropicProvider` calls; token streaming into the UI via `stream()`.
-- **Move `SableCore` into the Electron main process** behind the IPC bridge, so
-  API keys and network calls live in the privileged process, not the renderer.
-- Provider health checks feeding the real CONNECTED state.
+- **`OllamaProvider`**: real, private, on-device inference with true token
+  streaming, auto-detected and adopted on startup (CONNECTED state, no setup).
+- Token streaming into the UI (`MODEL_STREAM_START` / `MODEL_DELTA`, live caret).
+- Provider health checks feed the real CONNECTED / OFFLINE state.
+- Sable persona baked into every request; the model is fully swappable
+  (Qwen2.5, Llama 3.1, Hermes 3, …) and escalates to cloud Claude/OpenAI later.
+- _Still open:_ move `SableCore` into the Electron main process behind IPC so
+  cloud API keys and network calls live in the privileged process; handle
+  file:// CORS for the packaged build. (Local Ollama works today in dev.)
 
-## v0.3 — Persistent memory
+## v0.3 — Persistent memory  ◐ (in progress)
 
-- Replace `LocalStorageAdapter` with a file/SQLite `StorageAdapter` in main.
-- Flesh out `LongTermMemory`: embeddings + semantic recall woven into
-  `ContextManager`. Conversation summarization for long histories.
-- User-preferences surface (name, defaults) backed by `PreferenceStore`.
+- ✅ Long-term **fact memory** that a background **reflection loop**
+  (`MemoryReflector`) populates automatically after each exchange, injected into
+  every future conversation via `ContextManager` — Sable learns across sessions.
+- ✅ Memory correction: view / forget / wipe learned facts (Settings).
+- ✅ Persistent across restarts (localStorage adapter).
+- _Next:_ replace localStorage with a file/SQLite adapter in main; embeddings +
+  semantic recall (currently recency-ranked); conversation summarization;
+  semantic de-duplication of facts (small models emit near-duplicates today).
 
 ## v0.4 — Tools
 

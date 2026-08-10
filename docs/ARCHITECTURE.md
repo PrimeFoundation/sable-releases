@@ -115,6 +115,38 @@ new classes behind the identical `Agent` contract, registered in
 `AgentRegistry`. Sable stays *one intelligence with many capabilities*, not a
 bag of chatbots.
 
+## The learning loop (self-evolving memory)
+
+What makes Sable feel like it *knows* you rather than starting cold every turn:
+
+```
+turn completes
+   │  (assistant reply already returned to the user)
+   ▼
+MemoryReflector.reflect(userText, assistantText)   ← fire-and-forget, non-blocking
+   │  asks the model: "what durable facts about the USER are worth keeping?"
+   ▼
+MemorySystem.addFact()  → dedup, persist         → MEMORY_STORED event
+   ▼
+next turn / new conversation
+   ▼
+ContextManager.build() → buildSystemPrompt({ creator, userName, memories })
+   │  injects Sable's persona + learned facts into the system prompt
+   ▼
+the model walks into every turn already knowing who it's talking to
+```
+
+- **Persona** (`context/persona.ts`) — Sable's identity as a deliberate,
+  replaceable component. The **creator** (Marcus Tarrell Stokes Jr) is baked in
+  here as a permanent identity fact, independent of the noisy learned memory.
+- **MemoryReflector** — runs only with a real (non-demo) provider, serialized,
+  and swallows failures so a bad extraction never harms a conversation. This is
+  the seed of self-improvement; today it learns facts, later it will store
+  skills, summaries, and self-critique.
+- **Honest limit:** extraction quality tracks the model. A 7B local model
+  occasionally records a wrong or duplicate fact — hence the Settings surface to
+  view / forget / wipe memory, and a hardened extraction prompt.
+
 ## Subsystem reference
 
 - **EventBus** — synchronous in-process pub/sub with typed events and a bounded

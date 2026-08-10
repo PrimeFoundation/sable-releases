@@ -9,6 +9,7 @@ export type SableEventType =
   | "TOOL_COMPLETED"
   | "TOOL_FAILED"
   | "MEMORY_RETRIEVED"
+  | "MEMORY_STORED"
   | "AGENT_STARTED"
   | "AGENT_COMPLETED"
   | "TASK_CREATED"

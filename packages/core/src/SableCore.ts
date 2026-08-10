@@ -16,6 +16,7 @@ import { PermissionManager, type PermissionBroker } from "./permissions/Permissi
 import { ProviderRegistry } from "./models/ProviderRegistry.js";
 import { OllamaProvider } from "./models/providers/OllamaProvider.js";
 import { MemorySystem } from "./memory/MemorySystem.js";
+import { MemoryReflector } from "./memory/MemoryReflector.js";
 import { MemoryStorageAdapter, type StorageAdapter } from "./infrastructure/storage/StorageAdapter.js";
 import { ToolRegistry } from "./tools/ToolRegistry.js";
 import { SystemStatusTool } from "./tools/SystemStatusTool.js";
@@ -35,6 +36,8 @@ export interface SableCoreOptions {
   logSinks?: ConstructorParameters<typeof Logger>[0];
   /** Probe for a local Ollama brain on init and adopt it. Default true. */
   autoDetectProvider?: boolean;
+  /** Run the background memory-reflection loop after each turn. Default true. */
+  learn?: boolean;
 }
 
 /**
@@ -54,7 +57,9 @@ export class SableCore {
   private readonly agents = new AgentRegistry();
   private readonly context: ContextManager;
   private readonly tasks: TaskManager;
+  private readonly reflector: MemoryReflector;
   private readonly orchestrator: Orchestrator;
+  private readonly learnEnabled: boolean;
   private readonly startedAt = now();
   private lastState: ConnectionState | null = null;
   private readonly autoDetect: boolean;
@@ -62,12 +67,17 @@ export class SableCore {
   constructor(options: SableCoreOptions = {}) {
     this.logger = new Logger(options.logSinks);
     this.autoDetect = options.autoDetectProvider ?? true;
+    this.learnEnabled = options.learn ?? true;
     this.config = resolveConfig(options.config, options.env ?? {});
 
     this.permissions = new PermissionManager(this.events, options.permissionBroker);
     this.memory = new MemorySystem(options.storage ?? new MemoryStorageAdapter());
     this.tools = new ToolRegistry(this.events, this.permissions);
-    this.context = new ContextManager(this.memory, this.config.memory.maxWorkingMessages);
+    this.context = new ContextManager(
+      this.memory,
+      this.config.memory.maxWorkingMessages,
+      this.config.creator,
+    );
     this.tasks = new TaskManager(this.events);
 
     // Register the built-in tool and agent.
@@ -76,6 +86,13 @@ export class SableCore {
 
     // Apply configured provider + any injected credentials.
     this.applyProviderConfig();
+
+    this.reflector = new MemoryReflector(
+      () => this.providers.active(),
+      this.memory,
+      this.events,
+      this.logger,
+    );
 
     this.orchestrator = new Orchestrator({
       events: this.events,
@@ -151,7 +168,28 @@ export class SableCore {
   async sendMessage(conversationId: string, text: string, signal?: AbortSignal): Promise<Message> {
     const reply = await this.orchestrator.runTurn(conversationId, text, signal);
     this.refreshState();
+    // Learn from the exchange without making the user wait for it.
+    if (this.learnEnabled && !reply.metadata?.error) {
+      void this.reflector.reflect(text, reply.content, reply.id).catch(() => {});
+    }
     return reply;
+  }
+
+  /** Everything Sable has learned about the user (most recent first). */
+  listMemories(limit?: number): Promise<string[]> {
+    return this.memory.listFacts(limit);
+  }
+
+  /** Correct Sable's memory — forget one fact, or wipe all learned facts. */
+  async forgetMemory(text: string): Promise<boolean> {
+    const removed = await this.memory.forgetFact(text);
+    if (removed) this.logger.info("memory.forgot", {});
+    return removed;
+  }
+
+  async clearMemories(): Promise<void> {
+    await this.memory.clearFacts();
+    this.logger.info("memory.cleared", {});
   }
 
   // --- Providers / config ---
@@ -183,7 +221,12 @@ export class SableCore {
     const snap = this.statusSnapshot();
     return {
       ...snap,
-      memory: { ready: true, conversations: stats.conversations, messages: stats.messages },
+      memory: {
+        ready: true,
+        conversations: stats.conversations,
+        messages: stats.messages,
+        facts: stats.facts,
+      },
     };
   }
 
@@ -199,7 +242,7 @@ export class SableCore {
         status: provider.status(),
         demo: provider.info.demo,
       },
-      memory: { ready: true, conversations: 0, messages: 0 },
+      memory: { ready: true, conversations: 0, messages: 0, facts: 0 },
       tools: { registered: this.tools.count(), active: this.tools.activeCount() },
       agents: { registered: this.agents.count(), active: 0 },
       system: { ready: true, version: SABLE_VERSION, uptimeMs: now() - this.startedAt },

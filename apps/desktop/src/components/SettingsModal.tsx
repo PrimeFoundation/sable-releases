@@ -5,8 +5,11 @@ import type { NativeInfo } from "../state/useSable";
 interface Props {
   status: SystemStatus | null;
   native: NativeInfo | undefined;
+  memories: string[];
   onProvider: (id: ProviderId) => void;
   onConfigure: (id: ProviderId, apiKey: string, model?: string) => void;
+  onForget: (text: string) => void;
+  onClear: () => void;
   onClose: () => void;
 }
 
@@ -18,7 +21,16 @@ const PROVIDERS: { id: ProviderId; label: string; note: string }[] = [
   { id: "local", label: "Local (OpenAI-compatible)", note: "Any OpenAI-compatible endpoint (LM Studio, vLLM, …)." },
 ];
 
-export function SettingsModal({ status, native, onProvider, onConfigure, onClose }: Props) {
+export function SettingsModal({
+  status,
+  native,
+  memories,
+  onProvider,
+  onConfigure,
+  onForget,
+  onClear,
+  onClose,
+}: Props) {
   const current = (status?.model.provider ?? "mock") as ProviderId;
   const [provider, setProvider] = useState<ProviderId>(current);
   const [apiKey, setApiKey] = useState("");
@@ -111,6 +123,37 @@ export function SettingsModal({ status, native, onProvider, onConfigure, onClose
               </div>
             </>
           )}
+
+          <div className="field">
+            <label>Learned Memory · {memories.length} facts</label>
+            <span className="help">
+              What Sable has learned about you across conversations. It's a local model, so
+              extraction can be imperfect — remove anything wrong.
+            </span>
+            <div className="mem-list">
+              {memories.length === 0 ? (
+                <div className="act-empty">Nothing learned yet.</div>
+              ) : (
+                memories.map((m) => (
+                  <div className="mem-item" key={m}>
+                    <span className="mem-text">{m}</span>
+                    <button className="mem-forget" title="Forget this" onClick={() => onForget(m)}>
+                      ×
+                    </button>
+                  </div>
+                ))
+              )}
+            </div>
+            {memories.length > 0 && (
+              <button
+                className="btn"
+                style={{ alignSelf: "flex-start", marginTop: 8 }}
+                onClick={onClear}
+              >
+                Forget everything
+              </button>
+            )}
+          </div>
 
           <div className="field">
             <label>Runtime</label>

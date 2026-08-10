@@ -64,6 +64,9 @@ export function SystemPanel({ status, activity, native }: Props) {
         <div className="sys-sub">
           {status?.memory.conversations ?? 0} conversations · {status?.memory.messages ?? 0} messages
         </div>
+        <div className="sys-sub" style={{ color: (status?.memory.facts ?? 0) > 0 ? "var(--accent)" : undefined }}>
+          {status?.memory.facts ?? 0} facts learned
+        </div>
       </div>
 
       <div className="sys-block">

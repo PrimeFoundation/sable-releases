@@ -2,6 +2,7 @@ import type { ProviderId, SableConfig } from "@sable/shared";
 
 export const DEFAULT_CONFIG: SableConfig = {
   name: "Sable",
+  creator: "Marcus Tarrell Stokes Jr",
   provider: "mock",
   model: "sable-demo-1",
   memory: { persist: true, maxWorkingMessages: 40 },

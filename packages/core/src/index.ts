@@ -33,7 +33,9 @@ export type {
   ConversationMemory,
   LongTermMemory,
   PreferenceStore,
+  MemoryFact,
 } from "./memory/MemorySystem.js";
+export { MemoryReflector, parseFacts } from "./memory/MemoryReflector.js";
 export {
   MemoryStorageAdapter,
 } from "./infrastructure/storage/StorageAdapter.js";
@@ -48,6 +50,8 @@ export { GeneralAgent } from "./agents/GeneralAgent.js";
 export type { Agent, AgentInput, AgentResult, AgentServices } from "./agents/Agent.js";
 
 export { ContextManager } from "./context/ContextManager.js";
+export { buildSystemPrompt } from "./context/persona.js";
+export type { PersonaContext } from "./context/persona.js";
 export { TaskManager } from "./tasks/TaskManager.js";
 export type { Task, TaskStatus } from "./tasks/TaskManager.js";
 export { Orchestrator } from "./orchestrator/Orchestrator.js";

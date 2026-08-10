@@ -10,6 +10,8 @@ export interface ProviderConfig {
 
 export interface SableConfig {
   name: string;
+  /** Sable's creator — a permanent identity fact woven into the persona. */
+  creator: string;
   provider: ProviderId;
   model: string;
   endpoint?: string;

@@ -35,6 +35,7 @@ export function useSable() {
   const [activity, setActivity] = useState<ActivityItem[]>([]);
   const [sending, setSending] = useState(false);
   const [streaming, setStreaming] = useState<{ messageId: string; content: string } | null>(null);
+  const [memories, setMemories] = useState<string[]>([]);
   const [native, setNative] = useState<NativeInfo | undefined>();
   const activeIdRef = useRef<string | null>(null);
   activeIdRef.current = activeId;
@@ -42,6 +43,25 @@ export function useSable() {
   const refreshStatus = useCallback(async () => {
     setStatus(await sable.systemStatus());
   }, []);
+
+  const refreshMemories = useCallback(async () => {
+    setMemories(await sable.listMemories(100));
+  }, []);
+
+  const forgetMemory = useCallback(
+    async (text: string) => {
+      await sable.forgetMemory(text);
+      await refreshMemories();
+      await refreshStatus();
+    },
+    [refreshMemories, refreshStatus],
+  );
+
+  const clearMemories = useCallback(async () => {
+    await sable.clearMemories();
+    await refreshMemories();
+    await refreshStatus();
+  }, [refreshMemories, refreshStatus]);
 
   const refreshConversations = useCallback(async () => {
     setConversations(await sable.listConversations());
@@ -142,7 +162,9 @@ export function useSable() {
         };
         return [item, ...prev].slice(0, 60);
       });
-      if (e.type === "STATE_CHANGED" || e.type.startsWith("TOOL")) void refreshStatus();
+      if (e.type === "STATE_CHANGED" || e.type === "MEMORY_STORED" || e.type.startsWith("TOOL"))
+        void refreshStatus();
+      if (e.type === "MEMORY_STORED") void refreshMemories();
     });
 
     (async () => {
@@ -156,6 +178,7 @@ export function useSable() {
       setConversations(list);
       await openConversation(list[0]!.id);
       await refreshStatus();
+      await refreshMemories();
       setNative((await nativeInfo()) as NativeInfo | undefined);
       setReady(true);
     })();
@@ -178,6 +201,7 @@ export function useSable() {
     activity,
     sending,
     streaming,
+    memories,
     native,
     newConversation,
     openConversation,
@@ -185,7 +209,13 @@ export function useSable() {
     send,
     setProvider,
     configureProvider,
+    forgetMemory,
+    clearMemories,
   };
+}
+
+function truncate(s: string, n: number): string {
+  return s.length > n ? `${s.slice(0, n)}…` : s;
 }
 
 function describe(e: SableEvent): string {
@@ -195,6 +225,8 @@ function describe(e: SableEvent): string {
       return "User message received";
     case "MEMORY_RETRIEVED":
       return `Context assembled (${p.count ?? 0} msgs)`;
+    case "MEMORY_STORED":
+      return `Learned: ${truncate(String(p.fact ?? ""), 46)}`;
     case "MODEL_REQUEST":
       return `Model request → ${String(p.provider ?? "")}`;
     case "MODEL_RESPONSE":

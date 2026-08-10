@@ -2,31 +2,41 @@
 
 **A personal AI platform — not just a chatbot.**
 
-Sable v0.1 is the *foundation*: a real, native Windows desktop application and a
-complete, framework-agnostic intelligence architecture (orchestrator, memory,
-tools, agents, permissions, event bus, model-provider abstraction). The actual
-AI model does not exist yet — so Sable ships with a **mock intelligence layer**
-that lives behind the exact same interface a real model will use. When the real
-model arrives, it plugs in without rebuilding the application.
+Sable is a real, native Windows desktop application on a complete, framework-
+agnostic intelligence architecture (orchestrator, memory, tools, agents,
+permissions, event bus, model-provider abstraction). As of Phase 2 it runs on a
+**real, private, on-device brain** (a local model via Ollama) with true token
+streaming — and it **learns about you across conversations**. A mock provider
+remains as an offline fallback behind the identical interface, and cloud models
+(Claude / OpenAI) drop in with no code changes.
 
 > **The model is a component of Sable, not Sable itself.**
 
+**Current phase:** local intelligence (Ollama · Qwen2.5) + self-evolving memory.
+Created by **Marcus Tarrell Stokes Jr** — baked into Sable's core identity.
+
 ---
 
-## Current capabilities (v0.1)
+## Current capabilities
 
 - Launch a polished, native desktop window (Electron) — an AI *command center*,
   not a website in a box.
+- **Real local intelligence** via Ollama (Qwen2.5 by default), auto-detected on
+  startup, with **live token streaming** into the chat.
+- **Self-evolving memory** — a background reflection loop learns durable facts
+  about you and recalls them across conversations; view / forget / wipe them in
+  Settings.
+- **Baked-in identity** — Sable knows its creator (Marcus Tarrell Stokes Jr) and
+  its persona on every turn, independent of learned memory.
 - Create, switch, search, rename, and delete conversations.
-- Send messages and receive **deterministic mock AI responses**.
-- Live **System panel**: core state, model/provider, memory, tools, agents,
-  uptime, and a real-time **activity stream** of internal events.
+- Live **System panel**: core state, model/provider, memory (incl. facts
+  learned), tools, agents, uptime, and a real-time **activity stream**.
 - Clear **DEMO / OFFLINE / CONNECTED** state indication.
 - Working **tool system** with a real permission gate (`system_status` tool).
-- **Settings** to switch model providers (Mock / OpenAI / Anthropic / Local).
-- Graceful error handling — a provider failure never crashes Sable.
-- Architecture-ready placeholders for memory, tools, agents, and providers,
-  all backed by real interfaces and tests.
+- **Settings** to switch providers (Ollama / Mock / Anthropic / OpenAI / Local).
+- Graceful error handling — a provider failure never crashes Sable; it stays up
+  and shows an OFFLINE state.
+- A mock/demo provider as a zero-dependency offline fallback.
 
 ## Technology stack
 
@@ -50,7 +60,13 @@ model arrives, it plugs in without rebuilding the application.
 
 ## Install
 
-Prerequisites: **Node.js ≥ 20** (v24 tested). No Rust, no C++ toolchain required.
+Prerequisites:
+- **Node.js ≥ 20** (v24 tested). No Rust, no C++ toolchain required.
+- **[Ollama](https://ollama.com)** for the local brain, with a model pulled:
+  ```bash
+  ollama pull qwen2.5:7b
+  ```
+  Without Ollama, Sable still runs — it falls back to the offline mock provider.
 
 ```bash
 cd sable
