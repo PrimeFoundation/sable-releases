@@ -8,6 +8,12 @@
 export interface CodeReference {
   path: string;
   line?: number;
+  /** True for *.test / *.spec files — usually the assertion site, not the bug. */
+  isTest?: boolean;
+}
+
+function isTestPath(path: string): boolean {
+  return /\.(test|spec)\.[jt]sx?$/.test(path) || /(^|\/)(test|tests|__tests__)\//.test(path);
 }
 
 /** Normalize a matched path to a repo-relative, forward-slashed form. */
@@ -53,8 +59,17 @@ export function extractReferences(output: string): CodeReference[] {
     note(path, Number.isFinite(line) ? line : undefined);
   }
   // Locationless references (FAIL <file>, ❯ <file>) — still useful as a lead.
-  const bare = new RegExp(`(?:FAIL|PASS|❯|✗|×|at\\s)\\s*([\\w./\\\\-]+\\.${ext})(?![\\w(:.])`, "g");
+  const bare = new RegExp(`(?:FAIL|PASS|❯|✗|×|at\\s|Error in\\s|in\\s)\\s*([\\w./\\\\-]+\\.${ext})(?![\\w(:.])`, "g");
   for (const mtch of output.matchAll(bare)) note(mtch[1]);
 
-  return order.map((path) => ({ path, line: byPath.get(path) }));
+  return order.map((path) => ({ path, line: byPath.get(path), isTest: isTestPath(path) }));
+}
+
+/**
+ * Order references so the likely BUG site leads: source files before test/spec
+ * files. When a test fails, the assertion is in the test but the defect is
+ * usually in the source it exercises — so self-repair should read source first.
+ */
+export function primarySuspects(refs: CodeReference[]): CodeReference[] {
+  return [...refs].sort((a, b) => Number(a.isTest ?? false) - Number(b.isTest ?? false));
 }

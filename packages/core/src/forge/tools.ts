@@ -2,7 +2,7 @@ import { z } from "zod";
 import { Permission } from "@sable/shared";
 import type { Tool, ToolResult } from "../tools/Tool.js";
 import type { ForgeProvider, CheckName } from "./Forge.js";
-import { extractReferences } from "./diagnose.js";
+import { extractReferences, primarySuspects } from "./diagnose.js";
 
 /**
  * Phase 1 self-inspection tools. All require SELF_INSPECT — even reading its own
@@ -136,7 +136,8 @@ export class SelfCheckTool implements Tool<{ checks?: CheckName[] }> {
           issues: failures.map((f) => ({
             check: f.check,
             output: f.output.slice(-1500),
-            referencedFiles: extractReferences(f.output),
+            // Source files first (the likely bug), test files after.
+            referencedFiles: primarySuspects(extractReferences(f.output)),
           })),
           repo: git ? { branch: git.branch, clean: git.clean } : undefined,
         },
