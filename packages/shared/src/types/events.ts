@@ -17,6 +17,11 @@ export type SableEventType =
   | "TASK_COMPLETED"
   | "PERMISSION_REQUESTED"
   | "PERMISSION_DECIDED"
+  // Self-modification lifecycle (the Forge) — always auditable.
+  | "SELF_MOD_PROPOSED"
+  | "SELF_MOD_APPLIED"
+  | "SELF_MOD_REVERTED"
+  | "SELF_MOD_REJECTED"
   | "STATE_CHANGED"
   | "ERROR";
 
