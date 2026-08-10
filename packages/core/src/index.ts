@@ -64,7 +64,10 @@ export { zodToJsonSchema } from "./tools/jsonSchema.js";
 export type { Tool, ToolContext, ToolResult } from "./tools/Tool.js";
 
 export { AgentRegistry } from "./agents/AgentRegistry.js";
+export { BaseAgent } from "./agents/BaseAgent.js";
 export { GeneralAgent } from "./agents/GeneralAgent.js";
+export { ResearchAgent } from "./agents/ResearchAgent.js";
+export { CodingAgent } from "./agents/CodingAgent.js";
 export type { Agent, AgentInput, AgentResult, AgentServices } from "./agents/Agent.js";
 
 export { ContextManager } from "./context/ContextManager.js";

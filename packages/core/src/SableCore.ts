@@ -24,6 +24,8 @@ import { CurrentTimeTool, CalculatorTool, SaveNoteTool } from "./tools/builtins.
 import { WebFetchTool, WebSearchTool, type NetProvider } from "./tools/web.js";
 import { AgentRegistry } from "./agents/AgentRegistry.js";
 import { GeneralAgent } from "./agents/GeneralAgent.js";
+import { ResearchAgent } from "./agents/ResearchAgent.js";
+import { CodingAgent } from "./agents/CodingAgent.js";
 import { ContextManager } from "./context/ContextManager.js";
 import { TaskManager } from "./tasks/TaskManager.js";
 import { Orchestrator } from "./orchestrator/Orchestrator.js";
@@ -102,6 +104,8 @@ export class SableCore {
       this.tools.register(new WebSearchTool(options.net));
     }
     this.agents.register(new GeneralAgent(), true);
+    this.agents.register(new ResearchAgent());
+    this.agents.register(new CodingAgent());
 
     // Apply configured provider + any injected credentials.
     this.applyProviderConfig();

@@ -20,7 +20,7 @@ describe("SableCore orchestration", () => {
     expect(status.core.state).toBe("demo");
     expect(status.model.demo).toBe(true);
     expect(status.tools.registered).toBeGreaterThanOrEqual(1);
-    expect(status.agents.registered).toBe(1);
+    expect(status.agents.registered).toBe(3);
   });
 
   it("runs a full turn and persists both messages", async () => {
