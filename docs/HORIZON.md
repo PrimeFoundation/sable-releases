@@ -1,0 +1,136 @@
+# Sable Horizon — 100 things that make it better than the rest
+
+The bet: mainstream assistants are cloud-bound, stateless between sessions, own
+*you* rather than being owned *by* you, and can't touch their own code. Sable's
+edge is the opposite on every axis — **local, private, persistent, owned,
+agentic, and self-evolving.** This list leans into that edge and closes the gaps.
+
+Status legend: ✅ done · ◐ partial · ▶ next · ○ planned
+
+## A · Memory & learning (remember better than any of them)
+1. ○ Semantic recall via on-device embeddings (not recency-only)
+2. ○ Local embedding model, bundled and offline
+3. ▶ Memory deduplication — merge near-duplicate facts
+4. ○ Memory consolidation — compress/summarize old memories
+5. ○ Episodic vs. semantic memory separation
+6. ▶ Confidence + decay scoring (a forgetting curve)
+7. ○ Contradiction detection & resolution
+8. ▶ Provenance — when/why/where each fact was learned
+9. ○ Conversation summarization for long-term recall
+10. ○ Entity/relationship memory graph
+
+## B · Reasoning & intelligence
+11. ○ Model routing — cheap-local for easy, escalate to bigger for hard
+12. ○ Self-critique pass before final answers
+13. ○ Hidden reasoning scratchpad
+14. ○ Multi-model ensemble for high-stakes answers
+15. ○ Confidence calibration & uncertainty surfacing
+16. ○ Plan-before-act for multi-step tool use
+17. ○ Adaptive verbosity
+18. ◐ Smart context-window management / truncation
+19. ○ Retrieval-augmented generation over local docs
+20. ○ Self-consistency (sample & vote) for critical tasks
+
+## C · Self-evolution / the Forge (extend the unique advantage)
+21. ○ Phase 6 — self-extension: Sable adds new tools/skills to itself
+22. ○ Phase 7 — benchmarked self-improvement (measure before/after)
+23. ▶ Self-benchmark suite — track its own performance over time
+24. ○ Proposal system — written improvement proposals for the owner
+25. ▶ Regression memory — remember past fixes; never re-break the same thing
+26. ○ Multi-attempt repair — try N fixes, keep the best that passes
+27. ○ Self-documentation — keep its own docs current
+28. ○ Self dependency/security audit
+29. ○ Self performance profiling
+30. ○ A/B testing of its own changes
+
+## D · Voice & multimodal
+31. ○ Wake-word ("Sable") detection
+32. ○ Streaming neural TTS (Piper) — natural voice + an AEC reference signal
+33. ○ Reference-based echo cancellation (device-grade barge-in)
+34. ◐ Better VAD / endpointing
+35. ○ Multi-language voice
+36. ○ Vision — screen understanding (screenshots)
+37. ○ Vision — camera/image input
+38. ○ Document/PDF understanding
+39. ○ Tone/emotion awareness
+40. ○ Speaker identification (who's talking)
+
+## E · Agents & tools
+41. ◐ Task planning & decomposition (multi-step autonomous work)
+42. ○ Tool creation — Sable writes its own tools
+43. ○ Filesystem tools (permissioned read/write)
+44. ○ Web-browsing agent (navigate + extract)
+45. ○ Sandboxed code execution
+46. ○ MCP client — connect external tool servers
+47. ○ Scheduled / recurring tasks
+48. ○ Event triggers (act on conditions)
+49. ◐ Parallel agent orchestration
+50. ○ Tool-result caching
+
+## F · Proactivity & ambient intelligence
+51. ○ Proactive suggestions (anticipate needs)
+52. ○ Background monitoring of the user's systems/files
+53. ○ Daily briefing / digest
+54. ○ Reminders & follow-ups
+55. ◐ Anomaly detection & alerts (the Sentinel generalizes this)
+56. ○ Context-aware notifications
+57. ○ Useful idle-time work
+58. ○ Learn the user's routines/patterns
+59. ○ Preemptive information gathering
+60. ○ Opportunity identification
+
+## G · Knowledge & retrieval
+61. ○ Local document ingestion + RAG
+62. ◐ Web search with citations
+63. ○ Personal knowledge base
+64. ○ Fact-checking / source verification
+65. ○ Citation tracking
+66. ○ Personal knowledge graph
+67. ○ Note-taking & synthesis
+68. ○ Deep research agent (multi-source)
+69. ○ Long-content summarization
+70. ○ Connection-finding across sources
+
+## H · Reliability & observability
+71. ▶ Metrics — latency, tokens, success rates
+72. ◐ Structured logging + an in-app log viewer
+73. ✅ Health checks & self-diagnostics (Sentinel / self_check)
+74. ◐ Graceful degradation everywhere
+75. ▶ Retry & fallback logic for flaky operations
+76. ○ Crash recovery & state restoration
+77. ○ Performance benchmarking
+78. ○ Resource-usage monitoring (CPU/GPU/mem)
+79. ○ Error categorization & reporting
+80. ○ Uptime / availability tracking
+
+## I · Security & privacy
+81. ○ Memory encryption at rest
+82. ○ Sandboxed tool execution
+83. ◐ Permission audit log (self-mod audit exists)
+84. ○ Data export & deletion (full user control)
+85. ◐ Structural prompt-injection defenses
+86. ○ OS secret-vault integration (DPAPI/Keychain)
+87. ◐ Network egress allowlist
+88. ○ Anomaly-based security alerts
+89. ○ Zero-knowledge sync (if cloud is ever added)
+90. ○ Tamper detection
+
+## J · UX & interface
+91. ◐ Rich markdown/code rendering in chat
+92. ◐ Streaming responses, polished
+93. ○ Keyboard shortcuts & command palette
+94. ○ Conversation search & organization
+95. ◐ Multi-conversation management
+96. ◐ Themes (within the brand)
+97. ○ Secure remote/mobile access
+98. ○ Accessibility (screen reader, contrast, motion)
+99. ○ Onboarding & in-app help
+100. ◐ Deep settings & preferences
+
+---
+
+**Order of march:** memory quality first (it compounds — better memory makes
+everything else smarter), then reliability/observability (so we can see what's
+working), then the Forge's higher phases, then knowledge/RAG, then voice/vision,
+with UX and security hardening threaded throughout. Each item ships small,
+tested, and reversible.
