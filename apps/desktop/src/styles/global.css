@@ -1988,6 +1988,38 @@ textarea {
 }
 
 /* ---- developer terminal ---- */
+.terminal-controls {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  margin-left: auto;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+}
+.terminal-filter {
+  width: 170px;
+  max-width: 100%;
+  padding: 7px 10px;
+  border-radius: var(--r);
+  background: var(--panel-2);
+  border: 1px solid var(--line-2);
+  color: var(--text);
+  outline: none;
+  font-size: 12.5px;
+}
+/* On a narrow window the controls take their own full-width row and the filter
+   grows to fill it, so nothing is cramped or clipped. */
+@media (max-width: 900px) {
+  .terminal-controls {
+    margin-left: 0;
+    width: 100%;
+    justify-content: flex-start;
+  }
+  .terminal-filter {
+    flex: 1;
+    min-width: 120px;
+  }
+}
 .terminal-body {
   flex: 1;
   overflow-y: auto;

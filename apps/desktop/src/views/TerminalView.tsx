@@ -42,27 +42,18 @@ export function TerminalView({ lines, onClear }: { lines: TerminalLine[]; onClea
 
   return (
     <>
-      <header className="work-head">
+      <header className="work-head" style={{ flexWrap: "wrap", rowGap: 8 }}>
         <span className="crumb">Terminal</span>
         <span className="title">Developer Console</span>
         <span className="pill" title="Only you, the owner, can see this">
           {lines.length} events{errorCount > 0 ? ` · ${errorCount} err` : ""}
         </span>
-        <div style={{ display: "flex", gap: 8, alignItems: "center", marginLeft: "auto" }}>
+        <div className="terminal-controls">
           <input
             value={q}
             onChange={(e) => setQ(e.target.value)}
             placeholder="Filter… (e.g. VOICE)"
-            style={{
-              width: 170,
-              padding: "7px 10px",
-              borderRadius: "var(--r)",
-              background: "var(--panel-2)",
-              border: "1px solid var(--line-2)",
-              color: "var(--text)",
-              outline: "none",
-              fontSize: 12.5,
-            }}
+            className="terminal-filter"
           />
           <button className="btn" onClick={() => setQ("VOICE")}>Voice</button>
           <button className={`btn ${errorsOnly ? "primary" : ""}`} onClick={() => setErrorsOnly((v) => !v)}>
