@@ -21,12 +21,17 @@ function hhmmss(t: number): string {
 export function TerminalView({ lines, onClear }: { lines: TerminalLine[]; onClear: () => void }) {
   const [errorsOnly, setErrorsOnly] = useState(false);
   const [follow, setFollow] = useState(true);
+  const [q, setQ] = useState("");
   const bodyRef = useRef<HTMLDivElement>(null);
 
-  const shown = useMemo(
-    () => (errorsOnly ? lines.filter((l) => l.level === "error" || l.level === "warn") : lines),
-    [lines, errorsOnly],
-  );
+  const shown = useMemo(() => {
+    const needle = q.trim().toLowerCase();
+    return lines.filter((l) => {
+      if (errorsOnly && l.level !== "error" && l.level !== "warn") return false;
+      if (needle && !(`${l.type} ${l.detail}`.toLowerCase().includes(needle))) return false;
+      return true;
+    });
+  }, [lines, errorsOnly, q]);
 
   // Auto-scroll to the newest line while "follow" is on.
   useEffect(() => {
@@ -44,6 +49,22 @@ export function TerminalView({ lines, onClear }: { lines: TerminalLine[]; onClea
           {lines.length} events{errorCount > 0 ? ` · ${errorCount} err` : ""}
         </span>
         <div style={{ display: "flex", gap: 8, alignItems: "center", marginLeft: "auto" }}>
+          <input
+            value={q}
+            onChange={(e) => setQ(e.target.value)}
+            placeholder="Filter… (e.g. VOICE)"
+            style={{
+              width: 170,
+              padding: "7px 10px",
+              borderRadius: "var(--r)",
+              background: "var(--panel-2)",
+              border: "1px solid var(--line-2)",
+              color: "var(--text)",
+              outline: "none",
+              fontSize: 12.5,
+            }}
+          />
+          <button className="btn" onClick={() => setQ("VOICE")}>Voice</button>
           <button className={`btn ${errorsOnly ? "primary" : ""}`} onClick={() => setErrorsOnly((v) => !v)}>
             {errorsOnly ? "Errors only" : "All events"}
           </button>
