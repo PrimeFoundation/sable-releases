@@ -34,7 +34,7 @@ export interface ResearchSchedulerStatus {
   maxPerWindow: number;
 }
 
-const DEFAULTS = { cooldownMs: 90_000, maxPerWindow: 6, windowMs: 3_600_000 };
+const DEFAULTS = { cooldownMs: 30_000, maxPerWindow: 12, windowMs: 3_600_000 };
 
 export class ResearchScheduler {
   private enabled = false;

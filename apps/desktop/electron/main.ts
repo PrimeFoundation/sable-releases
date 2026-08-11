@@ -61,6 +61,11 @@ function createWindow(): void {
       // Let Sable speak without a direct click each time (TTS fires after the
       // model responds, outside the user-gesture window).
       autoplayPolicy: "no-user-gesture-required",
+      // Keep renderer timers running at full speed when Sable is unfocused /
+      // backgrounded. Chromium otherwise throttles background timers, which
+      // would stall Aeon's autonomous research loop the moment you switch away
+      // (e.g. to a game on another monitor) — the opposite of what we want.
+      backgroundThrottling: false,
     },
   });
 

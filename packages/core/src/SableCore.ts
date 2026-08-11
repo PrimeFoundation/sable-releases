@@ -365,7 +365,7 @@ export class SableCore {
         });
         const autoOn = (await this.memory.recall("research:autonomous")) === true;
         this.researchScheduler.setEnabled(autoOn);
-        this.researchTimer = setInterval(() => void this.researchScheduler?.tick(), 20_000);
+        this.researchTimer = setInterval(() => void this.researchScheduler?.tick(), 10_000);
       }
     } catch (e) {
       this.logger.warn("sable.aeon_init_failed", { error: String(e) });
