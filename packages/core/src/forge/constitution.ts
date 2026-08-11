@@ -32,6 +32,10 @@ export const CONSTITUTION: ProtectedRule[] = [
   { pattern: "packages/shared/src/types/permissions.ts", reason: "the permission model itself" },
   { pattern: "packages/core/src/permissions/", reason: "the permission manager and policy" },
 
+  // --- Guardians: the security boundary itself. Sable cannot self-edit her own
+  //     defenses; a change here is protected and stops for the owner (§26). ---
+  { pattern: "packages/core/src/guardians/", reason: "Guardians security policy + enforcement" },
+
   // --- Ownership & identity: the cryptographic root of who owns Sable ---
   { pattern: "packages/core/src/identity/", reason: "owner identity, keys, and crypto" },
 

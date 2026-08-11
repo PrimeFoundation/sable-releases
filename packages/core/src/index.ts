@@ -6,6 +6,22 @@ export type { SableCoreOptions, SableBackup } from "./SableCore.js";
 export { runMigrations, SCHEMA_VERSION, SCHEMA_VERSION_KEY, MIGRATIONS } from "./infrastructure/storage/migrations.js";
 export type { Migration, MigrationResult } from "./infrastructure/storage/migrations.js";
 
+// Guardians — the deterministic security core (see docs/GUARDIANS.md).
+export { Guardians } from "./guardians/Guardians.js";
+export type { PrivilegedRequest, Verdict, OpCategory } from "./guardians/Guardians.js";
+export { Capability, CapabilityBroker, BASE_GRANTS, capabilityForStoreKey } from "./guardians/capabilities.js";
+export type { Principal } from "./guardians/capabilities.js";
+export {
+  SecurityStateMachine,
+  STATE_POLICY,
+  canTransition,
+  assessThreat,
+  stateForThreat,
+} from "./guardians/state.js";
+export type { SecurityState, StatePolicy, ThreatLevel, ThreatSignals } from "./guardians/state.js";
+export { AuditLog } from "./guardians/audit.js";
+export type { AuditEvent, AuditEventInput, AuditDecision, AuditSeverity, HashFn } from "./guardians/audit.js";
+
 export { EventBus } from "./events/EventBus.js";
 export type { EventHandler } from "./events/EventBus.js";
 export { Logger, ConsoleSink } from "./logging/Logger.js";
