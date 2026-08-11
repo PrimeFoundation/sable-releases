@@ -51,6 +51,7 @@ import type { StoredVector } from "./embeddings/VectorStore.js";
 import { SelfModifyTool } from "./forge/selfModifyTool.js";
 import { Sentinel, type SentinelStatus, type DetectedIssue } from "./forge/Sentinel.js";
 import { AutoRepair } from "./forge/AutoRepair.js";
+import { RegressionMemory, type FixRecord } from "./forge/RegressionMemory.js";
 import { extractReferences, primarySuspects } from "./forge/diagnose.js";
 import type { SelfEdit } from "./forge/SelfModifier.js";
 import { ContextManager } from "./context/ContextManager.js";
@@ -123,6 +124,7 @@ export class SableCore {
   private scheduledConvId?: string;
   private sentinel?: Sentinel;
   private autoRepair?: AutoRepair;
+  private readonly regressionMemory = new RegressionMemory();
   private autoRepairEnabled = false;
   private repairing = false;
   private sentinelTimer?: ReturnType<typeof setInterval>;
@@ -216,6 +218,8 @@ export class SableCore {
         (issue) => this.proposeRepairEdits(issue),
         options.selfModify,
         this.events,
+        {},
+        this.regressionMemory,
       );
     }
 
@@ -291,6 +295,11 @@ export class SableCore {
       await this.autodetectProvider();
     } catch (e) {
       this.logger.warn("sable.autodetect_failed", { error: String(e) });
+    }
+    try {
+      this.regressionMemory.load((await this.memory.recall("regression:snapshot")) as FixRecord[] ?? []);
+    } catch (e) {
+      this.logger.warn("sable.regression_restore_failed", { error: String(e) });
     }
     try {
       // Resume continuous self-monitoring + full-auto repair if the owner had them on.
@@ -441,9 +450,19 @@ export class SableCore {
     this.repairing = true;
     void this.autoRepair
       .repair(issue)
-      .then((res) => this.logger.info("autorepair.result", { check: res.check, status: res.status }))
+      .then(async (res) => {
+        this.logger.info("autorepair.result", { check: res.check, status: res.status, recurring: res.recurring });
+        if (res.status === "deployed") {
+          await this.memory.remember("regression:snapshot", this.regressionMemory.snapshot());
+        }
+      })
       .catch(() => {})
       .finally(() => { this.repairing = false; });
+  }
+
+  /** The Forge's record of past repairs (recurring regressions flagged). */
+  listRegressions(): FixRecord[] {
+    return this.regressionMemory.list();
   }
 
   /** True only when the working tree is confirmed to have no uncommitted changes. */

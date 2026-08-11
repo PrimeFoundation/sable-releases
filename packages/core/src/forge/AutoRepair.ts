@@ -23,6 +23,8 @@ import type { EventBus } from "../events/EventBus.js";
 import type { CheckName } from "./Forge.js";
 import type { SelfEdit, SelfModifyProvider } from "./SelfModifier.js";
 import type { DetectedIssue } from "./Sentinel.js";
+import { extractReferences, primarySuspects } from "./diagnose.js";
+import { regressionSignature, type RegressionMemory } from "./RegressionMemory.js";
 
 /** Produces candidate edits for a detected regression (the model, in production). */
 export type FixProposer = (issue: DetectedIssue) => Promise<SelfEdit[] | null>;
@@ -35,6 +37,8 @@ export interface RepairResult {
   branch?: string;
   commit?: string;
   detail: string;
+  /** True when this exact regression had been repaired before (a fragile spot). */
+  recurring?: boolean;
 }
 
 export interface AutoRepairOptions {
@@ -54,6 +58,8 @@ export class AutoRepair {
     private readonly selfModify: SelfModifyProvider,
     private readonly events: EventBus,
     private readonly opts: AutoRepairOptions = {},
+    private readonly regression?: RegressionMemory,
+    private readonly now: () => number = Date.now,
   ) {}
 
   /** Attempt to fully repair one detected regression. Never throws. */
@@ -98,7 +104,16 @@ export class AutoRepair {
     const deployed = await this.selfModify.deploy(applied.branch);
     if (deployed.status === "deployed") {
       this.attempts.delete(key); // resolved — reset the counter
-      return this.done(key, "deployed", deployed.detail, applied.branch, deployed.commit);
+      // Remember this repair. If we'd fixed the same signature before, it's a
+      // recurring regression — a fragile area worth the owner's attention.
+      let recurring = false;
+      if (this.regression) {
+        const sig = regressionSignature(key, primarySuspects(extractReferences(issue.output)).map((r) => r.path));
+        recurring = (this.regression.seen(sig)?.count ?? 0) >= 1;
+        this.regression.record(sig, `auto-repair: ${key}`, this.now(), applied.branch);
+      }
+      const res = this.done(key, "deployed", deployed.detail, applied.branch, deployed.commit);
+      return { ...res, recurring };
     }
     return this.done(key, "validation-failed", `Fix validated but not shipped: ${deployed.detail}`, applied.branch);
   }

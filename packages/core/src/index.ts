@@ -146,6 +146,8 @@ export { Sentinel } from "./forge/Sentinel.js";
 export type { SentinelStatus, CheckSnapshot, DetectedIssue } from "./forge/Sentinel.js";
 export { AutoRepair } from "./forge/AutoRepair.js";
 export type { RepairResult, RepairStatus, FixProposer, AutoRepairOptions } from "./forge/AutoRepair.js";
+export { RegressionMemory, regressionSignature } from "./forge/RegressionMemory.js";
+export type { FixRecord } from "./forge/RegressionMemory.js";
 export type { Agent, AgentInput, AgentResult, AgentServices } from "./agents/Agent.js";
 
 export { SkillRegistry } from "./skills/SkillRegistry.js";

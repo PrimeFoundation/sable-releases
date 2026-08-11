@@ -81,6 +81,22 @@ describe("AutoRepair — full-auto with a rigorous gauntlet", () => {
     expect(res.status).toBe("no-fix");
   });
 
+  it("records fixes in regression memory and flags recurrence", async () => {
+    const { RegressionMemory } = await import("../src/forge/RegressionMemory.js");
+    const reg = new RegressionMemory();
+    let t = 1000;
+    const p = provider({ apply: "applied", deploy: "deployed" });
+    const ar = new AutoRepair(async () => EDIT, p, new EventBus(), {}, reg, () => t);
+    const first = await ar.repair(ISSUE);
+    expect(first.status).toBe("deployed");
+    expect(first.recurring).toBe(false); // first time
+    expect(reg.list().length).toBe(1);
+    t = 2000;
+    const second = await ar.repair(ISSUE);
+    expect(second.recurring).toBe(true); // same signature fixed again
+    expect(reg.list()[0]!.count).toBe(2);
+  });
+
   it("emits start and done events", async () => {
     const events = new EventBus();
     const seen: string[] = [];

@@ -36,7 +36,7 @@ Status legend: ✅ done · ◐ partial · ▶ next · ○ planned
 22. ○ Phase 7 — benchmarked self-improvement (measure before/after)
 23. ▶ Self-benchmark suite — track its own performance over time
 24. ○ Proposal system — written improvement proposals for the owner
-25. ▶ Regression memory — remember past fixes; never re-break the same thing
+25. ✅ Regression memory — the Forge remembers past fixes; flags recurring breakage
 26. ○ Multi-attempt repair — try N fixes, keep the best that passes
 27. ○ Self-documentation — keep its own docs current
 28. ○ Self dependency/security audit
