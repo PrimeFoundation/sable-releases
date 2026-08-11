@@ -93,6 +93,24 @@ describe("MemorySystem", () => {
     expect(top[0]).toBe("Marcus is allergic to peanuts"); // confidence beats recency
   });
 
+  it("supersedes a belief when a contradicting fact arrives", async () => {
+    const m = mem();
+    await m.addMemory("Marcus likes coffee");
+    expect(await m.addMemory("Marcus no longer likes coffee")).toBe(true); // a new belief, not a dup
+    const active = await m.listMemories();
+    expect(active.length).toBe(1); // the old belief is superseded, not shown
+    expect(active[0]?.text).toBe("Marcus no longer likes coffee");
+    // recall reflects the current belief only
+    expect(await m.listMemoryTexts()).toEqual(["Marcus no longer likes coffee"]);
+  });
+
+  it("does not treat same-polarity facts as contradictions", async () => {
+    const m = mem();
+    await m.addMemory("Marcus likes coffee");
+    await m.addMemory("Marcus likes tea");
+    expect((await m.listMemories()).length).toBe(2); // both kept
+  });
+
   it("records provenance (source) on new memories", async () => {
     const m = mem();
     await m.addMemory("Prefers dark mode", { source: "reflection", sourceRef: "conv_1" });

@@ -70,6 +70,10 @@ export interface MemoryEntry {
   lastSeenAt: number;
   /** How many times observed — repeated facts strengthen (confidence signal). */
   strength: number;
+  /** True when a later, contradicting fact replaced this one (kept as history). */
+  superseded?: boolean;
+  /** The id of the older fact this one replaced (its contradiction). */
+  supersedes?: string;
 }
 
 export interface AddMemoryOptions {
@@ -151,6 +155,38 @@ function isRedundant(aNorm: string, bNorm: string): boolean {
   if (aNorm === bNorm) return true;
   if (containsPhrase(aNorm, bNorm) || containsPhrase(bNorm, aNorm)) return true;
   return jaccard(tokenSet(aNorm), tokenSet(bNorm)) >= 0.82;
+}
+
+// --- Contradiction detection (polarity-based; a model handles value-changes) ---
+const NEG_MARKER =
+  /\b(not|never|none|isn't|aren't|wasn't|weren't|doesn't|don't|didn't|won't|can't|cannot|dislikes?|hates?|stopped|quit)\b|n't|no longer|no more/;
+const isNegative = (s: string): boolean => NEG_MARKER.test(normalizeFact(s));
+
+// Words that carry no subject meaning (so the SUBJECT/OBJECT nouns can be
+// compared). Sentiment/negation verbs are dropped here — polarity is judged
+// separately — so "likes coffee" and "hates coffee" both reduce to {coffee}.
+const CONTENT_STOP = new Set(
+  ("the a an is are was were be been being to of and or that this it its he she they them i you we my " +
+    "your our not no never none does do did will would can could cannot has have had for in on at with as " +
+    "but so if then a an about into over under again more most very just really also any some " +
+    "like likes liked love loves loved enjoy enjoys prefer prefers want wants hate hates dislike dislikes " +
+    "stopped quit longer anymore").split(/\s+/),
+);
+const contentTokens = (s: string): Set<string> =>
+  new Set([...tokenSet(s)].filter((t) => !CONTENT_STOP.has(t)));
+
+/**
+ * Two facts contradict when they concern the same subject/object but with
+ * opposite polarity — e.g. "likes coffee" vs "no longer likes coffee". The newer
+ * one supersedes the older belief. (Same-polarity value changes — "lives in NYC"
+ * → "lives in LA" — need semantic understanding and are deferred to the model.)
+ */
+function contradicts(a: string, b: string): boolean {
+  if (isNegative(a) === isNegative(b)) return false;
+  const ca = contentTokens(a);
+  const cb = contentTokens(b);
+  if (ca.size === 0 || cb.size === 0) return false;
+  return jaccard(ca, cb) >= 0.6;
 }
 
 /**
@@ -256,7 +292,9 @@ export class MemorySystem
     // Reinforce an existing near-duplicate instead of adding a redundant fact:
     // repeated observation strengthens the memory (confidence) rather than
     // cluttering it. Keep the more informative (longer) phrasing.
-    const match = entries.find((e) => e.profileId === profileId && isRedundant(normalizeFact(e.text), norm));
+    const match = entries.find(
+      (e) => e.profileId === profileId && !e.superseded && isRedundant(normalizeFact(e.text), norm),
+    );
     if (match) {
       match.strength += 1;
       match.lastSeenAt = now();
@@ -267,6 +305,30 @@ export class MemorySystem
     }
 
     const ts = now();
+
+    // Contradiction: a new fact with opposite polarity on the same subject
+    // supersedes the older belief (kept as history, excluded from active recall).
+    const conflict = entries.find(
+      (e) => e.profileId === profileId && !e.superseded && contradicts(e.text, clean),
+    );
+    if (conflict) {
+      conflict.superseded = true;
+      entries.push({
+        id: createId("mem"),
+        text: clean,
+        category: opts.category ?? conflict.category,
+        visibility: opts.visibility ?? "private",
+        profileId,
+        createdAt: ts,
+        source: opts.source ?? "unknown",
+        sourceRef: opts.sourceRef,
+        lastSeenAt: ts,
+        strength: 1,
+        supersedes: conflict.id,
+      });
+      await this.storage.set(FACTS_KEY, entries);
+      return true;
+    }
     entries.push({
       id: createId("mem"),
       text: clean,
@@ -307,6 +369,8 @@ export class MemorySystem
   /** Most-recent memory entries first, filtered by profile/visibility. */
   async listMemories(query?: MemoryQuery): Promise<MemoryEntry[]> {
     let entries = await this.entries();
+    // Superseded (contradicted) beliefs are history, not current knowledge.
+    entries = entries.filter((e) => !e.superseded);
     if (query?.profileId) entries = entries.filter((e) => e.profileId === query.profileId);
     if (query?.visibility) entries = entries.filter((e) => e.visibility === query.visibility);
     const reversed = entries.slice().reverse();
@@ -353,6 +417,8 @@ export class MemorySystem
       sourceRef: e.sourceRef,
       lastSeenAt: e.lastSeenAt ?? e.createdAt ?? now(),
       strength: e.strength ?? 1,
+      superseded: e.superseded,
+      supersedes: e.supersedes,
     }));
   }
 
