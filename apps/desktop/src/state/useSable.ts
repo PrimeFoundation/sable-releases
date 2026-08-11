@@ -480,14 +480,18 @@ export function useSable() {
     [refreshKnowledge],
   );
 
-  // Aeon — the research intelligence (owner-only Research view).
-  const [researchAvailable] = useState(() => sable.researchAvailable());
-  const [researchOnline] = useState(() => sable.researchOnline());
+  // Aeon — the research intelligence (owner-only Research view). Availability is
+  // refreshed AFTER init() constructs Aeon (not captured at mount, which is
+  // before init runs), same as the knowledge base.
+  const [researchAvailable, setResearchAvailable] = useState(false);
+  const [researchOnline, setResearchOnline] = useState(false);
   const [researchMissions, setResearchMissions] = useState<ResearchMission[]>([]);
   const [researchReports, setResearchReports] = useState<ResearchReport[]>([]);
   const [vaultCounts, setVaultCounts] = useState<{ sources: number; claims: number }>({ sources: 0, claims: 0 });
   const [researchBusy, setResearchBusy] = useState(false);
   const refreshResearch = useCallback(() => {
+    setResearchAvailable(sable.researchAvailable());
+    setResearchOnline(sable.researchOnline());
     setResearchMissions(sable.listResearchMissions());
     setResearchReports(sable.listResearchReports());
     setVaultCounts(sable.researchVaultCounts());

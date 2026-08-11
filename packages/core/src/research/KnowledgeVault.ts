@@ -154,7 +154,14 @@ export class KnowledgeVault {
       createdAt: now(),
     };
     this.claims.set(claim.id, claim);
-    await this.index.add(claim.id, claim.statement, { claimId: claim.id });
+    // Semantic indexing is best-effort: if the embedder is down/unpulled, keep
+    // the claim (with full provenance) rather than crashing the mission — it just
+    // won't be semantically queryable until re-indexed. Research still delivers.
+    try {
+      await this.index.add(claim.id, claim.statement, { claimId: claim.id });
+    } catch {
+      /* claim retained un-indexed */
+    }
     return claim;
   }
 
@@ -169,7 +176,12 @@ export class KnowledgeVault {
 
   /** Semantic query over claims, returning each with its resolved sources. */
   async query(question: string, topK = 5, minScore = -Infinity): Promise<VaultHit[]> {
-    const hits = await this.index.search(question, topK, minScore);
+    let hits;
+    try {
+      hits = await this.index.search(question, topK, minScore);
+    } catch {
+      return []; // embedder unavailable → no semantic results (never throws to callers)
+    }
     const out: VaultHit[] = [];
     for (const h of hits) {
       const claim = this.claims.get(h.payload.claimId);
