@@ -58,6 +58,8 @@ export {
   MemoryStorageAdapter,
 } from "./infrastructure/storage/StorageAdapter.js";
 export type { StorageAdapter } from "./infrastructure/storage/StorageAdapter.js";
+export { withRetry, withFallback } from "./infrastructure/retry.js";
+export type { RetryOptions } from "./infrastructure/retry.js";
 
 export { ToolRegistry } from "./tools/ToolRegistry.js";
 export { SystemStatusTool } from "./tools/SystemStatusTool.js";

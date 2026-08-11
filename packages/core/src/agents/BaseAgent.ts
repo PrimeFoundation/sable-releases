@@ -1,5 +1,6 @@
-import type { ModelMessage, ModelRequest, ToolActivity } from "@sable/shared";
-import type { RequestContext } from "../models/ModelProvider.js";
+import type { ModelMessage, ModelRequest, ModelResponse, ToolActivity } from "@sable/shared";
+import { ProviderNotReadyError, type ModelProvider, type RequestContext } from "../models/ModelProvider.js";
+import { withRetry } from "../infrastructure/retry.js";
 import type { Agent, AgentInput, AgentResult, AgentServices } from "./Agent.js";
 
 const MAX_TOOL_ROUNDS = 4;
@@ -42,6 +43,18 @@ export abstract class BaseAgent implements Agent {
     return result;
   }
 
+  /**
+   * A model completion that survives transient failures (a busy local model, a
+   * dropped connection). Retries with backoff, but never retries a fatal config
+   * error (missing key) or an aborted turn.
+   */
+  protected complete(provider: ModelProvider, req: ModelRequest, ctx: RequestContext): Promise<ModelResponse> {
+    return withRetry(() => provider.complete(req, ctx), {
+      attempts: 3,
+      shouldRetry: (err) => !(err instanceof ProviderNotReadyError) && !ctx.signal?.aborted,
+    });
+  }
+
   private async runWithTools(
     input: AgentInput,
     services: AgentServices,
@@ -55,7 +68,7 @@ export abstract class BaseAgent implements Agent {
     let content = "";
 
     for (let round = 0; round < MAX_TOOL_ROUNDS; round++) {
-      const resp = await provider.complete({ ...input.request, messages, tools: specs }, ctx);
+      const resp = await this.complete(provider, { ...input.request, messages, tools: specs }, ctx);
       if (resp.model) model = resp.model;
 
       if (resp.toolCalls && resp.toolCalls.length > 0) {
@@ -80,7 +93,7 @@ export abstract class BaseAgent implements Agent {
     }
 
     if (!content) {
-      const resp = await provider.complete({ ...input.request, messages }, ctx);
+      const resp = await this.complete(provider, { ...input.request, messages }, ctx);
       content = resp.content;
       if (resp.model) model = resp.model;
     }
@@ -111,7 +124,7 @@ export abstract class BaseAgent implements Agent {
       return { content, provider: provider.info.id, model, toolActivity: [] };
     }
 
-    const response = await provider.complete(input.request, ctx);
+    const response = await this.complete(provider, input.request, ctx);
     logger.info("agent.completed", { agent: this.id, provider: response.provider });
     return { content: response.content, provider: response.provider, model: response.model, toolActivity: [] };
   }

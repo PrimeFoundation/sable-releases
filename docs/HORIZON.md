@@ -96,7 +96,7 @@ Status legend: ✅ done · ◐ partial · ▶ next · ○ planned
 72. ◐ Structured logging + an in-app log viewer
 73. ✅ Health checks & self-diagnostics (Sentinel / self_check)
 74. ◐ Graceful degradation everywhere
-75. ▶ Retry & fallback logic for flaky operations
+75. ✅ Retry (exponential backoff) & fallback — model calls survive transient failures
 76. ○ Crash recovery & state restoration
 77. ○ Performance benchmarking
 78. ○ Resource-usage monitoring (CPU/GPU/mem)
