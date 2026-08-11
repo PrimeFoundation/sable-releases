@@ -11,6 +11,7 @@ export type View =
   | "tools"
   | "skills"
   | "system"
+  | "research"
   | "terminal";
 
 const ITEMS: { view: View; label: string; icon: IconName; ownerOnly?: boolean }[] = [
@@ -21,6 +22,8 @@ const ITEMS: { view: View; label: string; icon: IconName; ownerOnly?: boolean }[
   { view: "tools", label: "Tools", icon: "tools" },
   { view: "skills", label: "Skills", icon: "skills" },
   { view: "system", label: "System", icon: "system" },
+  // Aeon — the research intelligence. Owner-only.
+  { view: "research", label: "Research", icon: "research", ownerOnly: true },
   // Developer console — only the owner sees it.
   { view: "terminal", label: "Terminal", icon: "terminal", ownerOnly: true },
 ];

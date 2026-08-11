@@ -20,6 +20,7 @@ import { ToolsView } from "./views/ToolsView";
 import { SkillsView } from "./views/SkillsView";
 import { SystemView } from "./views/SystemView";
 import { TerminalView } from "./views/TerminalView";
+import { ResearchView } from "./views/ResearchView";
 
 export function App() {
   const s = useSable();
@@ -159,6 +160,17 @@ export function App() {
         )}
         {view === "terminal" && (s.activeProfile?.isOwner ?? false) && (
           <TerminalView lines={s.terminalLog} onClear={s.clearTerminal} />
+        )}
+        {view === "research" && (s.activeProfile?.isOwner ?? false) && (
+          <ResearchView
+            available={s.researchAvailable}
+            online={s.researchOnline}
+            missions={s.researchMissions}
+            reports={s.researchReports}
+            vault={s.vaultCounts}
+            busy={s.researchBusy}
+            onDispatch={s.dispatchResearch}
+          />
         )}
         {view === "tasks" && <TasksView tasks={s.tasks} />}
         {view === "agents" && <AgentsView agents={s.agents} />}

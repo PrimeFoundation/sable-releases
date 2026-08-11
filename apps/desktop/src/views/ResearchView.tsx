@@ -1,0 +1,149 @@
+import { useState } from "react";
+import type { ResearchMission, ResearchReport } from "@sable/core";
+
+interface Props {
+  available: boolean;
+  online: boolean;
+  missions: ResearchMission[];
+  reports: ResearchReport[];
+  vault: { sources: number; claims: number };
+  busy: boolean;
+  onDispatch: (input: { objective: string; question: string; depth?: number }) => Promise<ResearchReport | null>;
+}
+
+const STATUS_COLOR: Record<string, string> = {
+  done: "#3fb950",
+  researching: "#d29922",
+  queued: "var(--text-dim)",
+  needs_review: "var(--crimson-bright)",
+  blocked: "var(--crimson-bright)",
+};
+
+/**
+ * Aeon's console — dispatch research missions and browse the Knowledge Vault.
+ * Owner-only (gated in the nav): this is the window into Sable's brother
+ * intelligence. Phase 1 runs a dispatched mission immediately and shows the
+ * cited report; autonomous background research arrives in a later phase.
+ */
+export function ResearchView({ available, online, missions, reports, vault, busy, onDispatch }: Props) {
+  const [objective, setObjective] = useState("");
+  const [question, setQuestion] = useState("");
+  const [depth, setDepth] = useState(2);
+  const [msg, setMsg] = useState("");
+
+  const dispatch = async () => {
+    if (!question.trim()) return setMsg("Enter a question to research.");
+    setMsg("");
+    const report = await onDispatch({ objective: objective.trim() || question.trim(), question: question.trim(), depth });
+    if (!report) setMsg("Research couldn't complete — see the mission's status below.");
+    else {
+      setQuestion("");
+      setObjective("");
+    }
+  };
+
+  if (!available) {
+    return (
+      <>
+        <header className="work-head">
+          <span className="crumb">Research</span>
+          <span className="title">Aeon</span>
+        </header>
+        <p className="help" style={{ maxWidth: 560, margin: "16px 20px" }}>
+          Aeon needs the local embedder to run. Pull it once with{" "}
+          <span className="mono">ollama pull nomic-embed-text</span>, then restart.
+        </p>
+      </>
+    );
+  }
+
+  const reportFor = (missionId: string) => reports.find((r) => r.missionId === missionId);
+
+  return (
+    <>
+      <header className="work-head" style={{ flexWrap: "wrap", rowGap: 8 }}>
+        <span className="crumb">Research</span>
+        <span className="title">Aeon</span>
+        <span className="pill" title="Aeon's Knowledge Vault">
+          {vault.claims} claims · {vault.sources} sources
+        </span>
+        {!online && <span className="pill" style={{ color: "var(--crimson-bright)" }}>offline — web research unavailable</span>}
+      </header>
+
+      <div className="research-body">
+        <p className="help" style={{ maxWidth: 620, marginBottom: 12 }}>
+          Aeon is Sable's brother research intelligence. Dispatch a mission and it investigates across web
+          sources, synthesizes cited findings, and stores them in the Knowledge Vault with provenance and a
+          confidence — all on-device.
+        </p>
+
+        <div className="field" style={{ maxWidth: 620 }}>
+          <label>Question to research</label>
+          <input value={question} onChange={(e) => setQuestion(e.target.value)} placeholder="e.g. How does WebAssembly linear memory work?" />
+        </div>
+        <div className="field" style={{ maxWidth: 620 }}>
+          <label>Objective (optional)</label>
+          <input value={objective} onChange={(e) => setObjective(e.target.value)} placeholder="What should this accomplish?" />
+        </div>
+        <div style={{ display: "flex", gap: 10, alignItems: "center", flexWrap: "wrap" }}>
+          <label className="help" style={{ display: "flex", gap: 6, alignItems: "center" }}>
+            Depth
+            <select value={depth} onChange={(e) => setDepth(Number(e.target.value))} style={{ padding: "6px 8px" }}>
+              <option value={1}>1 · quick</option>
+              <option value={2}>2 · multi-source</option>
+              <option value={3}>3 · deep</option>
+              <option value={4}>4 · review</option>
+              <option value={5}>5 · extended</option>
+            </select>
+          </label>
+          <button className="btn primary" onClick={dispatch} disabled={busy || !online}>
+            {busy ? "Researching…" : "Dispatch research"}
+          </button>
+          {msg && <span className="help">{msg}</span>}
+        </div>
+
+        {missions.length > 0 && (
+          <div style={{ marginTop: 20 }}>
+            <div className="group-label">Missions</div>
+            {missions.map((m) => {
+              const r = reportFor(m.id);
+              return (
+                <div key={m.id} className="research-mission">
+                  <div className="research-mission-head">
+                    <span className="dot" style={{ background: STATUS_COLOR[m.status] ?? "var(--text-dim)" }} />
+                    <span className="research-q">{m.question}</span>
+                    <span className="research-status mono">{m.status}</span>
+                    {r && <span className="research-conf mono">{Math.round(r.confidence * 100)}%</span>}
+                  </div>
+                  {r && (
+                    <div className="research-report">
+                      <p className="research-conclusion">{r.conclusion}</p>
+                      {r.keyFindings.length > 0 && (
+                        <ul className="research-findings">
+                          {r.keyFindings.map((f, i) => (
+                            <li key={i}>{f}</li>
+                          ))}
+                        </ul>
+                      )}
+                      {r.uncertainty && <p className="help">Uncertainty: {r.uncertainty}</p>}
+                      {r.sources.length > 0 && (
+                        <div className="research-sources">
+                          {r.sources.map((s) => (
+                            <a key={s.id} className="research-source" href={s.url} target="_blank" rel="noreferrer" title={s.type}>
+                              {s.title}
+                            </a>
+                          ))}
+                        </div>
+                      )}
+                    </div>
+                  )}
+                  {!r && m.stoppedReason && <p className="help" style={{ marginLeft: 18 }}>{m.stoppedReason}</p>}
+                </div>
+              );
+            })}
+          </div>
+        )}
+      </div>
+    </>
+  );
+}

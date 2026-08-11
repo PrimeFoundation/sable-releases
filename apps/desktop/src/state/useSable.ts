@@ -14,6 +14,8 @@ import type {
   SentinelStatus,
   SystemStatus,
   Task,
+  ResearchMission,
+  ResearchReport,
 } from "@sable/core";
 
 export type PendingPermission = PermissionRequest & { resolve: (granted: boolean) => void };
@@ -50,6 +52,10 @@ function toastFor(type: string, payload: Record<string, unknown>): { message: st
       const msg = s("message");
       if (!msg) return null;
       return { message: msg, tone: (s("tone") as Toast["tone"]) ?? "info" };
+    }
+    case "RESEARCH_FINDING": {
+      const q = s("question");
+      return { message: `Aeon researched: ${q ?? "a question"}`, tone: "info" };
     }
     default:
       return null;
@@ -474,6 +480,32 @@ export function useSable() {
     [refreshKnowledge],
   );
 
+  // Aeon — the research intelligence (owner-only Research view).
+  const [researchAvailable] = useState(() => sable.researchAvailable());
+  const [researchOnline] = useState(() => sable.researchOnline());
+  const [researchMissions, setResearchMissions] = useState<ResearchMission[]>([]);
+  const [researchReports, setResearchReports] = useState<ResearchReport[]>([]);
+  const [vaultCounts, setVaultCounts] = useState<{ sources: number; claims: number }>({ sources: 0, claims: 0 });
+  const [researchBusy, setResearchBusy] = useState(false);
+  const refreshResearch = useCallback(() => {
+    setResearchMissions(sable.listResearchMissions());
+    setResearchReports(sable.listResearchReports());
+    setVaultCounts(sable.researchVaultCounts());
+  }, []);
+  const dispatchResearch = useCallback(
+    async (input: { objective: string; question: string; depth?: number }) => {
+      setResearchBusy(true);
+      try {
+        const res = await sable.dispatchResearch(input);
+        refreshResearch();
+        return res.report;
+      } finally {
+        setResearchBusy(false);
+      }
+    },
+    [refreshResearch],
+  );
+
   const searchConversations = useCallback((query: string) => sable.searchConversations(query), []);
 
   const exportAllData = useCallback(async () => {
@@ -714,6 +746,7 @@ export function useSable() {
         void refreshStatus();
       if (e.type === "MEMORY_STORED") void refreshMemories();
       if (e.type === "STATE_CHANGED") void refreshProfiles();
+      if (e.type.startsWith("RESEARCH")) refreshResearch();
       // MODEL_DELTA/STREAM_START already returned above, so this never runs per token.
       refreshTasks();
     });
@@ -744,6 +777,7 @@ export function useSable() {
       await refreshStatus();
       await refreshMemories();
       refreshKnowledge();
+      refreshResearch();
       setNative((await nativeInfo()) as NativeInfo | undefined);
       setReady(true);
     })();
@@ -766,6 +800,13 @@ export function useSable() {
     activity,
     terminalLog,
     clearTerminal,
+    researchAvailable,
+    researchOnline,
+    researchMissions,
+    researchReports,
+    vaultCounts,
+    researchBusy,
+    dispatchResearch,
     sending,
     streaming,
     memories,
