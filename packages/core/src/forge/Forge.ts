@@ -48,8 +48,18 @@ export interface GitInfo {
   clean: boolean;
 }
 
-/** The set of self-validation checks Sable may run against itself (Phase 2). */
-export type CheckName = "test" | "typecheck" | "build" | "lint";
+/** Source-tree self-validation checks (need the repo — dev, or the update pipeline). */
+export type SourceCheck = "test" | "typecheck" | "build" | "lint";
+/** Runtime health checks — always available, in-process, no source tree required. */
+export type RuntimeCheck = "provider" | "storage" | "vault" | "memory";
+/** Every self-check Sable may run against itself (source regressions + runtime health). */
+export type CheckName = SourceCheck | RuntimeCheck;
+
+/** True for the in-process runtime health checks (as opposed to source-tree checks). */
+export const RUNTIME_CHECKS: readonly RuntimeCheck[] = ["provider", "storage", "vault", "memory"];
+export function isRuntimeCheck(c: CheckName): c is RuntimeCheck {
+  return (RUNTIME_CHECKS as readonly string[]).includes(c);
+}
 
 /**
  * Result of running one whitelisted validation check. Non-destructive: it only

@@ -40,7 +40,8 @@ import {
   RunCheckTool,
   SelfCheckTool,
 } from "./forge/tools.js";
-import type { ForgeProvider } from "./forge/Forge.js";
+import type { ForgeProvider, CheckName, CheckResult, RuntimeCheck } from "./forge/Forge.js";
+import { RUNTIME_CHECKS, isRuntimeCheck } from "./forge/Forge.js";
 import type { SelfModifyProvider } from "./forge/SelfModifier.js";
 import type { EmbeddingProvider } from "./embeddings/EmbeddingProvider.js";
 import { Metrics, type MetricsSnapshot } from "./infrastructure/Metrics.js";
@@ -289,14 +290,23 @@ export class SableCore {
       );
     }
 
-    // The Sentinel: continuous self-monitoring. Available whenever Sable can run
-    // its own checks. It stays stopped until the owner turns it on (persisted).
-    const forgeRunCheck = options.forge?.runCheck;
-    if (forgeRunCheck) {
+    // The Sentinel: continuous self-monitoring — ALWAYS available. It runs in-process
+    // RUNTIME health checks (provider/storage/vault/memory) that need no source tree,
+    // so an installed build is genuinely monitored; when a source tree IS present
+    // (dev), it ALSO runs source checks (typecheck/test) for regression → self-repair.
+    // It stays stopped until the owner turns it on (persisted).
+    {
+      const forgeRunCheck = options.forge?.runCheck;
       const forgeGit = options.forge?.gitInfo;
+      const noSourceRunner: CheckResult = { check: "typecheck", ok: true, exitCode: 0, output: "no source runner", timedOut: false, durationMs: 0 };
       this.sentinel = new Sentinel(
         {
-          runCheck: (c) => forgeRunCheck(c),
+          runCheck: (c) =>
+            isRuntimeCheck(c)
+              ? this.runHealthCheck(c)
+              : forgeRunCheck
+                ? forgeRunCheck(c)
+                : Promise.resolve({ ...noSourceRunner, check: c }),
           // Change-awareness: a cheap token of code state (HEAD + working tree).
           // Present only if the host exposes git; without it the Sentinel just
           // checks every tick.
@@ -308,7 +318,12 @@ export class SableCore {
             : undefined,
         },
         this.events,
-        { checks: ["typecheck", "test"], onIssue: (issue) => this.onSentinelIssue(issue) },
+        {
+          // Runtime health always; source checks too when a repo runner exists
+          // (they skip cleanly in installed builds, so they never false-alarm).
+          checks: [...RUNTIME_CHECKS, ...(forgeRunCheck ? (["typecheck", "test"] as CheckName[]) : [])] as CheckName[],
+          onIssue: (issue) => this.onSentinelIssue(issue),
+        },
       );
     }
 
@@ -763,8 +778,75 @@ export class SableCore {
    * ships. Serialized via `repairing` so overlapping regressions don't stack
    * concurrent self-modifications.
    */
+  /**
+   * In-process RUNTIME health checks — no source tree required, so they give the
+   * Sentinel something real to monitor in an installed build (not just source
+   * checks that skip). Each returns a CheckResult so it slots into the Sentinel's
+   * existing rotation. Failures are surfaced as health/status, NOT sent to code
+   * self-repair (see onSentinelIssue).
+   */
+  private async runHealthCheck(check: RuntimeCheck): Promise<CheckResult> {
+    const started = now();
+    const done = (ok: boolean, output: string): CheckResult => ({
+      check,
+      ok,
+      exitCode: ok ? 0 : 1,
+      output,
+      timedOut: false,
+      durationMs: now() - started,
+    });
+    try {
+      switch (check) {
+        case "provider": {
+          let ready = false;
+          try {
+            ready = this.providers.active().isReady();
+          } catch {
+            ready = false;
+          }
+          return done(ready, ready ? `provider ${this.providers.active().info.label} ready` : "model provider not ready");
+        }
+        case "storage": {
+          const key = "meta:health:probe";
+          const token = `probe-${now()}`;
+          await this.storage.set(key, token);
+          const back = await this.storage.get<string>(key);
+          await this.storage.delete(key);
+          const ok = back === token;
+          return done(ok, ok ? "store read/write OK" : "store round-trip failed");
+        }
+        case "vault": {
+          if (!this.aeon) return done(true, "vault not initialized (no embedder) — n/a");
+          const c = this.aeon.vaultCounts();
+          const ok = !!c && c.claims >= 0 && c.sources >= 0;
+          return done(ok, ok ? `vault ${c.claims} claims · ${c.sources} sources` : "vault counts invalid");
+        }
+        case "memory": {
+          // Responsive if a preference read round-trips without throwing.
+          await this.memory.getPref("__health__", null);
+          return done(true, "memory responsive");
+        }
+      }
+    } catch (e) {
+      return done(false, `${check} check threw: ${String(e)}`);
+    }
+  }
+
+  /** Run every runtime health check once and report results (diagnostics + Guardians). */
+  async healthChecks(): Promise<{ check: RuntimeCheck; ok: boolean; detail: string }[]> {
+    const out: { check: RuntimeCheck; ok: boolean; detail: string }[] = [];
+    for (const c of RUNTIME_CHECKS) {
+      const r = await this.runHealthCheck(c);
+      out.push({ check: c, ok: r.ok, detail: r.output });
+    }
+    return out;
+  }
+
   private async onSentinelIssue(issue: DetectedIssue): Promise<void> {
     this.logger.warn("sentinel.regression", { check: issue.check, at: issue.at });
+    // Runtime health failures (provider down, disk, etc.) are monitoring signals,
+    // NOT code regressions — they must never trigger source self-repair.
+    if (isRuntimeCheck(issue.check)) return;
     if (!this.autoRepairEnabled || !this.autoRepair || this.repairing) return;
     // Safeguard: only auto-repair Sable's OWN committed, settled state. If the
     // working tree has uncommitted changes, a human is editing — Sable must never
