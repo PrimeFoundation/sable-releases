@@ -8,9 +8,11 @@
   "author": "Marcus Stokes",
   "scripts": {
     "dev": "vite",
+    "test": "vitest run",
     "build": "tsc --noEmit -p tsconfig.json && vite build",
     "preview": "vite preview",
     "icon": "node build/make-icon.mjs",
+    "stage-piper": "node build/stage-piper.mjs",
     "package": "npm run build && electron-builder",
     "package:dir": "npm run build && electron-builder --dir",
     "package:portable": "npm run package:dir; node build/finish-win.mjs"
@@ -48,6 +50,12 @@
     ],
     "asarUnpack": [
       "**/node_modules/pdfjs-dist/**"
+    ],
+    "extraResources": [
+      {
+        "from": "resources/piper",
+        "to": "piper"
+      }
     ],
     "win": {
       "target": [

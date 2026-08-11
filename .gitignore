@@ -14,6 +14,13 @@ build/
 !apps/desktop/build/
 !apps/desktop/build/**
 
+# Bundled Piper voice (native binary + DLLs + ~75MB model) — too large for git.
+# Staged into the installer via build/stage-piper.mjs; not tracked. The .gitkeep
+# and a README keep the folder + instructions in the repo.
+apps/desktop/resources/piper/*
+!apps/desktop/resources/piper/.gitkeep
+!apps/desktop/resources/piper/README.md
+
 # Environment & secrets — NEVER commit these
 .env
 .env.*

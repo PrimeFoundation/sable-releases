@@ -1,8 +1,11 @@
 import { app } from "electron";
 import { spawn } from "node:child_process";
+import { fileURLToPath } from "node:url";
 import fs from "node:fs";
 import path from "node:path";
 import os from "node:os";
+
+const __dirname = path.dirname(fileURLToPath(import.meta.url));
 
 /**
  * Local neural text-to-speech via Piper (https://github.com/rhasspy/piper) —
@@ -12,40 +15,72 @@ import os from "node:os";
  * fallback; Piper is the quality tier.
  *
  * Piper ships as a native binary plus per-voice model files (`<voice>.onnx` and
- * its `<voice>.onnx.json`). Because those are large and platform-specific we do
- * NOT bundle them in the repo — the app looks for them in a known folder (or an
- * env override) and, until they're present, simply reports unavailable so the
- * renderer falls back. A packaged build will bundle a default voice in its
- * resources; this same resolver finds it there too.
+ * its `<voice>.onnx.json`). A packaged build BUNDLES a default voice + the binary
+ * under resources/piper (see extraResources), so neural voice works the moment
+ * Sable is installed — no manual setup. The resolver searches, in order:
+ *   1. an explicit env override (dev / power users),
+ *   2. the user-data piper dir (voices the OWNER added themselves win),
+ *   3. the bundled resources dir (what ships with the app).
+ * If none has both the binary and a voice, it reports unavailable and the
+ * renderer falls back to the browser voice.
  */
 
-/** Where a dev drops piper + a voice model: %APPDATA%/Sable/piper (or ~/.config/Sable/piper). */
+/** User-data piper dir: voices the owner drops in themselves take precedence. */
+function userPiperDir(): string {
+  return path.join(app.getPath("userData"), "piper");
+}
+
+/** The piper dir shipped inside the app: resources/piper packaged, ../resources/piper in dev. */
+function bundledPiperDir(): string {
+  // Packaged: <app>/resources/piper (process.resourcesPath). Dev: apps/desktop/resources/piper.
+  return app.isPackaged
+    ? path.join(process.resourcesPath, "piper")
+    : path.join(__dirname, "..", "resources", "piper");
+}
+
+/** Candidate roots, highest precedence first. Env override → user dir → bundled. */
+function piperRoots(): string[] {
+  const roots: string[] = [];
+  if (process.env.SABLE_PIPER_DIR) roots.push(process.env.SABLE_PIPER_DIR);
+  roots.push(userPiperDir());
+  roots.push(bundledPiperDir());
+  return roots;
+}
+
+/** The active piper dir — the first candidate that actually holds the binary, else the user dir. */
 function piperDir(): string {
-  return process.env.SABLE_PIPER_DIR || path.join(app.getPath("userData"), "piper");
+  for (const r of piperRoots()) {
+    if (fs.existsSync(path.join(r, binName()))) return r;
+  }
+  return userPiperDir();
 }
 
 function binName(): string {
   return process.platform === "win32" ? "piper.exe" : "piper";
 }
 
-/** Resolve the piper executable: explicit env override, else <piperDir>/piper[.exe]. */
+/** Resolve the piper executable: env override, else the first root that has it. */
 function resolveBin(): string | null {
   const env = process.env.SABLE_PIPER_BIN;
   if (env && fs.existsSync(env)) return env;
-  const guess = path.join(piperDir(), binName());
-  return fs.existsSync(guess) ? guess : null;
+  for (const r of piperRoots()) {
+    const guess = path.join(r, binName());
+    if (fs.existsSync(guess)) return guess;
+  }
+  return null;
 }
 
-/** Resolve the voice model: env override, else the first *.onnx in <piperDir>. */
+/** Resolve the voice model: env override, else the first *.onnx across the roots. */
 function resolveVoice(): string | null {
   const env = process.env.SABLE_PIPER_VOICE;
   if (env && fs.existsSync(env)) return env;
-  const dir = piperDir();
-  try {
-    const onnx = fs.readdirSync(dir).filter((f) => f.toLowerCase().endsWith(".onnx")).sort();
-    if (onnx[0]) return path.join(dir, onnx[0]);
-  } catch {
-    /* dir doesn't exist yet */
+  for (const r of piperRoots()) {
+    try {
+      const onnx = fs.readdirSync(r).filter((f) => f.toLowerCase().endsWith(".onnx")).sort();
+      if (onnx[0]) return path.join(r, onnx[0]);
+    } catch {
+      /* dir doesn't exist yet — try the next root */
+    }
   }
   return null;
 }

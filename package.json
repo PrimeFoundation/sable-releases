@@ -15,7 +15,7 @@
     "package": "npm run package --workspace @sable/desktop",
     "package:dir": "npm run package:dir --workspace @sable/desktop",
     "icon": "npm run icon --workspace @sable/desktop",
-    "test": "npm run test --workspace @sable/core",
+    "test": "npm run test --workspace @sable/core && npm run test --workspace @sable/desktop",
     "test:integration": "node scripts/forge-integration.mjs",
     "demo:selfrepair": "node scripts/selfrepair-demo.mjs",
     "typecheck": "tsc -b packages/shared packages/core apps/desktop"

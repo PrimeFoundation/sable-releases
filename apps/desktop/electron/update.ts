@@ -1,6 +1,6 @@
 import { app } from "electron";
-import crypto from "node:crypto";
 import { log } from "./log.js";
+import { evaluateManifest, isSecureFeedUrl, type UpdateManifest } from "./updateVerify.js";
 
 /**
  * Update architecture — the FOUNDATION, deliberately inert.
@@ -48,19 +48,6 @@ function config(): UpdateConfig {
     feedUrl: env.SABLE_UPDATE_FEED || undefined,
     publicKey: env.SABLE_UPDATE_PUBKEY || undefined,
   };
-}
-
-/** The signed release manifest a feed serves. Signature covers the canonical body. */
-interface UpdateManifest {
-  version: string;
-  channel?: string;
-  notes?: string;
-  /** Download URL of the installer/artifact (used only once apply is implemented). */
-  artifactUrl?: string;
-  /** Minimum data-schema version this build understands — a downgrade guard. */
-  minSchema?: number;
-  /** Base64 signature over the canonical manifest body (all fields except this one). */
-  signature: string;
 }
 
 export type UpdateState =
@@ -112,39 +99,6 @@ export function updateStatus(): UpdateStatus {
   };
 }
 
-/** Compare two dotted numeric versions. Returns >0 if a>b, <0 if a<b, 0 if equal. */
-function compareVersions(a: string, b: string): number {
-  const pa = a.split(".").map((n) => parseInt(n, 10) || 0);
-  const pb = b.split(".").map((n) => parseInt(n, 10) || 0);
-  for (let i = 0; i < Math.max(pa.length, pb.length); i++) {
-    const d = (pa[i] ?? 0) - (pb[i] ?? 0);
-    if (d !== 0) return d;
-  }
-  return 0;
-}
-
-/** Canonical bytes the signature covers: manifest minus the signature field, stable key order. */
-function canonicalBody(m: UpdateManifest): string {
-  const { signature: _sig, ...body } = m;
-  const ordered: Record<string, unknown> = {};
-  for (const k of Object.keys(body).sort()) ordered[k] = (body as Record<string, unknown>)[k];
-  return JSON.stringify(ordered);
-}
-
-function verifyManifest(m: UpdateManifest, publicKeyB64: string): boolean {
-  try {
-    const key = crypto.createPublicKey({
-      key: Buffer.from(publicKeyB64, "base64"),
-      format: "der",
-      type: "spki",
-    });
-    return crypto.verify(null, Buffer.from(canonicalBody(m)), key, Buffer.from(m.signature, "base64"));
-  } catch (e) {
-    log("WARN", "update signature verify threw", String(e));
-    return false;
-  }
-}
-
 /**
  * Manual, owner-gated, READ-ONLY update check. Reports whether a newer signed
  * version exists. Never downloads, never applies. Returns a disabled status
@@ -169,24 +123,37 @@ export async function checkForUpdates(): Promise<UpdateStatus> {
   lastError = undefined;
   try {
     // Enforce HTTPS — an update manifest must never be fetched over plaintext.
-    if (!/^https:\/\//i.test(c.feedUrl)) throw new Error("update feed must be https");
+    if (!isSecureFeedUrl(c.feedUrl)) throw new Error("update feed must be https");
     const res = await fetch(c.feedUrl, { redirect: "error" });
     if (!res.ok) throw new Error(`feed responded ${res.status}`);
     const manifest = (await res.json()) as UpdateManifest;
 
-    if (!verifyManifest(manifest, c.publicKey)) throw new Error("manifest signature did not verify — refusing");
-    if (manifest.channel && manifest.channel !== c.channel) {
-      lastState = "up-to-date"; // manifest is for a different channel
-      lastCheck = Date.now();
-      return updateStatus();
+    // All trust decisions live in the pure, tested verifier. Anything not
+    // explicitly trusted is refused — unsigned, wrong-key, tampered, or malformed.
+    const verdict = evaluateManifest({
+      manifest,
+      currentVersion: app.getVersion(),
+      channel: c.channel,
+      publicKey: c.publicKey,
+    });
+    lastCheck = Date.now();
+
+    if (!verdict.trusted) {
+      // A channel mismatch is benign (not for us); anything else is a trust failure.
+      if (verdict.reason.startsWith("manifest channel")) {
+        lastState = "up-to-date";
+        availableVersion = undefined;
+        availableNotes = undefined;
+        return updateStatus();
+      }
+      throw new Error(`refusing update: ${verdict.reason}`);
     }
 
-    lastCheck = Date.now();
-    if (compareVersions(manifest.version, app.getVersion()) > 0) {
+    if (verdict.newer) {
       lastState = "available";
-      availableVersion = manifest.version;
-      availableNotes = manifest.notes;
-      log("INFO", "update available (not downloaded)", { version: manifest.version, current: app.getVersion() });
+      availableVersion = verdict.version;
+      availableNotes = verdict.manifest.notes;
+      log("INFO", "update available (not downloaded)", { version: verdict.version, current: app.getVersion() });
     } else {
       lastState = "up-to-date";
       availableVersion = undefined;
