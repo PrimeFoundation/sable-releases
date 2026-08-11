@@ -74,6 +74,43 @@ export interface ActivityItem {
   label: string;
 }
 
+export type TerminalLevel = "info" | "success" | "warn" | "error";
+export interface TerminalLine {
+  id: number;
+  time: number;
+  type: SableEvent["type"];
+  level: TerminalLevel;
+  detail: string;
+}
+
+/** Severity of a raw event, for colorizing the developer terminal. */
+function terminalLevel(type: SableEvent["type"]): TerminalLevel {
+  if (type === "ERROR" || type === "TOOL_FAILED" || type === "SENTINEL_ISSUE" || type === "DEPLOY_ROLLED_BACK" || type === "SELF_MOD_REVERTED")
+    return "error";
+  if (type === "PERMISSION_REQUESTED" || type === "DEPLOY_REJECTED" || type === "SELF_MOD_REJECTED")
+    return "warn";
+  if (type === "TOOL_COMPLETED" || type === "MODEL_RESPONSE" || type === "DEPLOY_APPLIED" || type === "AUTO_REPAIR_DONE")
+    return "success";
+  return "info";
+}
+
+/** Compact one event's payload into a single terminal line (bounded length). */
+function terminalDetail(e: SableEvent): string {
+  const p = e.payload as Record<string, unknown> | undefined;
+  if (!p || typeof p !== "object") return "";
+  try {
+    const parts = Object.entries(p)
+      .filter(([, v]) => v != null && typeof v !== "object")
+      .map(([k, v]) => `${k}=${String(v)}`);
+    const s = parts.join(" ");
+    return s.length > 240 ? s.slice(0, 240) + "…" : s;
+  } catch {
+    return "";
+  }
+}
+
+let terminalCounter = 0;
+
 export interface NativeInfo {
   appVersion: string;
   electron: string;
@@ -92,6 +129,8 @@ export function useSable() {
   const [messages, setMessages] = useState<Message[]>([]);
   const [status, setStatus] = useState<SystemStatus | null>(null);
   const [activity, setActivity] = useState<ActivityItem[]>([]);
+  const [terminalLog, setTerminalLog] = useState<TerminalLine[]>([]);
+  const clearTerminal = useCallback(() => setTerminalLog([]), []);
   const [sending, setSending] = useState(false);
   const [streaming, setStreaming] = useState<{ messageId: string; content: string } | null>(null);
   const [memories, setMemories] = useState<MemoryEntry[]>([]);
@@ -629,6 +668,17 @@ export function useSable() {
         };
         return [item, ...prev].slice(0, 60);
       });
+      // Developer terminal: a fuller, chronological record (owner-only view).
+      setTerminalLog((prev) => {
+        const line: TerminalLine = {
+          id: ++terminalCounter,
+          time: e.timestamp,
+          type: e.type,
+          level: terminalLevel(e.type),
+          detail: terminalDetail(e),
+        };
+        return [...prev, line].slice(-600);
+      });
       if (e.type === "STATE_CHANGED" || e.type === "MEMORY_STORED" || e.type.startsWith("TOOL"))
         void refreshStatus();
       if (e.type === "MEMORY_STORED") void refreshMemories();
@@ -636,6 +686,17 @@ export function useSable() {
       // MODEL_DELTA/STREAM_START already returned above, so this never runs per token.
       refreshTasks();
     });
+
+    // Seed the terminal with any events already recorded before this subscription.
+    setTerminalLog(
+      sable.events.history().map((e) => ({
+        id: ++terminalCounter,
+        time: e.timestamp,
+        type: e.type,
+        level: terminalLevel(e.type),
+        detail: terminalDetail(e),
+      })),
+    );
 
     (async () => {
       await sable.init();
@@ -672,6 +733,8 @@ export function useSable() {
     messages,
     status,
     activity,
+    terminalLog,
+    clearTerminal,
     sending,
     streaming,
     memories,

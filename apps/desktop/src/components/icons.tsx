@@ -34,6 +34,7 @@ type IconName =
   | "tools"
   | "skills"
   | "system"
+  | "terminal"
   | "search"
   | "mic"
   | "send"
@@ -63,6 +64,7 @@ const P: Record<IconName, JSX.Element> = {
     </>
   ),
   tools: <path d="M14.5 6.5a3.5 3.5 0 00-4.8 4.6L4 17l3 3 5.9-5.7a3.5 3.5 0 004.6-4.8l-2.5 2.5-2-2 2.5-2.5z" />,
+  terminal: <path d="M3 5h18v14H3zM6 9l3 3-3 3M13 15h4" />,
   skills: <path d="M12 3l2 5 5 2-5 2-2 5-2-5-5-2 5-2 2-5zM19 14l1 2.5L22.5 18 20 19l-1 2.5L18 19l-2.5-1L18 16.5 19 14z" />,
   system: (
     <>

@@ -1987,6 +1987,46 @@ textarea {
   text-align: center;
 }
 
+/* ---- developer terminal ---- */
+.terminal-body {
+  flex: 1;
+  overflow-y: auto;
+  margin: 12px 20px 16px;
+  padding: 12px 14px;
+  background: #08090b;
+  border: 1px solid var(--line-2);
+  border-radius: var(--r);
+  font-family: ui-monospace, "Cascadia Code", "Consolas", monospace;
+  font-size: 12px;
+  line-height: 1.55;
+}
+.terminal-line {
+  display: flex;
+  gap: 10px;
+  white-space: pre-wrap;
+  word-break: break-word;
+  padding: 1px 0;
+}
+.terminal-line:hover {
+  background: rgba(255, 255, 255, 0.03);
+}
+.terminal-time {
+  color: #4b5058;
+  flex-shrink: 0;
+}
+.terminal-type {
+  flex-shrink: 0;
+  font-weight: 600;
+  min-width: 150px;
+}
+.terminal-detail {
+  color: var(--text-dim);
+}
+.terminal-empty {
+  color: #4b5058;
+  padding: 8px 2px;
+}
+
 /* ---- crash ---- */
 .crash {
   height: 100%;

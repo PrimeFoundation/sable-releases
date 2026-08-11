@@ -111,7 +111,10 @@ export class SelfCheckTool implements Tool<{ checks?: CheckName[] }> {
     "Run Sable's systems check on itself: typecheck, tests, and build, plus repo state. Reports overall " +
     "health and any detected failures (a failing test or type error is a detected bug). Use to answer " +
     "'are you healthy?' or to find what's currently broken before diagnosing it.";
-  permissions = [Permission.EXECUTE, Permission.SELF_INSPECT];
+  // Whitelisted, non-destructive validation (typecheck/tests/build) — a form of
+  // self-inspection, not arbitrary execution. Auto-granted so background health
+  // monitoring never prompts. The main process still whitelists which checks run.
+  permissions = [Permission.SELF_INSPECT];
   schema = z.object({ checks: z.array(z.enum(CHECKS)).optional() });
   constructor(private readonly forge: ForgeProvider) {}
   async execute(input: { checks?: CheckName[] }): Promise<ToolResult> {
@@ -153,9 +156,10 @@ export class RunCheckTool implements Tool<{ check: CheckName }> {
   description =
     "Run one of Sable's own validation checks against itself: test | typecheck | build | lint. " +
     "Non-destructive (runs the repo's npm script only). Use to verify Sable is healthy or to diagnose a problem.";
-  // Running a process is EXECUTE; doing it to Sable itself is also SELF_INSPECT.
-  // Both must be approved — ability is never authorization.
-  permissions = [Permission.EXECUTE, Permission.SELF_INSPECT];
+  // Whitelisted, non-destructive validation — self-inspection, not arbitrary
+  // execution. Auto-granted (see DEFAULT_POLICY); the main process whitelists
+  // exactly which npm scripts may run, so this can't become a code-exec hole.
+  permissions = [Permission.SELF_INSPECT];
   schema = z.object({ check: z.enum(CHECKS) });
   constructor(private readonly forge: ForgeProvider) {}
   async execute(input: { check: CheckName }): Promise<ToolResult> {

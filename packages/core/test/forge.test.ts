@@ -50,9 +50,13 @@ const forge: ForgeProvider = {
   },
 };
 
-function registry(broker = { async request() { return true; } }) {
+function registry(
+  broker = { async request() { return true; } },
+  policyOverride?: Partial<Record<Permission, "granted" | "denied" | "prompt">>,
+) {
   const events = new EventBus();
   const pm = new PermissionManager(events, broker);
+  if (policyOverride) pm.setPolicy(policyOverride);
   return new ToolRegistry(events, pm);
 }
 
@@ -83,8 +87,9 @@ describe("Forge Phase 1 tools", () => {
     expect((r.data as { content: string }).content).toMatch(/MemorySystem/);
   });
 
-  it("are denied without SELF_INSPECT approval (ability != authorization)", async () => {
-    const reg = registry(new DenyByDefaultBroker());
+  it("are denied when SELF_INSPECT is gated and approval is refused (ability != authorization)", async () => {
+    // Default policy auto-grants inspection; under a stricter policy the gate still bites.
+    const reg = registry(new DenyByDefaultBroker(), { [Permission.SELF_INSPECT]: "prompt" });
     reg.register(new InspectProjectTool(forge));
     const res = await reg.execute("inspect_project", {});
     expect(res.ok).toBe(false);
@@ -93,12 +98,11 @@ describe("Forge Phase 1 tools", () => {
 });
 
 describe("Forge Phase 2 developer-awareness tools", () => {
-  it("history and diff require SELF_INSPECT; run_check requires EXECUTE + SELF_INSPECT", () => {
+  it("history, diff, and run_check require SELF_INSPECT (whitelisted, non-destructive)", () => {
     expect(new InspectHistoryTool(forge).permissions).toEqual([Permission.SELF_INSPECT]);
     expect(new ReadDiffTool(forge).permissions).toEqual([Permission.SELF_INSPECT]);
-    const rc = new RunCheckTool(forge).permissions;
-    expect(rc).toContain(Permission.EXECUTE);
-    expect(rc).toContain(Permission.SELF_INSPECT);
+    // run_check is whitelisted validation, not arbitrary execution — SELF_INSPECT only.
+    expect(new RunCheckTool(forge).permissions).toEqual([Permission.SELF_INSPECT]);
   });
 
   it("inspect_history and read_diff return data when permitted", async () => {
@@ -129,8 +133,8 @@ describe("Forge Phase 2 developer-awareness tools", () => {
     expect(r.ok).toBe(false);
   });
 
-  it("run_check is denied without EXECUTE approval", async () => {
-    const reg = registry(new DenyByDefaultBroker());
+  it("run_check is denied when SELF_INSPECT is gated and approval is refused", async () => {
+    const reg = registry(new DenyByDefaultBroker(), { [Permission.SELF_INSPECT]: "prompt" });
     reg.register(new RunCheckTool(forge));
     const r = await reg.execute("run_check", { check: "test" });
     expect(r.ok).toBe(false);
@@ -153,10 +157,8 @@ describe("Forge Phase 2 developer-awareness tools", () => {
 });
 
 describe("Forge systems check (self_check)", () => {
-  it("requires EXECUTE + SELF_INSPECT", () => {
-    const p = new SelfCheckTool(forge).permissions;
-    expect(p).toContain(Permission.EXECUTE);
-    expect(p).toContain(Permission.SELF_INSPECT);
+  it("requires SELF_INSPECT (whitelisted, non-destructive validation)", () => {
+    expect(new SelfCheckTool(forge).permissions).toEqual([Permission.SELF_INSPECT]);
   });
 
   it("reports healthy when every check passes", async () => {

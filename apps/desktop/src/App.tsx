@@ -19,6 +19,7 @@ import { AgentsView } from "./views/AgentsView";
 import { ToolsView } from "./views/ToolsView";
 import { SkillsView } from "./views/SkillsView";
 import { SystemView } from "./views/SystemView";
+import { TerminalView } from "./views/TerminalView";
 
 export function App() {
   const s = useSable();
@@ -115,6 +116,7 @@ export function App() {
         conversations={s.conversations}
         activeId={s.activeId}
         counts={{ tools: s.tools.length, agents: s.agents.length, skills: s.skills.length }}
+        isOwner={s.activeProfile?.isOwner ?? false}
         onNavigate={setView}
         onNewSession={newSession}
         onOpenSession={openSession}
@@ -154,6 +156,9 @@ export function App() {
             onDelete={s.deleteConversation}
             onSearch={s.searchConversations}
           />
+        )}
+        {view === "terminal" && (s.activeProfile?.isOwner ?? false) && (
+          <TerminalView lines={s.terminalLog} onClear={s.clearTerminal} />
         )}
         {view === "tasks" && <TasksView tasks={s.tasks} />}
         {view === "agents" && <AgentsView agents={s.agents} />}

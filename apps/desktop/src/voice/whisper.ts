@@ -20,7 +20,7 @@ export function isWhisperSupported(): boolean {
 let cachedTranscriber: ((audio: Float32Array) => Promise<{ text: string }>) | null = null;
 
 const SILENCE_RMS = 0.006; // below this = silence (more sensitive for close mics)
-const SILENCE_HANG_S = 0.6; // silence this long ends an utterance
+const SILENCE_HANG_S = 0.5; // silence this long ends an utterance (lower = snappier reply)
 const MIN_UTTERANCE_S = 0.3; // ignore blips shorter than this
 // While Sable is speaking we keep listening for barge-in, but with a higher gate
 // (so residual speaker audio doesn't trigger) and a minimum voiced run before we

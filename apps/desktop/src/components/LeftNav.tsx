@@ -10,9 +10,10 @@ export type View =
   | "agents"
   | "tools"
   | "skills"
-  | "system";
+  | "system"
+  | "terminal";
 
-const ITEMS: { view: View; label: string; icon: IconName }[] = [
+const ITEMS: { view: View; label: string; icon: IconName; ownerOnly?: boolean }[] = [
   { view: "home", label: "Home", icon: "home" },
   { view: "sessions", label: "Sessions", icon: "sessions" },
   { view: "tasks", label: "Tasks", icon: "tasks" },
@@ -20,6 +21,8 @@ const ITEMS: { view: View; label: string; icon: IconName }[] = [
   { view: "tools", label: "Tools", icon: "tools" },
   { view: "skills", label: "Skills", icon: "skills" },
   { view: "system", label: "System", icon: "system" },
+  // Developer console — only the owner sees it.
+  { view: "terminal", label: "Terminal", icon: "terminal", ownerOnly: true },
 ];
 
 interface Props {
@@ -31,6 +34,7 @@ interface Props {
   conversations: Conversation[];
   activeId: string | null;
   counts: { tools: number; agents: number; skills: number };
+  isOwner: boolean;
   onNavigate: (v: View) => void;
   onNewSession: () => void;
   onOpenSession: (id: string) => void;
@@ -46,6 +50,7 @@ export function LeftNav({
   conversations,
   activeId,
   counts,
+  isOwner,
   onNavigate,
   onNewSession,
   onOpenSession,
@@ -77,7 +82,7 @@ export function LeftNav({
       </button>
 
       <div className="nav-section">
-        {ITEMS.map((it) => {
+        {ITEMS.filter((it) => !it.ownerOnly || isOwner).map((it) => {
           const c = countFor(it.view);
           const active = view === it.view || (it.view === "sessions" && view === "session");
           return (

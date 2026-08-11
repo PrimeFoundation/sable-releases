@@ -25,9 +25,14 @@ export const DEFAULT_POLICY: PermissionPolicy = {
   [Permission.MODIFY]: "prompt",
   [Permission.EXECUTE]: "prompt",
   [Permission.EXTERNAL_ACTION]: "prompt",
-  // Self-engineering: even reading own source is opt-in; changing itself is
-  // strongly gated. None of these are ever auto-granted.
-  [Permission.SELF_INSPECT]: "prompt",
+  // Self-engineering. Sable is meant to be MOSTLY AUTONOMOUS, so reading its own
+  // source and running whitelisted, non-destructive self-checks (typecheck /
+  // tests / build) is auto-granted — those have no side effects and were the
+  // source of needless "approve this self-check?" prompts during background
+  // monitoring. Anything that CHANGES the system — modifying its own code,
+  // extending/improving itself, deploying — stays strongly gated. Ability is
+  // never authorization.
+  [Permission.SELF_INSPECT]: "granted",
   [Permission.SELF_MODIFY]: "prompt",
   [Permission.SELF_EXTEND]: "prompt",
   [Permission.SELF_IMPROVE]: "prompt",
