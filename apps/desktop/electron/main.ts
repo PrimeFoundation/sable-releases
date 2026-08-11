@@ -7,6 +7,7 @@ import * as forge from "./forge.js";
 import * as selfmod from "./selfmod.js";
 import { storeGet, storeSet, storeDelete, storeKeys, storePath } from "./store.js";
 import { ttsStatus, synthesize } from "./tts.js";
+import { extractPdf } from "./pdf.js";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 
@@ -164,6 +165,10 @@ ipcMain.handle("forge:selfmod:deploy", (_e, branch: string) => selfmod.deployBra
 // a piper binary + voice model are present, so the UI can fall back gracefully.
 ipcMain.handle("tts:status", () => ttsStatus());
 ipcMain.handle("tts:synthesize", (_e, text: string, opts?: { rate?: number }) => synthesize(text, opts));
+
+// PDF text extraction (main-process, local). The renderer sends bytes; we return
+// plain text it can ingest into the knowledge base.
+ipcMain.handle("pdf:extract", (_e, base64: string) => extractPdf(base64));
 
 // Vision: capture the primary screen as raw base64 PNG for a multimodal model.
 // Local only — the image goes to the on-device model, never off the machine.

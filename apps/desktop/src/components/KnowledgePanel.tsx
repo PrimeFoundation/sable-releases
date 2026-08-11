@@ -35,6 +35,27 @@ export function KnowledgePanel({ available, docs, onIngest, onRemove }: Props) {
   };
 
   const onFile = async (file: File) => {
+    // PDFs are extracted to text in the main process; text/markdown read directly.
+    if (/\.pdf$/i.test(file.name) || file.type === "application/pdf") {
+      const reader = window.sableNative?.readPdf;
+      if (!reader) return setMsg("PDF reading isn't available in this build.");
+      setBusy(true);
+      setMsg("Reading PDF…");
+      try {
+        const buf = await file.arrayBuffer();
+        let bin = "";
+        const bytes = new Uint8Array(buf);
+        for (let i = 0; i < bytes.length; i++) bin += String.fromCharCode(bytes[i]!);
+        const res = await reader(btoa(bin));
+        if (!res.ok || !res.text) return setMsg(res.error ?? "Couldn't extract text from that PDF.");
+        await ingest(file.name, res.text);
+      } catch (e) {
+        setMsg(e instanceof Error ? e.message : "PDF read failed.");
+      } finally {
+        setBusy(false);
+      }
+      return;
+    }
     const body = await file.text();
     await ingest(file.name, body);
   };
@@ -57,7 +78,7 @@ export function KnowledgePanel({ available, docs, onIngest, onRemove }: Props) {
       <p className="help" style={{ maxWidth: 560, marginBottom: 12 }}>
         Add your own documents and Sable automatically grounds its answers in them, with numbered
         citations — no need to ask it to search. Everything stays on-device. Paste text or pick a{" "}
-        <span className="mono">.txt</span>/<span className="mono">.md</span> file.
+        <span className="mono">.txt</span>/<span className="mono">.md</span>/<span className="mono">.pdf</span> file.
       </p>
 
       <div className="field" style={{ maxWidth: 560 }}>
@@ -94,7 +115,7 @@ export function KnowledgePanel({ available, docs, onIngest, onRemove }: Props) {
         <input
           ref={fileRef}
           type="file"
-          accept=".txt,.md,.markdown,.text,text/plain"
+          accept=".txt,.md,.markdown,.text,.pdf,text/plain,application/pdf"
           style={{ display: "none" }}
           onChange={(e) => {
             const f = e.target.files?.[0];

@@ -27,7 +27,9 @@ export default defineConfig({
     electron({
       main: {
         entry: "electron/main.ts",
-        vite: { build: { outDir: "dist-electron", rollupOptions: { external: ["electron"] } } },
+        // pdfjs-dist is loaded from node_modules at runtime (not bundled) — its
+        // legacy build runs in the Node main process for PDF text extraction.
+        vite: { build: { outDir: "dist-electron", rollupOptions: { external: ["electron", /^pdfjs-dist/] } } },
       },
       preload: {
         input: "electron/preload.ts",

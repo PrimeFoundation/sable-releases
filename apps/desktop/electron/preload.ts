@@ -45,6 +45,8 @@ export interface SableNative {
     status(): Promise<{ engine: "piper"; available: boolean; voice?: string; dir: string; detail?: string; speakers?: number }>;
     synthesize(text: string, opts?: { rate?: number; speaker?: number }): Promise<{ ok: boolean; wav?: string; error?: string }>;
   };
+  /** Extract text from a PDF (base64) in the main process for ingestion. Fully local. */
+  readPdf(base64: string): Promise<{ ok: boolean; text?: string; pages?: number; error?: string }>;
   /**
    * Persistent, origin-independent key/value store (owner identity + durable
    * state). Backed by a file in the OS user-data dir, so it survives dev port
@@ -95,6 +97,7 @@ const api: SableNative = {
     status: () => ipcRenderer.invoke("tts:status"),
     synthesize: (text, opts) => ipcRenderer.invoke("tts:synthesize", text, opts),
   },
+  readPdf: (base64) => ipcRenderer.invoke("pdf:extract", base64),
   store: {
     get: (key) => ipcRenderer.invoke("store:get", key),
     set: (key, value) => ipcRenderer.invoke("store:set", key, value),

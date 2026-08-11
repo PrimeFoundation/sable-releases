@@ -14,7 +14,8 @@
   "dependencies": {
     "@huggingface/transformers": "^3.3.3",
     "@sable/core": "*",
-    "@sable/shared": "*"
+    "@sable/shared": "*",
+    "pdfjs-dist": "^4.10.38"
   },
   "devDependencies": {
     "@types/react": "^18.3.12",
