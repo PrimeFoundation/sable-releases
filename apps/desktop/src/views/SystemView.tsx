@@ -1,6 +1,7 @@
 import { useState } from "react";
 import type { IdentitySummary, ProviderId, SentinelStatus, SystemStatus } from "@sable/core";
 import type { NativeInfo, SelfModEvent } from "../state/useSable";
+import { KnowledgePanel } from "../components/KnowledgePanel";
 
 const PROVIDERS: { id: ProviderId; label: string; note: string }[] = [
   { id: "ollama", label: "Local · Ollama (recommended)", note: "Private on-device model. No key, no cost, fully offline." },
@@ -31,6 +32,10 @@ interface Props {
   onToggleSentinel: (on: boolean) => void;
   autoRepairEnabled: boolean;
   onToggleAutoRepair: (on: boolean) => Promise<void>;
+  knowledgeAvailable: boolean;
+  knowledgeDocs: string[];
+  onIngestDocument: (docId: string, text: string) => Promise<number>;
+  onRemoveDocument: (docId: string) => Promise<void>;
 }
 
 function fmtDate(t: number): string {
@@ -88,6 +93,10 @@ export function SystemView({
   onToggleSentinel,
   autoRepairEnabled,
   onToggleAutoRepair,
+  knowledgeAvailable,
+  knowledgeDocs,
+  onIngestDocument,
+  onRemoveDocument,
 }: Props) {
   const current = (status?.model.provider ?? "mock") as ProviderId;
   const [provider, setProvider] = useState<ProviderId>(current);
@@ -335,6 +344,13 @@ export function SystemView({
               </button>
             )}
           </div>
+
+          <KnowledgePanel
+            available={knowledgeAvailable}
+            docs={knowledgeDocs}
+            onIngest={onIngestDocument}
+            onRemove={onRemoveDocument}
+          />
 
           <div className="group-label">Behavior</div>
           <div className="kv">

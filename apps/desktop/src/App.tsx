@@ -142,6 +142,10 @@ export function App() {
             onToggleSentinel={s.toggleSentinel}
             autoRepairEnabled={s.autoRepairEnabled}
             onToggleAutoRepair={s.toggleAutoRepair}
+            knowledgeAvailable={s.knowledgeAvailable}
+            knowledgeDocs={s.knowledgeDocs}
+            onIngestDocument={s.ingestDocument}
+            onRemoveDocument={s.removeDocument}
           />
         )}
         </ErrorBoundary>

@@ -273,6 +273,29 @@ export function useSable() {
     setAutoRepairEnabled(sable.isAutoRepairEnabled());
   }, []);
 
+  // Knowledge base (RAG): ingest/list/remove the user's documents.
+  const [knowledgeAvailable, setKnowledgeAvailable] = useState(false);
+  const [knowledgeDocs, setKnowledgeDocs] = useState<string[]>([]);
+  const refreshKnowledge = useCallback(() => {
+    setKnowledgeAvailable(sable.knowledgeAvailable());
+    setKnowledgeDocs(sable.knowledgeDocs());
+  }, []);
+  const ingestDocument = useCallback(
+    async (docId: string, text: string) => {
+      const n = await sable.ingestDocument(docId, text, { source: docId });
+      refreshKnowledge();
+      return n;
+    },
+    [refreshKnowledge],
+  );
+  const removeDocument = useCallback(
+    async (docId: string) => {
+      await sable.removeDocument(docId);
+      refreshKnowledge();
+    },
+    [refreshKnowledge],
+  );
+
   const refreshConversations = useCallback(async () => {
     setConversations(await sable.listConversations());
   }, []);
@@ -454,6 +477,7 @@ export function useSable() {
       await openConversation(list[0]!.id);
       await refreshStatus();
       await refreshMemories();
+      refreshKnowledge();
       setNative((await nativeInfo()) as NativeInfo | undefined);
       setReady(true);
     })();
@@ -502,6 +526,10 @@ export function useSable() {
     toggleSentinel,
     autoRepairEnabled,
     toggleAutoRepair,
+    knowledgeAvailable,
+    knowledgeDocs,
+    ingestDocument,
+    removeDocument,
     tasks,
     profiles,
     activeProfile,
