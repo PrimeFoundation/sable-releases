@@ -90,7 +90,7 @@ export class MemoryReflector {
 
       let learned = 0;
       for (const item of extracted) {
-        if (await this.memory.addMemory(item.text, { category: item.category, visibility: item.visibility, profileId })) {
+        if (await this.memory.addMemory(item.text, { category: item.category, visibility: item.visibility, profileId, source: "reflection" })) {
           learned++;
           this.events.emit(
             "MEMORY_STORED",

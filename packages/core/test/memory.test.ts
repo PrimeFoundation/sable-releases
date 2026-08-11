@@ -64,6 +64,34 @@ describe("MemorySystem", () => {
     expect(entries[0]?.category).toBe("preference");
   });
 
+  it("reinforces exact and near-duplicate facts instead of duplicating", async () => {
+    const m = mem();
+    expect(await m.addMemory("Marcus loves cheeseburgers")).toBe(true);
+    // near-duplicate (word-bounded containment) → reinforce, not add
+    expect(await m.addMemory("loves cheeseburgers")).toBe(false);
+    // exact → reinforce
+    expect(await m.addMemory("Marcus loves cheeseburgers")).toBe(false);
+    const entries = await m.listMemories();
+    expect(entries.length).toBe(1);
+    expect(entries[0]?.strength).toBe(3); // observed three times
+    expect(entries[0]?.text).toBe("Marcus loves cheeseburgers"); // kept the longer phrasing
+  });
+
+  it("does not over-merge distinct facts that merely share a prefix", async () => {
+    const m = mem();
+    for (let i = 0; i < 50; i++) await m.addMemory(`reminder number ${i}`);
+    expect(await m.memoryCount()).toBe(50); // "…1" must not swallow "…10"
+  });
+
+  it("records provenance (source) on new memories", async () => {
+    const m = mem();
+    await m.addMemory("Prefers dark mode", { source: "reflection", sourceRef: "conv_1" });
+    const e = (await m.listMemories())[0];
+    expect(e?.source).toBe("reflection");
+    expect(e?.sourceRef).toBe("conv_1");
+    expect(e?.strength).toBe(1);
+  });
+
   it("deletes conversations and reports stats", async () => {
     const m = mem();
     const c = await m.create();

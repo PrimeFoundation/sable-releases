@@ -151,6 +151,7 @@ export class SableCore {
           category,
           profileId: this.activeProfile.id,
           visibility: classifyVisibility(text),
+          source: "conversation",
         }),
       ),
     );
@@ -654,6 +655,7 @@ export class SableCore {
           category: cmd.category ?? "fact",
           profileId: this.activeProfile.id,
           visibility: classifyVisibility(cmd.args),
+          source: "admin",
         });
         return added
           ? `🧠 Remembered${cmd.category ? ` (${cmd.category})` : ""}: "${cmd.args}"`

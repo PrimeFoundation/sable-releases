@@ -50,6 +50,9 @@ export const MEMORY_CATEGORIES: MemoryCategory[] = [
   "other",
 ];
 
+/** Where a memory came from — its provenance. */
+export type MemorySource = "reflection" | "admin" | "conversation" | "import" | "unknown";
+
 export interface MemoryEntry {
   id: string;
   text: string;
@@ -59,12 +62,22 @@ export interface MemoryEntry {
   /** Which profile this memory belongs to / is about. */
   profileId: string;
   createdAt: number;
+  /** How this memory was learned. */
+  source: MemorySource;
+  /** Optional pointer to the origin (e.g. a conversation id). */
+  sourceRef?: string;
+  /** Last time this fact was observed/reinforced. */
+  lastSeenAt: number;
+  /** How many times observed — repeated facts strengthen (confidence signal). */
+  strength: number;
 }
 
 export interface AddMemoryOptions {
   category?: MemoryCategory;
   visibility?: Visibility;
   profileId?: string;
+  source?: MemorySource;
+  sourceRef?: string;
 }
 
 export interface MemoryQuery {
@@ -106,6 +119,39 @@ const prefKey = (k: string) => `pref:${k}`;
 const ltmKey = (k: string) => `ltm:${k}`;
 
 const normalizeFact = (s: string): string => s.trim().replace(/\s+/g, " ").toLowerCase();
+
+const tokenSet = (s: string): Set<string> =>
+  new Set(normalizeFact(s).split(/[^a-z0-9]+/).filter(Boolean));
+
+function jaccard(a: Set<string>, b: Set<string>): number {
+  if (a.size === 0 || b.size === 0) return 0;
+  let inter = 0;
+  for (const t of a) if (b.has(t)) inter++;
+  return inter / (a.size + b.size - inter);
+}
+
+/** Word-boundary phrase containment (so "…1" does not match inside "…10"). */
+function containsPhrase(hay: string, needle: string): boolean {
+  if (needle.length < 6) return false;
+  const i = hay.indexOf(needle);
+  if (i < 0) return false;
+  const boundary = (c: string) => c === "" || /[^a-z0-9]/.test(c);
+  const before = i === 0 ? "" : hay[i - 1]!;
+  const after = i + needle.length >= hay.length ? "" : hay[i + needle.length]!;
+  return boundary(before) && boundary(after);
+}
+
+/**
+ * Conservative near-duplicate test: two facts are redundant when identical, when
+ * one word-bounded contains the other, or when their token overlap is very high.
+ * Deliberately strict — merging distinct facts is worse than keeping a near-dup.
+ * (True semantic dedup arrives with embeddings; this is the no-model first pass.)
+ */
+function isRedundant(aNorm: string, bNorm: string): boolean {
+  if (aNorm === bNorm) return true;
+  if (containsPhrase(aNorm, bNorm) || containsPhrase(bNorm, aNorm)) return true;
+  return jaccard(tokenSet(aNorm), tokenSet(bNorm)) >= 0.82;
+}
 
 /**
  * v0.1 memory implementation: a single StorageAdapter backing all four faces.
@@ -206,14 +252,32 @@ export class MemorySystem
     const profileId = opts.profileId ?? OWNER_PROFILE_ID;
     const entries = await this.entries();
     const norm = normalizeFact(clean);
-    if (entries.some((e) => e.profileId === profileId && normalizeFact(e.text) === norm)) return false;
+
+    // Reinforce an existing near-duplicate instead of adding a redundant fact:
+    // repeated observation strengthens the memory (confidence) rather than
+    // cluttering it. Keep the more informative (longer) phrasing.
+    const match = entries.find((e) => e.profileId === profileId && isRedundant(normalizeFact(e.text), norm));
+    if (match) {
+      match.strength += 1;
+      match.lastSeenAt = now();
+      if (clean.length > match.text.length) match.text = clean;
+      if (opts.sourceRef) match.sourceRef = opts.sourceRef;
+      await this.storage.set(FACTS_KEY, entries);
+      return false;
+    }
+
+    const ts = now();
     entries.push({
       id: createId("mem"),
       text: clean,
       category: opts.category ?? "fact",
       visibility: opts.visibility ?? "private",
       profileId,
-      createdAt: now(),
+      createdAt: ts,
+      source: opts.source ?? "unknown",
+      sourceRef: opts.sourceRef,
+      lastSeenAt: ts,
+      strength: 1,
     });
     await this.storage.set(FACTS_KEY, entries);
     return true;
@@ -269,6 +333,10 @@ export class MemorySystem
       visibility: e.visibility ?? "private",
       profileId: e.profileId ?? OWNER_PROFILE_ID,
       createdAt: e.createdAt ?? now(),
+      source: e.source ?? "unknown",
+      sourceRef: e.sourceRef,
+      lastSeenAt: e.lastSeenAt ?? e.createdAt ?? now(),
+      strength: e.strength ?? 1,
     }));
   }
 

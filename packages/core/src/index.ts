@@ -35,6 +35,7 @@ export type {
   PreferenceStore,
   MemoryEntry,
   MemoryCategory,
+  MemorySource,
   MemoryQuery,
   Visibility,
 } from "./memory/MemorySystem.js";
