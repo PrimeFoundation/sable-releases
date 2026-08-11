@@ -28,14 +28,34 @@ function storeFile(): string {
 
 function load(): Record<string, unknown> {
   if (cache) return cache;
-  try {
-    const raw = fs.readFileSync(storeFile(), "utf8");
-    cache = JSON.parse(raw) as Record<string, unknown>;
-  } catch {
-    // Missing or unreadable file → start empty. Never throw: a broken store must
-    // not brick startup.
-    cache = {};
+  const file = storeFile();
+  const parse = (p: string): Record<string, unknown> | null => {
+    try {
+      const v = JSON.parse(fs.readFileSync(p, "utf8"));
+      return v && typeof v === "object" && !Array.isArray(v) ? (v as Record<string, unknown>) : null;
+    } catch {
+      return null;
+    }
+  };
+  // Prefer the main file; if it's missing/corrupt, recover from the backup rather
+  // than losing the owner's identity + Vault. Never throw: a broken store must not
+  // brick startup.
+  const main = parse(file);
+  if (main) {
+    cache = main;
+    return cache;
   }
+  if (fs.existsSync(file)) {
+    // The main file exists but is corrupt — preserve it for forensics, don't reuse.
+    try {
+      fs.renameSync(file, `${file}.corrupt`);
+      console.error("[sable] store corrupt — preserved as .corrupt, recovering from backup");
+    } catch {
+      /* ignore */
+    }
+  }
+  const backup = parse(`${file}.bak`);
+  cache = backup ?? {};
   return cache;
 }
 
@@ -45,6 +65,13 @@ function persist(): void {
   try {
     fs.mkdirSync(path.dirname(file), { recursive: true });
     fs.writeFileSync(tmp, JSON.stringify(cache ?? {}), "utf8");
+    // Keep the last good file as a backup BEFORE replacing it, so a crash or a bad
+    // write can always be rolled back to the previous good state.
+    try {
+      if (fs.existsSync(file)) fs.copyFileSync(file, `${file}.bak`);
+    } catch {
+      /* backup is best-effort */
+    }
     fs.renameSync(tmp, file); // atomic on the same volume
   } catch (e) {
     console.error("[sable] persistent store write failed", e);
