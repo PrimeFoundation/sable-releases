@@ -83,6 +83,16 @@ describe("MemorySystem", () => {
     expect(await m.memoryCount()).toBe(50); // "…1" must not swallow "…10"
   });
 
+  it("ranks recall by confidence — a reinforced fact beats a newer weak one", async () => {
+    const m = mem();
+    await m.addMemory("Marcus is allergic to peanuts"); // will be reinforced
+    await m.addMemory("Marcus is allergic to peanuts"); // strength 2
+    await m.addMemory("Marcus is allergic to peanuts"); // strength 3
+    await m.addMemory("Mentioned the weather once"); // newer, weak
+    const top = await m.listMemoryTexts({ limit: 1 });
+    expect(top[0]).toBe("Marcus is allergic to peanuts"); // confidence beats recency
+  });
+
   it("records provenance (source) on new memories", async () => {
     const m = mem();
     await m.addMemory("Prefers dark mode", { source: "reflection", sourceRef: "conv_1" });

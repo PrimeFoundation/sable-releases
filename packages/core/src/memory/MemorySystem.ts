@@ -283,9 +283,25 @@ export class MemorySystem
     return true;
   }
 
-  /** Most-recent memory texts first, filtered by the query. */
+  /**
+   * Memory texts for CONTEXT INJECTION, ranked by confidence — a blend of
+   * reinforcement strength and recency — so that when only a few memories fit,
+   * the most-established and most-relevant ones win over blind recency.
+   */
   async listMemoryTexts(query?: MemoryQuery): Promise<string[]> {
-    return (await this.listMemories(query)).map((e) => e.text);
+    const all = await this.listMemories({ ...query, limit: undefined });
+    const nowTs = now();
+    const ranked = all.slice().sort((a, b) => this.confidence(b, nowTs) - this.confidence(a, nowTs));
+    const limited = query?.limit != null ? ranked.slice(0, query.limit) : ranked;
+    return limited.map((e) => e.text);
+  }
+
+  /** Confidence score for recall: reinforcement (saturating) + recency decay. */
+  private confidence(e: MemoryEntry, nowTs: number): number {
+    const ageDays = Math.max(0, (nowTs - e.lastSeenAt) / 86_400_000);
+    const recency = 1 / (1 + ageDays / 30); // ~1 when fresh, decays over months
+    const strength = Math.min(e.strength, 5) / 5; // saturate at 5 observations
+    return strength * 0.6 + recency * 0.4;
   }
 
   /** Most-recent memory entries first, filtered by profile/visibility. */
