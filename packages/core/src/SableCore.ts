@@ -126,6 +126,7 @@ export class SableCore {
   private embedder?: EmbeddingProvider;
   private knowledge?: KnowledgeBase;
   private aeon?: Aeon;
+  private didInit = false;
   private researchScheduler?: ResearchScheduler;
   private researchTimer?: ReturnType<typeof setInterval>;
   /** True while a user turn is being handled — the research scheduler yields to it. */
@@ -300,6 +301,13 @@ export class SableCore {
   }
 
   async init(): Promise<void> {
+    // Idempotent: init() registers tools, spins up timers, and builds subsystems
+    // exactly once. React StrictMode double-invokes the boot effect, so without
+    // this guard the second call re-runs everything — duplicate tool registration
+    // throws mid-way and leaves subsystems half-rebuilt (e.g. the research
+    // scheduler bound to a discarded Aeon while the UI reads a newer one).
+    if (this.didInit) return;
+    this.didInit = true;
     this.logger.info("sable.startup", { version: SABLE_VERSION, provider: this.config.provider });
     // Load the established creator (if initialized) so the persona knows its
     // provenance. Never hard-coded — comes from the encrypted identity store.
