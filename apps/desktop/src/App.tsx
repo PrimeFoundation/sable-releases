@@ -218,6 +218,8 @@ export function App() {
             onRemoveDocument={s.removeDocument}
             metrics={s.metrics}
             onExportData={s.exportAllData}
+            health={s.health}
+            onExportDiagnostics={s.exportDiagnostics}
             voiceEngine={s.voiceEngine}
             voiceSpeaker={s.voiceSpeaker}
             onSetVoiceSpeaker={s.setVoiceSpeaker}

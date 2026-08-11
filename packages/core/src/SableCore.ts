@@ -92,6 +92,12 @@ export interface SableCoreOptions {
   selfModify?: SelfModifyProvider;
   /** On-device embedder for semantic memory recall. Absent → confidence ranking. */
   embedder?: EmbeddingProvider;
+  /**
+   * Safe/recovery mode (Stage 30): skip auto-resuming the riskier background
+   * subsystems (Sentinel, auto-repair, autonomous research) after repeated failed
+   * starts, so a bad persisted state can't keep crashing the app on launch.
+   */
+  safeMode?: boolean;
 }
 
 /**
@@ -127,6 +133,7 @@ export class SableCore {
   private knowledge?: KnowledgeBase;
   private aeon?: Aeon;
   private didInit = false;
+  private readonly safeMode: boolean;
   private researchScheduler?: ResearchScheduler;
   private researchTimer?: ReturnType<typeof setInterval>;
   private aeonPersistTimer?: ReturnType<typeof setTimeout>;
@@ -153,6 +160,7 @@ export class SableCore {
     this.logger = new Logger(options.logSinks);
     this.autoDetect = options.autoDetectProvider ?? true;
     this.learnEnabled = options.learn ?? true;
+    this.safeMode = options.safeMode ?? false;
     this.config = resolveConfig(options.config, options.env ?? {});
 
     const storage = options.storage ?? new MemoryStorageAdapter();
@@ -392,7 +400,9 @@ export class SableCore {
           isBusy: () => this.turnInFlight,
           events: this.events,
         });
-        const autoOn = (await this.memory.recall("research:autonomous")) === true;
+        // Safe mode (Stage 30): don't auto-resume autonomous research after
+        // repeated failed starts — a bad persisted state shouldn't keep crashing.
+        const autoOn = !this.safeMode && (await this.memory.recall("research:autonomous")) === true;
         this.researchScheduler.setEnabled(autoOn);
         this.researchTimer = setInterval(() => void this.researchScheduler?.tick(), 10_000);
       }
@@ -410,9 +420,10 @@ export class SableCore {
       this.logger.warn("sable.regression_restore_failed", { error: String(e) });
     }
     try {
-      // Resume continuous self-monitoring + full-auto repair if the owner had them on.
-      this.autoRepairEnabled = await this.memory.getPref("autoRepairEnabled", false);
-      if (this.sentinel && (await this.memory.getPref("sentinelEnabled", false))) {
+      // Resume continuous self-monitoring + full-auto repair if the owner had them
+      // on — unless we're in safe mode (skip the risky background subsystems).
+      this.autoRepairEnabled = !this.safeMode && (await this.memory.getPref("autoRepairEnabled", false));
+      if (!this.safeMode && this.sentinel && (await this.memory.getPref("sentinelEnabled", false))) {
         this.startSentinel();
       }
     } catch (e) {
@@ -439,6 +450,41 @@ export class SableCore {
   /** Runtime metrics (throughput, latency, tool reliability, errors). */
   metricsSnapshot(): MetricsSnapshot {
     return this.metrics.snapshot();
+  }
+
+  /**
+   * Lightweight subsystem health (Stage 16) — one line of truth per major system
+   * for the Diagnostics screen. Read-only; never throws. Voice/Piper live in the
+   * main process, so the shell merges those in separately.
+   */
+  healthSnapshot(): { subsystems: Record<string, { status: string; detail?: string }>; safeMode: boolean } {
+    const provider = this.providers.active();
+    let ready = false;
+    try {
+      ready = provider.isReady();
+    } catch {
+      /* treat as not ready */
+    }
+    const vault = this.aeon?.vaultCounts();
+    return {
+      safeMode: this.safeMode,
+      subsystems: {
+        core: { status: this.didInit ? "healthy" : "starting" },
+        intelligence: { status: ready ? "ready" : "degraded", detail: provider.info.label },
+        embeddings: { status: this.embedder ? "ready" : "unavailable", detail: this.embedder ? undefined : "pull nomic-embed-text" },
+        memory: { status: "healthy" },
+        knowledgeVault: {
+          status: this.aeon ? "healthy" : "unavailable",
+          detail: vault ? `${vault.claims} claims · ${vault.sources} sources` : "no embedder",
+        },
+        aeon: {
+          status: this.researchScheduler ? (this.researchScheduler.isEnabled() ? "autonomous" : "idle") : "unavailable",
+          detail: this.aeon ? `${this.aeon.pendingMissions()} queued` : undefined,
+        },
+        forge: { status: this.forge ? "available" : "unavailable" },
+        sentinel: { status: this.sentinel ? "available" : "unavailable" },
+      },
+    };
   }
 
   // --- Scheduled & recurring tasks ---

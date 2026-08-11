@@ -41,6 +41,19 @@ let rendererReloads = 0;
 const MAX_RENDERER_RELOADS = 3;
 const startedAt = Date.now();
 
+// Recovery mode (Stage 30): count start attempts; the renderer resets this once it
+// reaches a healthy READY state. If we've failed to get there repeatedly, boot in
+// SAFE MODE — the shell still runs, but the core skips its risky background
+// subsystems so a bad persisted state can't keep crashing us on launch.
+const SAFE_MODE_THRESHOLD = 3;
+const priorFailures = (typeof storeGet("app:startFailures") === "number" ? (storeGet("app:startFailures") as number) : 0);
+const SAFE_MODE = priorFailures >= SAFE_MODE_THRESHOLD;
+try {
+  storeSet("app:startFailures", priorFailures + 1);
+} catch {
+  /* store unavailable — proceed normally */
+}
+
 /**
  * Choose which monitor Sable opens on. Preference order:
  *   1. a display whose label matches SABLE_DISPLAY (e.g. "philips"),
@@ -145,12 +158,15 @@ function createWindow(): void {
     }
   });
 
+  // The renderer reads ?safe=1 to boot the core in safe mode.
+  const query = SAFE_MODE ? { safe: "1" } : undefined;
+  if (SAFE_MODE) log("WARN", "starting in SAFE MODE after repeated failed launches", { priorFailures });
   if (DEV_SERVER_URL) {
-    console.log("[sable] loading DEV SERVER:", DEV_SERVER_URL);
-    void mainWindow.loadURL(DEV_SERVER_URL);
+    log("INFO", "loading dev server", DEV_SERVER_URL);
+    void mainWindow.loadURL(DEV_SERVER_URL + (SAFE_MODE ? "?safe=1" : ""));
   } else {
-    console.log("[sable] loading BUILT renderer:", path.join(RENDERER_DIST, "index.html"));
-    void mainWindow.loadFile(path.join(RENDERER_DIST, "index.html"));
+    log("INFO", "loading built renderer");
+    void mainWindow.loadFile(path.join(RENDERER_DIST, "index.html"), { query });
   }
 }
 
@@ -182,9 +198,21 @@ ipcMain.handle("sable:diagnostics", () => ({
   storeFile: storePath(),
   voice: ttsStatus(),
   lastError: lastLoggedError(),
+  safeMode: SAFE_MODE,
   startedAt: startedAt,
   uptimeMs: Date.now() - startedAt,
 }));
+
+// The renderer calls this once it reaches a healthy READY state, clearing the
+// start-failure counter so the NEXT launch is a normal (not safe-mode) start.
+ipcMain.handle("sable:markHealthy", () => {
+  try {
+    storeSet("app:startFailures", 0);
+  } catch {
+    /* ignore */
+  }
+  return true;
+});
 
 // Persistent, origin-independent key/value store (owner identity + all durable
 // state). Lives in a file the main process owns, so it survives dev port drift

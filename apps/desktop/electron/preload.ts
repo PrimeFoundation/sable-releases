@@ -49,6 +49,8 @@ export interface SableNative {
   readPdf(base64: string): Promise<{ ok: boolean; text?: string; pages?: number; error?: string }>;
   /** A safe, secret-free snapshot of the desktop shell for the Diagnostics screen. */
   diagnostics(): Promise<Record<string, unknown>>;
+  /** Called once the app reaches a healthy state — clears the safe-mode counter. */
+  markHealthy(): Promise<boolean>;
   /**
    * Persistent, origin-independent key/value store (owner identity + durable
    * state). Backed by a file in the OS user-data dir, so it survives dev port
@@ -101,6 +103,7 @@ const api: SableNative = {
   },
   readPdf: (base64) => ipcRenderer.invoke("pdf:extract", base64),
   diagnostics: () => ipcRenderer.invoke("sable:diagnostics"),
+  markHealthy: () => ipcRenderer.invoke("sable:markHealthy"),
   store: {
     get: (key) => ipcRenderer.invoke("store:get", key),
     set: (key, value) => ipcRenderer.invoke("store:set", key, value),

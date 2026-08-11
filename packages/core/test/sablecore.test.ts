@@ -79,3 +79,44 @@ describe("SableCore orchestration", () => {
     expect(status.core.state).toBe("demo");
   });
 });
+
+describe("SableCore lifecycle (Stage 23)", () => {
+  it("init() is idempotent — a second call is a no-op (StrictMode-safe)", async () => {
+    const sable = fresh();
+    await sable.init();
+    // A second init must not re-register tools (which throws on duplicates) or
+    // rebuild subsystems. It should simply return.
+    await expect(sable.init()).resolves.toBeUndefined();
+    const status = await sable.systemStatus();
+    expect(status.core.online).toBe(true);
+  });
+
+  it("reports subsystem health, not in safe mode by default", async () => {
+    const sable = fresh();
+    await sable.init();
+    const h = sable.healthSnapshot();
+    expect(h.safeMode).toBe(false);
+    expect(h.subsystems.core?.status).toBe("healthy");
+    expect(h.subsystems.memory?.status).toBe("healthy");
+    // No embedder in this test harness → vault/embeddings degrade, not crash.
+    expect(h.subsystems.embeddings?.status).toBe("unavailable");
+    expect(h.subsystems.knowledgeVault?.status).toBe("unavailable");
+  });
+
+  it("safe mode skips risky subsystems and is reported", async () => {
+    const sable = new SableCore({ storage: new MemoryStorageAdapter(), logSinks: [], autoDetectProvider: false, safeMode: true });
+    await sable.init();
+    expect(sable.healthSnapshot().safeMode).toBe(true);
+    // Autonomous research must not be enabled even if a prior pref had it on.
+    expect(sable.autonomousResearchStatus()?.enabled ?? false).toBe(false);
+  });
+
+  it("shutdown is clean and idempotent", () => {
+    const sable = fresh();
+    // Shutdown before init, and twice, must never throw.
+    expect(() => {
+      sable.shutdown();
+      sable.shutdown();
+    }).not.toThrow();
+  });
+});

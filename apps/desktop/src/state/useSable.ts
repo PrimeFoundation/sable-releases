@@ -267,8 +267,21 @@ export function useSable() {
   const activeIdRef = useRef<string | null>(null);
   activeIdRef.current = activeId;
 
+  const [health, setHealth] = useState(() => sable.healthSnapshot());
   const refreshStatus = useCallback(async () => {
     setStatus(await sable.systemStatus());
+    setHealth(sable.healthSnapshot());
+  }, []);
+  const exportDiagnostics = useCallback(async () => {
+    const shell = (await window.sableNative?.diagnostics?.()) ?? {};
+    const data = { generatedAt: new Date().toISOString(), shell, core: sable.healthSnapshot() };
+    const blob = new Blob([JSON.stringify(data, null, 2)], { type: "application/json" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = `sable-diagnostics-${new Date().toISOString().slice(0, 10)}.json`;
+    a.click();
+    URL.revokeObjectURL(url);
   }, []);
 
   const refreshMemories = useCallback(async () => {
@@ -904,6 +917,8 @@ export function useSable() {
       refreshResearch();
       setNative((await nativeInfo()) as NativeInfo | undefined);
       setReady(true);
+      // Reached a healthy READY state — clear the safe-mode start-failure counter.
+      void window.sableNative?.markHealthy?.();
     })();
 
     const tick = setInterval(() => void refreshStatus(), 1000);
@@ -926,6 +941,8 @@ export function useSable() {
     messages,
     status,
     activity,
+    health,
+    exportDiagnostics,
     terminalLog,
     clearTerminal,
     researchAvailable,

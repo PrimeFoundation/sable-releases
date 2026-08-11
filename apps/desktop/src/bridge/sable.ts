@@ -93,6 +93,9 @@ export const sable = new SableCore({
   // embed model is pulled (`ollama pull nomic-embed-text`).
   embedder: new OllamaEmbeddingProvider(),
   skills: bundledSkills,
+  // Recovery mode: main appends ?safe=1 after repeated failed launches, so the
+  // core skips its risky background subsystems until the app proves healthy.
+  safeMode: typeof window !== "undefined" && new URLSearchParams(window.location.search).get("safe") === "1",
 });
 
 declare global {

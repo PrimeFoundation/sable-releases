@@ -40,6 +40,8 @@ interface Props {
   onRemoveDocument: (docId: string) => Promise<void>;
   metrics: MetricsSnapshot | null;
   onExportData: () => Promise<void>;
+  health: { subsystems: Record<string, { status: string; detail?: string }>; safeMode: boolean };
+  onExportDiagnostics: () => Promise<void>;
   voiceEngine: PiperStatus | null;
   voiceSpeaker: number;
   onSetVoiceSpeaker: (n: number) => void;
@@ -225,6 +227,8 @@ export function SystemView({
   onRemoveDocument,
   metrics,
   onExportData,
+  health,
+  onExportDiagnostics,
   voiceEngine,
   voiceSpeaker,
   onSetVoiceSpeaker,
@@ -503,6 +507,27 @@ export function SystemView({
             onIngest={onIngestDocument}
             onRemove={onRemoveDocument}
           />
+
+          <div className="group-label">Diagnostics</div>
+          {health.safeMode && (
+            <div className="init-error" style={{ maxWidth: 560, marginBottom: 10 }}>
+              ⚠ Safe mode — Sable started minimally after repeated failed launches. Background research and
+              self-monitoring are paused. Restart normally once things look healthy.
+            </div>
+          )}
+          <div className="health-grid">
+            {Object.entries(health.subsystems).map(([name, s]) => (
+              <div key={name} className="health-row">
+                <span className={`dot ${s.status === "unavailable" || s.status === "degraded" ? "warn" : "ok"}`} />
+                <span className="health-name">{name}</span>
+                <span className="health-status mono">{s.status}</span>
+                {s.detail && <span className="health-detail">{s.detail}</span>}
+              </div>
+            ))}
+          </div>
+          <button className="btn" style={{ marginTop: 10 }} onClick={() => void onExportDiagnostics()}>
+            Export diagnostics (JSON)
+          </button>
 
           <VoicePanel
             engine={voiceEngine}
