@@ -47,7 +47,9 @@ export class ResearchRunner {
     }
 
     const overBudget = () => now() - started > mission.budget.maxMs;
-    const queries = [mission.question, ...(mission.secondaryQuestions ?? [])].slice(0, mission.budget.maxSearches);
+    // Phase 2 — plan targeted search queries from the question (falls back to the
+    // raw question + secondaries if no model / on failure).
+    const queries = await this.planQueries(mission);
 
     // 1) Search → candidate URLs (deduped, capped by budget).
     const seen = new Set<string>();
@@ -96,14 +98,28 @@ export class ResearchRunner {
       return this.blocked(mission, "sources found but none could be read");
     }
 
-    // 3) Synthesize cited findings and 4) store them as claims with provenance.
-    const synthesis = await this.synthesize(mission, sources, excerpts);
+    // 3) EXTRACT — pull the salient, question-relevant facts from each source.
+    // These become the evidence behind claims (stronger provenance than a raw
+    // page dump) and the focused input to synthesis.
+    const evidence = await this.extract(mission, sources, excerpts);
+
+    // 4) SYNTHESIZE cited findings + open questions + recommended next research.
+    const synthesis = await this.synthesize(mission, sources, evidence);
+
+    // 5) Store findings as claims, each carrying its cited sources' evidence.
     const findingIds: string[] = [];
     for (const f of synthesis.findings) {
-      const citedIds = f.cites.map((n) => sources[n - 1]?.id).filter((id): id is string => !!id);
+      const citedIdx = f.cites.length ? f.cites : sources.map((_, i) => i + 1);
+      const citedIds = citedIdx.map((n) => sources[n - 1]?.id).filter((id): id is string => !!id);
+      const claimEvidence = citedIdx
+        .map((n) => evidence[n - 1])
+        .filter(Boolean)
+        .join(" — ")
+        .slice(0, 600) || undefined;
       const claim = await this.s.vault.addClaim({
         statement: f.text,
         sourceIds: citedIds.length ? citedIds : sources.map((s) => s.id),
+        evidence: claimEvidence,
         tier: "validated", // capped; Sable/owner promote to trusted
         missionId: mission.id,
       });
@@ -127,6 +143,8 @@ export class ResearchRunner {
       sources: sources.map((s) => ({ id: s.id, title: s.title, url: s.url, type: s.type, quality: s.qualityScore })),
       claimIds: findingIds,
       uncertainty: synthesis.uncertainty,
+      openQuestions: synthesis.openQuestions?.length ? synthesis.openQuestions : undefined,
+      recommendedNext: synthesis.recommendedNext?.length ? synthesis.recommendedNext : undefined,
       confidence,
       stoppedReason,
       createdAt: now(),
@@ -158,27 +176,87 @@ export class ResearchRunner {
     return { report: null, patch: { status: "needs_review", stoppedReason: reason } };
   }
 
-  /** Ask the model for a cited synthesis; degrade gracefully if no model. */
+  /** Plan targeted search queries from the question (Phase 2). */
+  private async planQueries(mission: ResearchMission): Promise<string[]> {
+    const fallback = [mission.question, ...(mission.secondaryQuestions ?? [])]
+      .filter(Boolean)
+      .slice(0, mission.budget.maxSearches);
+    if (!this.s.model) return fallback;
+    const prompt =
+      "You are a research planner. Produce concise web-search queries that would best answer the QUESTION. " +
+      `Output at most ${mission.budget.maxSearches}, one per line, no numbering, no prose.\n\n` +
+      `QUESTION: ${mission.question}` +
+      (mission.secondaryQuestions?.length ? `\nALSO CONSIDER:\n- ${mission.secondaryQuestions.join("\n- ")}` : "");
+    try {
+      const out = await this.s.model.synthesize(prompt);
+      const queries = out
+        .split("\n")
+        .map((l) => l.replace(/^[-*\d.)\s]+/, "").trim())
+        .filter((l) => l.length > 2)
+        .slice(0, mission.budget.maxSearches);
+      return queries.length ? queries : fallback;
+    } catch {
+      return fallback;
+    }
+  }
+
+  /** Extract each source's key, question-relevant facts (Phase 2 evidence step). */
+  private async extract(mission: ResearchMission, sources: Source[], excerpts: string[]): Promise<string[]> {
+    if (!this.s.model) return excerpts.map((e) => e.slice(0, 300));
+    const sourceBlock = sources.map((s, i) => `[${i + 1}] (${s.title})\n${excerpts[i]}`).join("\n\n");
+    const prompt =
+      "Extract only the facts in each SOURCE that are relevant to the QUESTION. " +
+      "For each source output a line `[n] <the key facts, faithful to the source>`. " +
+      "If a source has nothing relevant, output `[n] (nothing relevant)`. Do not add facts not in the source.\n\n" +
+      `QUESTION: ${mission.question}\n\nSOURCES:\n${sourceBlock}`;
+    let out = "";
+    try {
+      out = await this.s.model.synthesize(prompt);
+    } catch {
+      return excerpts.map((e) => e.slice(0, 300));
+    }
+    // Map "[n] ..." lines back to source indices; fall back to the raw excerpt.
+    const byIndex = new Map<number, string>();
+    for (const line of out.split("\n")) {
+      const m = line.match(/^\s*\[(\d+)\]\s*(.+)$/);
+      if (!m) continue;
+      const n = Number(m[1]);
+      if (n >= 1 && n <= sources.length) byIndex.set(n, m[2]!.trim());
+    }
+    return sources.map((_, i) => byIndex.get(i + 1) ?? excerpts[i]!.slice(0, 300));
+  }
+
+  /**
+   * Cited synthesis over the EXTRACTED evidence (Phase 2) — plus open questions
+   * and recommended next research. Degrades gracefully with no model.
+   */
   private async synthesize(
     mission: ResearchMission,
     sources: Source[],
-    excerpts: string[],
-  ): Promise<{ conclusion: string; findings: { text: string; cites: number[] }[]; uncertainty?: string }> {
+    evidence: string[],
+  ): Promise<{
+    conclusion: string;
+    findings: { text: string; cites: number[] }[];
+    uncertainty?: string;
+    openQuestions?: string[];
+    recommendedNext?: string[];
+  }> {
     if (!this.s.model) {
-      // No model: still capture provenance with a single low-confidence finding.
       return {
         conclusion: `Collected ${sources.length} source(s) relevant to: ${mission.question}`,
         findings: [{ text: `Sources gathered on "${mission.question}" (no synthesis model available).`, cites: sources.map((_, i) => i + 1) }],
       };
     }
-    const sourceBlock = sources.map((s, i) => `[${i + 1}] (${s.title})\n${excerpts[i]}`).join("\n\n");
+    const sourceBlock = sources.map((s, i) => `[${i + 1}] (${s.title})\n${evidence[i]}`).join("\n\n");
     const prompt =
-      "You are Aeon, a research intelligence. Answer the QUESTION using ONLY the numbered SOURCES. " +
-      "Never invent facts that are not supported by the sources. Cite every finding by source number in brackets, e.g. [1] or [2][3].\n\n" +
+      "You are Aeon, a research intelligence. Answer the QUESTION using ONLY the numbered SOURCES (already " +
+      "reduced to their key facts). Never invent facts. Cite every finding by source number, e.g. [1] or [2][3].\n\n" +
       "Respond EXACTLY in this format:\n" +
       "CONCLUSION: <one short paragraph>\n" +
       "FINDINGS:\n- <finding> [n]\n- <finding> [n]\n" +
-      "UNCERTAINTY: <what remains unverified or unclear>\n\n" +
+      "UNCERTAINTY: <what remains unverified or unclear>\n" +
+      "OPEN QUESTIONS:\n- <question raised but not answered>\n" +
+      "NEXT:\n- <a worthwhile follow-up research direction>\n\n" +
       `QUESTION: ${mission.question}\n\nSOURCES:\n${sourceBlock}`;
     let out = "";
     try {
@@ -195,11 +273,19 @@ export function parseSynthesis(
   raw: string,
   sourceCount: number,
   question: string,
-): { conclusion: string; findings: { text: string; cites: number[] }[]; uncertainty?: string } {
+): {
+  conclusion: string;
+  findings: { text: string; cites: number[] }[];
+  uncertainty?: string;
+  openQuestions?: string[];
+  recommendedNext?: string[];
+} {
   const text = (raw || "").trim();
-  const conclusion = /CONCLUSION:\s*([\s\S]*?)(?:\nFINDINGS:|\nUNCERTAINTY:|$)/i.exec(text)?.[1]?.trim() || "";
-  const findingsBlock = /FINDINGS:\s*([\s\S]*?)(?:\nUNCERTAINTY:|$)/i.exec(text)?.[1] ?? "";
-  const uncertainty = /UNCERTAINTY:\s*([\s\S]*?)$/i.exec(text)?.[1]?.trim() || undefined;
+  const conclusion = /CONCLUSION:\s*([\s\S]*?)(?:\nFINDINGS:|\nUNCERTAINTY:|\nOPEN QUESTIONS:|\nNEXT:|$)/i.exec(text)?.[1]?.trim() || "";
+  const findingsBlock = /FINDINGS:\s*([\s\S]*?)(?:\nUNCERTAINTY:|\nOPEN QUESTIONS:|\nNEXT:|$)/i.exec(text)?.[1] ?? "";
+  const uncertainty = /UNCERTAINTY:\s*([\s\S]*?)(?:\nOPEN QUESTIONS:|\nNEXT:|$)/i.exec(text)?.[1]?.trim() || undefined;
+  const openQuestions = bulletList(/OPEN QUESTIONS:\s*([\s\S]*?)(?:\nNEXT:|$)/i.exec(text)?.[1]);
+  const recommendedNext = bulletList(/NEXT:\s*([\s\S]*?)$/i.exec(text)?.[1]);
 
   const findings: { text: string; cites: number[] }[] = [];
   for (const line of findingsBlock.split("\n")) {
@@ -217,7 +303,17 @@ export function parseSynthesis(
     // Model produced nothing parseable — keep provenance with a fallback finding.
     findings.push({ text: `Gathered sources relevant to "${question}".`, cites: Array.from({ length: sourceCount }, (_, i) => i + 1) });
   }
-  return { conclusion: conclusion || `Findings gathered for: ${question}`, findings, uncertainty };
+  return { conclusion: conclusion || `Findings gathered for: ${question}`, findings, uncertainty, openQuestions, recommendedNext };
+}
+
+/** Parse a "- item" bullet list from a block; empty/placeholder lines dropped. */
+function bulletList(block?: string): string[] | undefined {
+  if (!block) return undefined;
+  const items = block
+    .split("\n")
+    .map((l) => l.match(/^\s*[-*]\s*(.+)$/)?.[1]?.trim())
+    .filter((l): l is string => !!l && !/^\(?(none|n\/a|nothing)/i.test(l));
+  return items.length ? items : undefined;
 }
 
 /** Heuristic source-type from a URL's host (directive §9). */

@@ -126,6 +126,26 @@ export function ResearchView({ available, online, missions, reports, vault, busy
                         </ul>
                       )}
                       {r.uncertainty && <p className="help">Uncertainty: {r.uncertainty}</p>}
+                      {r.openQuestions && r.openQuestions.length > 0 && (
+                        <div className="research-aside">
+                          <span className="research-aside-label">Open questions</span>
+                          <ul className="research-findings">
+                            {r.openQuestions.map((q, i) => (
+                              <li key={i}>{q}</li>
+                            ))}
+                          </ul>
+                        </div>
+                      )}
+                      {r.recommendedNext && r.recommendedNext.length > 0 && (
+                        <div className="research-aside">
+                          <span className="research-aside-label">Recommended next</span>
+                          <ul className="research-findings">
+                            {r.recommendedNext.map((q, i) => (
+                              <li key={i}>{q}</li>
+                            ))}
+                          </ul>
+                        </div>
+                      )}
                       {r.sources.length > 0 && (
                         <div className="research-sources">
                           {r.sources.map((s) => (

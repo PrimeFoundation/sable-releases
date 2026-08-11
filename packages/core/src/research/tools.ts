@@ -47,6 +47,8 @@ export class DispatchResearchTool
           sources: report.sources.map((s) => ({ title: s.title, url: s.url, type: s.type })),
           confidence: Number(report.confidence.toFixed(2)),
           uncertainty: report.uncertainty,
+          openQuestions: report.openQuestions,
+          recommendedNext: report.recommendedNext,
           stoppedReason: report.stoppedReason,
         },
       };

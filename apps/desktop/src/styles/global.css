@@ -2036,6 +2036,15 @@ textarea {
 .research-findings li {
   margin: 2px 0;
 }
+.research-aside {
+  margin: 6px 0;
+}
+.research-aside-label {
+  font-size: 11px;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--text-dim);
+}
 .research-sources {
   display: flex;
   flex-wrap: wrap;

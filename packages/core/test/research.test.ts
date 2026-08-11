@@ -104,6 +104,17 @@ describe("parseSynthesis", () => {
     expect(p.findings).toHaveLength(1);
     expect(p.findings[0]!.cites).toEqual([1, 2]);
   });
+
+  it("parses open questions and recommended next (Phase 2), dropping placeholders", () => {
+    const p = parseSynthesis(
+      "CONCLUSION: c.\nFINDINGS:\n- f [1]\nUNCERTAINTY: u\nOPEN QUESTIONS:\n- Why?\n- (none)\nNEXT:\n- Look at X",
+      1,
+      "q",
+    );
+    expect(p.openQuestions).toEqual(["Why?"]);
+    expect(p.recommendedNext).toEqual(["Look at X"]);
+    expect(p.uncertainty).toBe("u");
+  });
 });
 
 describe("classifySource", () => {
@@ -171,5 +182,44 @@ describe("Aeon Phase 1", () => {
 
   it("gives depth-scaled budgets", () => {
     expect(defaultBudget(1).maxSources).toBeLessThan(defaultBudget(5).maxSources);
+  });
+});
+
+describe("Aeon Phase 2 pipeline", () => {
+  // A model that responds by role, detected from the prompt.
+  const phase2Model: ResearchModel = {
+    async synthesize(prompt) {
+      if (/research planner/i.test(prompt)) return "wasm linear memory model\nwasm memory pages";
+      if (/Extract only the facts/i.test(prompt)) return "[1] WASM memory is a linear byte array.\n[2] Memory grows in 64KiB pages.";
+      return [
+        "CONCLUSION: WASM uses one linear memory.",
+        "FINDINGS:",
+        "- Linear byte array [1]",
+        "- Grows by 64KiB pages [2]",
+        "UNCERTAINTY: multi-memory may change this.",
+        "OPEN QUESTIONS:",
+        "- How does shared memory work?",
+        "NEXT:",
+        "- Investigate the multi-memory proposal",
+      ].join("\n");
+    },
+  };
+
+  it("plans queries, extracts evidence onto claims, and reports open questions + next", async () => {
+    const { EventBus } = await import("../src/events/EventBus.js");
+    const aeon = new Aeon({ embedder: bagEmbedder(), events: new EventBus(), net: fakeNet(), model: phase2Model });
+    const { mission, report } = await aeon.dispatchAndRun({
+      objective: "wasm memory",
+      question: "How does WebAssembly memory work?",
+      depth: 2,
+    });
+    expect(report).not.toBeNull();
+    expect(report!.openQuestions).toEqual(["How does shared memory work?"]);
+    expect(report!.recommendedNext).toEqual(["Investigate the multi-memory proposal"]);
+    // Claims carry extracted evidence (Phase 2), not just a source pointer.
+    const hits = await aeon.queryVault("linear byte array", 3);
+    const claim = hits.map((h) => h.claim).find((c) => /linear byte array/i.test(c.statement));
+    expect(claim?.evidence).toMatch(/linear byte array/i);
+    expect(aeon.getMission(mission.id)!.status).toBe("done");
   });
 });

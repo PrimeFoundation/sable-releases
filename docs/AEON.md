@@ -274,8 +274,9 @@ sub-agents, self-development integration.
 
 ## 11. Future evolution roadmap
 
-- **P2 — Pipeline:** multi-source research, extraction, synthesis, structured
-  provenance, full reports.
+- **P2 — Pipeline:** ✅ LLM query planning, a dedicated extraction pass
+  (evidence-bearing claims), cited synthesis, and richer reports (open questions
+  + recommended next research). All model steps degrade gracefully with no model.
 - **P3 — Autonomous:** the `ResearchScheduler` goes live (idle-first), follow-up
   question generation, knowledge-gap detection, budgets enforced.
 - **P4 — Knowledge intelligence:** contradiction detection, confidence
