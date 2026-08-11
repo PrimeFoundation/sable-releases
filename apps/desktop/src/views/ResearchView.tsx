@@ -8,6 +8,8 @@ interface Props {
   reports: ResearchReport[];
   vault: { sources: number; claims: number };
   busy: boolean;
+  autonomous: boolean;
+  onSetAutonomous: (on: boolean) => Promise<void>;
   onDispatch: (input: { objective: string; question: string; depth?: number }) => Promise<ResearchReport | null>;
 }
 
@@ -25,7 +27,7 @@ const STATUS_COLOR: Record<string, string> = {
  * intelligence. Phase 1 runs a dispatched mission immediately and shows the
  * cited report; autonomous background research arrives in a later phase.
  */
-export function ResearchView({ available, online, missions, reports, vault, busy, onDispatch }: Props) {
+export function ResearchView({ available, online, missions, reports, vault, busy, autonomous, onSetAutonomous, onDispatch }: Props) {
   const [objective, setObjective] = useState("");
   const [question, setQuestion] = useState("");
   const [depth, setDepth] = useState(2);
@@ -76,6 +78,14 @@ export function ResearchView({ available, online, missions, reports, vault, busy
           sources, synthesizes cited findings, and stores them in the Knowledge Vault with provenance and a
           confidence — all on-device.
         </p>
+
+        <label className="research-auto" title="Aeon works through queued follow-up missions on idle, behind Sable, within budget">
+          <input type="checkbox" checked={autonomous} onChange={(e) => void onSetAutonomous(e.target.checked)} disabled={!online} />
+          <span>
+            <b>Autonomous mode</b> — Aeon researches its own follow-up questions on idle (behind Sable, budgeted).
+            {autonomous ? " On." : " Off."}
+          </span>
+        </label>
 
         <div className="field" style={{ maxWidth: 620 }}>
           <label>Question to research</label>

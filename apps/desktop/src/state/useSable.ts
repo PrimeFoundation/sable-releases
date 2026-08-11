@@ -489,13 +489,22 @@ export function useSable() {
   const [researchReports, setResearchReports] = useState<ResearchReport[]>([]);
   const [vaultCounts, setVaultCounts] = useState<{ sources: number; claims: number }>({ sources: 0, claims: 0 });
   const [researchBusy, setResearchBusy] = useState(false);
+  const [researchAutonomous, setResearchAutonomousState] = useState(false);
   const refreshResearch = useCallback(() => {
     setResearchAvailable(sable.researchAvailable());
     setResearchOnline(sable.researchOnline());
     setResearchMissions(sable.listResearchMissions());
     setResearchReports(sable.listResearchReports());
     setVaultCounts(sable.researchVaultCounts());
+    setResearchAutonomousState(sable.autonomousResearchStatus()?.enabled ?? false);
   }, []);
+  const setResearchAutonomous = useCallback(
+    async (on: boolean) => {
+      await sable.setAutonomousResearch(on);
+      refreshResearch();
+    },
+    [refreshResearch],
+  );
   const dispatchResearch = useCallback(
     async (input: { objective: string; question: string; depth?: number }) => {
       setResearchBusy(true);
@@ -810,6 +819,8 @@ export function useSable() {
     researchReports,
     vaultCounts,
     researchBusy,
+    researchAutonomous,
+    setResearchAutonomous,
     dispatchResearch,
     sending,
     streaming,

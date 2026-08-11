@@ -55,6 +55,11 @@ export interface ResearchMission {
   stoppedReason?: string;
   reportId?: string;
   relatedMissionIds?: string[];
+  /**
+   * How many autonomous follow-up hops from an owner/Sable seed (0 = seed). Caps
+   * the DISCOVERY→QUESTION→INVESTIGATION loop so it can't recurse forever.
+   */
+  generation?: number;
   createdAt: number;
   updatedAt: number;
 }

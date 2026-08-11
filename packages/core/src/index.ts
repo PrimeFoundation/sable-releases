@@ -116,6 +116,8 @@ export { ResearchRunner, parseSynthesis, classifySource } from "./research/Resea
 export type { ResearchNet, ResearchModel, RunnerServices, RunResult } from "./research/ResearchRunner.js";
 export type { ResearchReport } from "./research/ResearchReport.js";
 export { DispatchResearchTool, QueryKnowledgeVaultTool } from "./research/tools.js";
+export { ResearchScheduler } from "./research/ResearchScheduler.js";
+export type { ResearchSchedulerOptions, ResearchSchedulerStatus } from "./research/ResearchScheduler.js";
 
 export { ToolRegistry } from "./tools/ToolRegistry.js";
 export { SystemStatusTool } from "./tools/SystemStatusTool.js";

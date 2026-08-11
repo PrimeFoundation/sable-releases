@@ -20,6 +20,26 @@ const SMOKE = process.argv.includes("--smoke") || process.env.SABLE_SMOKE === "1
 
 let mainWindow: BrowserWindow | null = null;
 
+/**
+ * Choose which monitor Sable opens on. Preference order:
+ *   1. a display whose label matches SABLE_DISPLAY (e.g. "philips"),
+ *   2. any Philips-labeled display,
+ *   3. the last non-primary (external) display,
+ *   4. null → let the OS place it (single-monitor).
+ * Lets the owner keep Sable off the primary screen (e.g. while gaming).
+ */
+function pickTargetDisplay(): Electron.Display | null {
+  const displays = screen.getAllDisplays();
+  const want = (process.env.SABLE_DISPLAY || "").toLowerCase().trim();
+  const labeled = (needle: string) => displays.find((d) => (d.label || "").toLowerCase().includes(needle));
+  if (want && labeled(want)) return labeled(want)!;
+  const philips = labeled("philips");
+  if (philips) return philips;
+  const primaryId = screen.getPrimaryDisplay().id;
+  const externals = displays.filter((d) => d.id !== primaryId);
+  return externals[externals.length - 1] ?? null;
+}
+
 function createWindow(): void {
   mainWindow = new BrowserWindow({
     width: 1360,
@@ -42,8 +62,26 @@ function createWindow(): void {
     },
   });
 
+  // Place the window on the chosen monitor (default: Philips / external) so it
+  // doesn't pop up over whatever's on the primary screen.
+  try {
+    const disp = pickTargetDisplay();
+    console.log("[sable] displays:", screen.getAllDisplays().map((d) => `${d.id}:${d.label}`).join(", "));
+    if (disp) {
+      const wa = disp.workArea;
+      const [w, h] = mainWindow.getSize();
+      mainWindow.setPosition(Math.round(wa.x + (wa.width - w) / 2), Math.round(wa.y + (wa.height - h) / 2));
+      console.log(`[sable] placed window on display ${disp.id} (${disp.label})`);
+    }
+  } catch (e) {
+    console.error("[sable] display placement failed", e);
+  }
+
   mainWindow.once("ready-to-show", () => {
-    mainWindow?.show();
+    // SABLE_NOFOCUS shows the window WITHOUT stealing focus — used when relaunching
+    // while the owner is doing something fullscreen (e.g. a game) on another screen.
+    if (process.env.SABLE_NOFOCUS === "1") mainWindow?.showInactive();
+    else mainWindow?.show();
     if (SMOKE) {
       console.log("[sable] smoke: window ready-to-show OK");
       setTimeout(() => app.quit(), 500);

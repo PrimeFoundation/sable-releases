@@ -52,6 +52,7 @@ import { SearchKnowledgeTool } from "./rag/tools.js";
 import { Aeon, type AeonSnapshot } from "./research/Aeon.js";
 import { DispatchResearchTool, QueryKnowledgeVaultTool } from "./research/tools.js";
 import type { ResearchNet } from "./research/ResearchRunner.js";
+import { ResearchScheduler, type ResearchSchedulerStatus } from "./research/ResearchScheduler.js";
 import type { StoredVector } from "./embeddings/VectorStore.js";
 import { SelfModifyTool } from "./forge/selfModifyTool.js";
 import { Sentinel, type SentinelStatus, type DetectedIssue } from "./forge/Sentinel.js";
@@ -125,6 +126,10 @@ export class SableCore {
   private embedder?: EmbeddingProvider;
   private knowledge?: KnowledgeBase;
   private aeon?: Aeon;
+  private researchScheduler?: ResearchScheduler;
+  private researchTimer?: ReturnType<typeof setInterval>;
+  /** True while a user turn is being handled — the research scheduler yields to it. */
+  private turnInFlight = false;
   private readonly netProvider?: NetProvider;
   private readonly metrics = new Metrics(this.events);
   private scheduler?: Scheduler;
@@ -350,6 +355,17 @@ export class SableCore {
         // Persist the Vault + missions after any research activity.
         this.events.on("RESEARCH_COMPLETED", () => void this.persistAeon());
         this.events.on("RESEARCH_MISSION_CREATED", () => void this.persistAeon());
+
+        // Autonomous research loop (Phase 3): runs Aeon behind Sable, on idle,
+        // within budget. Off unless the owner enabled it previously.
+        this.researchScheduler = new ResearchScheduler({
+          aeon: this.aeon,
+          isBusy: () => this.turnInFlight,
+          events: this.events,
+        });
+        const autoOn = (await this.memory.recall("research:autonomous")) === true;
+        this.researchScheduler.setEnabled(autoOn);
+        this.researchTimer = setInterval(() => void this.researchScheduler?.tick(), 20_000);
       }
     } catch (e) {
       this.logger.warn("sable.aeon_init_failed", { error: String(e) });
@@ -524,6 +540,15 @@ export class SableCore {
   }
   private async persistAeon(): Promise<void> {
     if (this.aeon) await this.memory.remember("aeon:snapshot", this.aeon.snapshot());
+  }
+  /** Turn Aeon's autonomous research loop on/off (owner control). Persisted. */
+  async setAutonomousResearch(on: boolean): Promise<void> {
+    this.researchScheduler?.setEnabled(on);
+    await this.memory.remember("research:autonomous", on);
+    this.refreshState();
+  }
+  autonomousResearchStatus(): ResearchSchedulerStatus | undefined {
+    return this.researchScheduler?.status();
   }
 
   // --- The Sentinel: continuous self-monitoring ---
@@ -815,8 +840,10 @@ export class SableCore {
   shutdown(): void {
     if (this.schedulerTimer) clearInterval(this.schedulerTimer);
     if (this.sentinelTimer) clearInterval(this.sentinelTimer);
+    if (this.researchTimer) clearInterval(this.researchTimer);
     this.schedulerTimer = undefined;
     this.sentinelTimer = undefined;
+    this.researchTimer = undefined;
     this.logger.info("sable.shutdown", {});
   }
 
@@ -867,7 +894,14 @@ export class SableCore {
     const admin = parseAdminCommand(text);
     if (admin.isAdmin) return this.handleAdmin(conversationId, text, admin);
 
-    const reply = await this.orchestrator.runTurn(conversationId, text, signal, images);
+    // Mark the turn in flight so autonomous research yields the model to Sable.
+    this.turnInFlight = true;
+    let reply: Message;
+    try {
+      reply = await this.orchestrator.runTurn(conversationId, text, signal, images);
+    } finally {
+      this.turnInFlight = false;
+    }
     this.refreshState();
     // Learn from the exchange (scoped to the active profile) without blocking.
     if (this.learnEnabled && !reply.metadata?.error) {

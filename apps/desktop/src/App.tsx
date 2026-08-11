@@ -169,6 +169,8 @@ export function App() {
             reports={s.researchReports}
             vault={s.vaultCounts}
             busy={s.researchBusy}
+            autonomous={s.researchAutonomous}
+            onSetAutonomous={s.setResearchAutonomous}
             onDispatch={s.dispatchResearch}
           />
         )}

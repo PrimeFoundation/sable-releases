@@ -4,6 +4,7 @@ import { KnowledgeVault, epistemicFor } from "../src/research/KnowledgeVault.js"
 import { Aeon } from "../src/research/Aeon.js";
 import { parseSynthesis, classifySource, type ResearchNet, type ResearchModel } from "../src/research/ResearchRunner.js";
 import { defaultBudget } from "../src/research/Mission.js";
+import { ResearchScheduler } from "../src/research/ResearchScheduler.js";
 import { EventBus } from "../src/events/EventBus.js";
 
 const vocab = ["wasm", "memory", "linear", "cat", "agent", "vector"];
@@ -221,5 +222,77 @@ describe("Aeon Phase 2 pipeline", () => {
     const claim = hits.map((h) => h.claim).find((c) => /linear byte array/i.test(c.statement));
     expect(claim?.evidence).toMatch(/linear byte array/i);
     expect(aeon.getMission(mission.id)!.status).toBe("done");
+  });
+
+  it("generates capped, deduped follow-up missions from open questions", async () => {
+    const aeon = new Aeon({ embedder: bagEmbedder(), net: fakeNet(), model: phase2Model });
+    await aeon.dispatchAndRun({ objective: "o", question: "How does WebAssembly memory work?", depth: 2 });
+    // The report raised an open question + a next → queued as origin "aeon".
+    const followups = aeon.listMissions().filter((m) => m.origin === "aeon");
+    expect(followups.length).toBeGreaterThan(0);
+    expect(followups.length).toBeLessThanOrEqual(2); // capped per mission
+    expect(followups.every((m) => (m.generation ?? 0) === 1)).toBe(true);
+    expect(followups.every((m) => m.status === "queued")).toBe(true); // queued, not auto-run
+  });
+});
+
+describe("Aeon Phase 3 scheduler", () => {
+  const model: ResearchModel = {
+    async synthesize(prompt) {
+      if (/research planner/i.test(prompt)) return "q1";
+      if (/Extract only the facts/i.test(prompt)) return "[1] fact.";
+      return "CONCLUSION: c.\nFINDINGS:\n- f [1]\nUNCERTAINTY: u";
+    },
+  };
+  function make() {
+    const aeon = new Aeon({ embedder: bagEmbedder(), net: fakeNet(), model });
+    let busy = false;
+    let clock = 1_000_000;
+    const sched = new ResearchScheduler({
+      aeon,
+      isBusy: () => busy,
+      cooldownMs: 100,
+      maxPerWindow: 2,
+      windowMs: 10_000,
+      now: () => clock,
+    });
+    return { aeon, sched, setBusy: (b: boolean) => (busy = b), tickClock: (ms: number) => (clock += ms) };
+  }
+
+  it("does nothing while disabled", async () => {
+    const { aeon, sched } = make();
+    aeon.dispatch({ objective: "o", question: "How does WebAssembly memory work?" });
+    await sched.tick();
+    expect(aeon.getMission(aeon.listMissions()[0]!.id)!.status).toBe("queued");
+  });
+
+  it("yields entirely while Sable is busy", async () => {
+    const { aeon, sched, setBusy } = make();
+    sched.setEnabled(true);
+    setBusy(true);
+    aeon.dispatch({ objective: "o", question: "How does WebAssembly memory work?" });
+    await sched.tick();
+    expect(aeon.listMissions()[0]!.status).toBe("queued"); // untouched
+  });
+
+  it("runs a queued mission when idle + enabled, then honors cooldown and budget", async () => {
+    const { aeon, sched, tickClock } = make();
+    sched.setEnabled(true);
+    aeon.dispatch({ objective: "o", question: "How does WebAssembly memory work?", priority: 9 });
+    aeon.dispatch({ objective: "o2", question: "How does WASM grow memory?", priority: 8 });
+
+    await sched.tick(); // runs highest-priority one
+    expect(sched.status().runsInWindow).toBe(1);
+
+    await sched.tick(); // within cooldown → no-op
+    expect(sched.status().runsInWindow).toBe(1);
+
+    tickClock(200); // past cooldown
+    await sched.tick(); // runs the second
+    expect(sched.status().runsInWindow).toBe(2);
+
+    tickClock(200);
+    await sched.tick(); // budget (maxPerWindow=2) exhausted → no-op
+    expect(sched.status().runsInWindow).toBe(2);
   });
 });

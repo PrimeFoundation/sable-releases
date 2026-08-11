@@ -22,6 +22,16 @@ export interface DispatchInput {
   depth?: MissionDepth;
   scope?: string;
   constraints?: string;
+  generation?: number;
+}
+
+/** Follow-up hops allowed from a seed, and how many per completed mission. */
+const MAX_GENERATION = 2;
+const MAX_FOLLOWUPS_PER_MISSION = 2;
+
+/** Normalize a question for dedup (so we don't re-research the same thing). */
+function normQuestion(q: string): string {
+  return q.toLowerCase().replace(/[^a-z0-9 ]+/g, "").replace(/\s+/g, " ").trim();
 }
 
 export interface AeonOptions {
@@ -79,6 +89,7 @@ export class Aeon {
       sourceIds: [],
       findingIds: [],
       contradictionIds: [],
+      generation: input.generation ?? 0,
       createdAt: now(),
       updatedAt: now(),
     };
@@ -104,6 +115,10 @@ export class Aeon {
           confidence: Math.round(result.report.confidence * 100) / 100,
         });
       }
+      // Phase 3: turn the report's open questions / recommended next into queued
+      // follow-up missions — the DISCOVERY → QUESTION → INVESTIGATION loop. They
+      // only RUN when autonomous mode picks them up (or the owner does).
+      this.generateFollowups(mission, result.report);
     }
     return result.report;
   }
@@ -113,6 +128,38 @@ export class Aeon {
     const mission = this.dispatch(input);
     const report = await this.run(mission.id);
     return { mission, report };
+  }
+
+  /**
+   * The next mission the autonomous scheduler should run — the highest-priority
+   * queued one. Undefined ⇒ nothing valuable to do (the scheduler then sleeps).
+   * Aeon never invents random work; it drains follow-ups seeded by real missions.
+   */
+  nextAutonomousMission(): ResearchMission | undefined {
+    return this.queue.nextRunnable();
+  }
+
+  /** Enqueue capped, deduped follow-up missions from a report (generation-limited). */
+  private generateFollowups(parent: ResearchMission, report: ResearchReport): void {
+    if ((parent.generation ?? 0) >= MAX_GENERATION) return;
+    const existing = new Set(this.queue.list().map((m) => normQuestion(m.question)));
+    const seeds = [...(report.openQuestions ?? []), ...(report.recommendedNext ?? [])];
+    let added = 0;
+    for (const q of seeds) {
+      if (added >= MAX_FOLLOWUPS_PER_MISSION) break;
+      const key = normQuestion(q);
+      if (!key || existing.has(key)) continue;
+      this.dispatch({
+        objective: `Follow-up from: ${parent.question}`,
+        question: q,
+        origin: "aeon",
+        priority: Math.max(1, parent.priority - 2),
+        depth: 1,
+        generation: (parent.generation ?? 0) + 1,
+      });
+      existing.add(key);
+      added++;
+    }
   }
 
   /**
