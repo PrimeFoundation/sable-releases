@@ -10,6 +10,7 @@ import {
   type CheckResult,
   type SelfModifyProvider,
   type SelfModResult,
+  OllamaEmbeddingProvider,
 } from "@sable/core";
 import { LocalStorageAdapter } from "./LocalStorageAdapter";
 import { bundledSkills } from "../skills";
@@ -84,6 +85,9 @@ export const sable = new SableCore({
   net,
   forge,
   selfModify,
+  // Local, private semantic recall. Falls back to confidence ranking until the
+  // embed model is pulled (`ollama pull nomic-embed-text`).
+  embedder: new OllamaEmbeddingProvider(),
   skills: bundledSkills,
 });
 

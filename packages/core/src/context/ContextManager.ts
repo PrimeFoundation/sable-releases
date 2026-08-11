@@ -32,10 +32,14 @@ export class ContextManager {
       isOwner: true,
     };
 
-    const [recent, ownEntries] = await Promise.all([
-      this.memory.recent(conversationId, this.maxWorkingMessages),
-      this.memory.listMemories({ profileId: active.id, limit: this.maxInjectedFacts }),
-    ]);
+    const recent = await this.memory.recent(conversationId, this.maxWorkingMessages);
+    // Retrieve the memories most RELEVANT to the current turn (semantic when an
+    // embedder is available, else confidence-ranked) rather than blindly recent.
+    const lastUser = [...recent].reverse().find((m) => m.role === "user")?.content ?? "";
+    const ownEntries = await this.memory.searchMemories(lastUser, {
+      profileId: active.id,
+      limit: this.maxInjectedFacts,
+    });
 
     const system = buildSystemPrompt({
       creator: this.creatorProvider?.(),

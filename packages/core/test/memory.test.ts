@@ -120,6 +120,34 @@ describe("MemorySystem", () => {
     expect(e?.strength).toBe(1);
   });
 
+  it("semantic recall returns the most relevant memory when an embedder is set", async () => {
+    const m = mem();
+    // A bag-of-words fake embedder: shared words → similar vectors.
+    const vocab = ["diet", "cheeseburgers", "burgers", "javascript", "code"];
+    m.setEmbedder({
+      id: "fake",
+      async embed(texts) {
+        return texts.map((t) => {
+          const w = new Set(t.toLowerCase().split(/\W+/));
+          return vocab.map((v) => (w.has(v) ? 1 : 0));
+        });
+      },
+    });
+    await m.addMemory("Marcus rants about cheeseburgers and burgers");
+    await m.addMemory("Marcus writes javascript code");
+    const hits = await m.searchMemories("what did I say about burgers", { limit: 1 });
+    expect(hits[0]?.text).toMatch(/cheeseburgers/);
+  });
+
+  it("searchMemories falls back to confidence ranking without an embedder", async () => {
+    const m = mem();
+    await m.addMemory("Fact A");
+    await m.addMemory("Fact A"); // reinforced → higher confidence
+    await m.addMemory("Fact B");
+    const hits = await m.searchMemories("anything", { limit: 1 });
+    expect(hits[0]?.text).toBe("Fact A");
+  });
+
   it("deletes conversations and reports stats", async () => {
     const m = mem();
     const c = await m.create();

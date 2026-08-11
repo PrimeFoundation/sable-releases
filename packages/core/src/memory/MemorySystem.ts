@@ -2,6 +2,7 @@ import type { Conversation, Message } from "@sable/shared";
 import { createId, deriveTitle, now } from "@sable/shared";
 import type { StorageAdapter } from "../infrastructure/storage/StorageAdapter.js";
 import { OWNER_PROFILE_ID, type Visibility } from "../profiles/ProfileManager.js";
+import { cosineSimilarity, type EmbeddingProvider } from "../embeddings/EmbeddingProvider.js";
 
 export type { Visibility } from "../profiles/ProfileManager.js";
 
@@ -198,6 +199,70 @@ export class MemorySystem
   implements WorkingMemory, ConversationMemory, LongTermMemory, PreferenceStore
 {
   constructor(private readonly storage: StorageAdapter) {}
+
+  // --- Semantic recall (optional; falls back to confidence ranking) ---
+  private embedder?: EmbeddingProvider;
+  private readonly vecCache = new Map<string, { text: string; vector: number[]; embedderId: string }>();
+
+  /** Enable semantic recall with an embedder, or clear it (pass undefined). */
+  setEmbedder(embedder?: EmbeddingProvider): void {
+    this.embedder = embedder;
+    this.vecCache.clear();
+  }
+
+  /**
+   * The memories most RELEVANT to a query — by meaning when an embedder is
+   * available (semantic), otherwise by confidence (reinforcement + recency).
+   * This is what context injection should use so Sable recalls what matters to
+   * the current turn, not just what's recent. Never throws: any embedder failure
+   * (e.g. the embed model isn't pulled) falls back to confidence ranking.
+   */
+  async searchMemories(query: string, opts?: { profileId?: string; limit?: number }): Promise<MemoryEntry[]> {
+    const entries = await this.listMemories({ profileId: opts?.profileId });
+    const limit = opts?.limit ?? entries.length;
+    const q = query.trim();
+    if (!this.embedder || !q || entries.length <= limit) {
+      return this.byConfidence(entries).slice(0, limit);
+    }
+    try {
+      const vectors = await this.embedVectors(entries);
+      const [qv] = await this.embedder.embed([q]);
+      if (!qv) return this.byConfidence(entries).slice(0, limit);
+      const nowTs = now();
+      // Blend meaning (dominant) with confidence so a strongly-held, on-topic
+      // fact beats an off-topic one, and ties break toward well-established facts.
+      const scored = entries.map((e, i) => ({
+        e,
+        s: 0.7 * cosineSimilarity(qv, vectors[i]!) + 0.3 * this.confidence(e, nowTs),
+      }));
+      scored.sort((a, b) => b.s - a.s);
+      return scored.slice(0, limit).map((x) => x.e);
+    } catch {
+      return this.byConfidence(entries).slice(0, limit);
+    }
+  }
+
+  private byConfidence(entries: MemoryEntry[]): MemoryEntry[] {
+    const nowTs = now();
+    return entries.slice().sort((a, b) => this.confidence(b, nowTs) - this.confidence(a, nowTs));
+  }
+
+  /** Embed only new/changed memories; reuse cached vectors for the rest. */
+  private async embedVectors(entries: MemoryEntry[]): Promise<number[][]> {
+    const embedder = this.embedder!;
+    const need = entries.filter((e) => {
+      const c = this.vecCache.get(e.id);
+      return !c || c.text !== e.text || c.embedderId !== embedder.id;
+    });
+    if (need.length > 0) {
+      const vs = await embedder.embed(need.map((e) => e.text));
+      need.forEach((e, i) => {
+        const v = vs[i];
+        if (v) this.vecCache.set(e.id, { text: e.text, vector: v, embedderId: embedder.id });
+      });
+    }
+    return entries.map((e) => this.vecCache.get(e.id)?.vector ?? []);
+  }
 
   // --- ConversationMemory ---
   async create(title?: string): Promise<Conversation> {

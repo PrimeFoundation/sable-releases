@@ -41,6 +41,7 @@ import {
 } from "./forge/tools.js";
 import type { ForgeProvider } from "./forge/Forge.js";
 import type { SelfModifyProvider } from "./forge/SelfModifier.js";
+import type { EmbeddingProvider } from "./embeddings/EmbeddingProvider.js";
 import { SelfModifyTool } from "./forge/selfModifyTool.js";
 import { Sentinel, type SentinelStatus, type DetectedIssue } from "./forge/Sentinel.js";
 import { AutoRepair } from "./forge/AutoRepair.js";
@@ -75,6 +76,8 @@ export interface SableCoreOptions {
   forge?: ForgeProvider;
   /** Privileged self-modification (Phase 3). Enables the self_modify tool. */
   selfModify?: SelfModifyProvider;
+  /** On-device embedder for semantic memory recall. Absent → confidence ranking. */
+  embedder?: EmbeddingProvider;
 }
 
 /**
@@ -125,6 +128,7 @@ export class SableCore {
     const storage = options.storage ?? new MemoryStorageAdapter();
     this.permissions = new PermissionManager(this.events, options.permissionBroker);
     this.memory = new MemorySystem(storage);
+    if (options.embedder) this.memory.setEmbedder(options.embedder);
     this.identity = new IdentityManager(storage, this.events, this.logger);
     this.profiles = new ProfileManager(storage, this.events);
     this.tools = new ToolRegistry(this.events, this.permissions);
