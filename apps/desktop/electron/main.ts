@@ -33,7 +33,9 @@ function pickTargetDisplay(): Electron.Display | null {
   const want = (process.env.SABLE_DISPLAY || "").toLowerCase().trim();
   const labeled = (needle: string) => displays.find((d) => (d.label || "").toLowerCase().includes(needle));
   if (want && labeled(want)) return labeled(want)!;
-  const philips = labeled("philips");
+  // Philips monitors report their label as "PHL <model>" (EDID vendor code), not
+  // "Philips" — so match both.
+  const philips = labeled("philips") || labeled("phl");
   if (philips) return philips;
   const primaryId = screen.getPrimaryDisplay().id;
   const externals = displays.filter((d) => d.id !== primaryId);
