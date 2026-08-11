@@ -36,6 +36,7 @@ export type SableEventType =
   // Aeon — the research intelligence.
   | "RESEARCH_MISSION_CREATED"
   | "RESEARCH_STARTED"
+  | "RESEARCH_PROGRESS"
   | "RESEARCH_FINDING"
   | "RESEARCH_COMPLETED"
   | "RESEARCH_BLOCKED"

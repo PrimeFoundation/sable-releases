@@ -9,6 +9,8 @@ interface Props {
   vault: { sources: number; claims: number; contradictions: number };
   busy: boolean;
   autonomous: boolean;
+  active: { missionId: string; question: string; stage: string; pct: number } | null;
+  status: { enabled: boolean; pending: number; runsInWindow: number; maxPerWindow: number } | null;
   onSetAutonomous: (on: boolean) => Promise<void>;
   onDispatch: (input: { objective: string; question: string; depth?: number }) => Promise<ResearchReport | null>;
 }
@@ -27,7 +29,7 @@ const STATUS_COLOR: Record<string, string> = {
  * intelligence. Phase 1 runs a dispatched mission immediately and shows the
  * cited report; autonomous background research arrives in a later phase.
  */
-export function ResearchView({ available, online, missions, reports, vault, busy, autonomous, onSetAutonomous, onDispatch }: Props) {
+export function ResearchView({ available, online, missions, reports, vault, busy, autonomous, active, status, onSetAutonomous, onDispatch }: Props) {
   const [objective, setObjective] = useState("");
   const [question, setQuestion] = useState("");
   const [depth, setDepth] = useState(2);
@@ -85,6 +87,37 @@ export function ResearchView({ available, online, missions, reports, vault, busy
             {autonomous ? " On." : " Off."}
           </span>
         </label>
+
+        {(active || (status?.enabled && (status.pending > 0 || status.runsInWindow > 0))) && (
+          <div className="research-activity">
+            <div className="research-activity-live">
+              <span className={`research-pulse${active ? " on" : ""}`} />
+              {active ? (
+                <span className="research-activity-stage">
+                  <b>{active.stage}</b> · {active.question}
+                </span>
+              ) : (
+                <span className="research-activity-stage">Idle — waiting for the next slot.</span>
+              )}
+            </div>
+            <div className="research-progress">
+              <div className="research-progress-fill" style={{ width: `${active ? active.pct : 0}%` }} />
+            </div>
+            {status && (
+              <div className="research-meters">
+                <span className="research-meter">
+                  Queue: <b>{status.pending}</b> pending
+                </span>
+                <span className="research-meter">
+                  Budget: <b>{status.runsInWindow}</b>/{status.maxPerWindow} this hour
+                </span>
+                <span className="research-meter">
+                  Vault: <b>{vault.claims}</b> claims · {vault.sources} sources
+                </span>
+              </div>
+            )}
+          </div>
+        )}
 
         <div className="field" style={{ maxWidth: 620 }}>
           <label>Question to research</label>

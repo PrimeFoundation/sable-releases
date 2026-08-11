@@ -490,13 +490,17 @@ export function useSable() {
   const [vaultCounts, setVaultCounts] = useState<{ sources: number; claims: number; contradictions: number }>({ sources: 0, claims: 0, contradictions: 0 });
   const [researchBusy, setResearchBusy] = useState(false);
   const [researchAutonomous, setResearchAutonomousState] = useState(false);
+  const [researchStatus, setResearchStatus] = useState<{ enabled: boolean; pending: number; runsInWindow: number; maxPerWindow: number } | null>(null);
+  const [activeResearch, setActiveResearch] = useState<{ missionId: string; question: string; stage: string; pct: number } | null>(null);
   const refreshResearch = useCallback(() => {
     setResearchAvailable(sable.researchAvailable());
     setResearchOnline(sable.researchOnline());
     setResearchMissions(sable.listResearchMissions());
     setResearchReports(sable.listResearchReports());
     setVaultCounts(sable.researchVaultCounts());
-    setResearchAutonomousState(sable.autonomousResearchStatus()?.enabled ?? false);
+    const st = sable.autonomousResearchStatus();
+    setResearchAutonomousState(st?.enabled ?? false);
+    setResearchStatus(st ? { enabled: st.enabled, pending: st.pending, runsInWindow: st.runsInWindow, maxPerWindow: st.maxPerWindow } : null);
   }, []);
   const setResearchAutonomous = useCallback(
     async (on: boolean) => {
@@ -759,7 +763,19 @@ export function useSable() {
         void refreshStatus();
       if (e.type === "MEMORY_STORED") void refreshMemories();
       if (e.type === "STATE_CHANGED") void refreshProfiles();
-      if (e.type.startsWith("RESEARCH")) refreshResearch();
+      if (e.type === "RESEARCH_PROGRESS") {
+        const p = e.payload as { missionId: string; question: string; stage: string; pct: number };
+        setActiveResearch(p);
+      } else if (e.type === "RESEARCH_STARTED") {
+        const p = e.payload as { missionId: string; question: string };
+        setActiveResearch({ ...p, stage: "starting", pct: 4 });
+        refreshResearch();
+      } else if (e.type === "RESEARCH_COMPLETED" || e.type === "RESEARCH_BLOCKED") {
+        setActiveResearch(null);
+        refreshResearch();
+      } else if (e.type.startsWith("RESEARCH")) {
+        refreshResearch();
+      }
       // MODEL_DELTA/STREAM_START already returned above, so this never runs per token.
       refreshTasks();
     });
@@ -796,10 +812,14 @@ export function useSable() {
     })();
 
     const tick = setInterval(() => void refreshStatus(), 1000);
+    // Live research pulse: keep budget/pending/queue fresh while autonomous mode
+    // works (progress itself streams from events in real time).
+    const researchTick = setInterval(() => refreshResearch(), 2500);
     return () => {
       disposed = true;
       off();
       clearInterval(tick);
+      clearInterval(researchTick);
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
@@ -820,6 +840,8 @@ export function useSable() {
     vaultCounts,
     researchBusy,
     researchAutonomous,
+    researchStatus,
+    activeResearch,
     setResearchAutonomous,
     dispatchResearch,
     sending,

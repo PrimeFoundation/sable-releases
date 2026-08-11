@@ -41,6 +41,8 @@ export class ResearchRunner {
   async execute(mission: ResearchMission): Promise<RunResult> {
     const started = now();
     this.s.events?.emit("RESEARCH_STARTED", { missionId: mission.id, question: mission.question });
+    const progress = (stage: string, pct: number) =>
+      this.s.events?.emit("RESEARCH_PROGRESS", { missionId: mission.id, question: mission.question, stage, pct });
 
     if (!this.s.net) {
       return this.blocked(mission, "web research unavailable (no network provider)");
@@ -49,9 +51,11 @@ export class ResearchRunner {
     const overBudget = () => now() - started > mission.budget.maxMs;
     // Phase 2 — plan targeted search queries from the question (falls back to the
     // raw question + secondaries if no model / on failure).
+    progress("planning searches", 10);
     const queries = await this.planQueries(mission);
 
     // 1) Search → candidate URLs (deduped, capped by budget).
+    progress("searching the web", 25);
     const seen = new Set<string>();
     const candidates: { title: string; url: string }[] = [];
     for (const q of queries) {
@@ -74,6 +78,7 @@ export class ResearchRunner {
     }
 
     // 2) Fetch → register sources (capped by budget, time-bounded).
+    progress(`reading ${Math.min(candidates.length, mission.budget.maxSources)} sources`, 45);
     const sources: Source[] = [];
     const excerpts: string[] = [];
     for (const c of candidates.slice(0, mission.budget.maxSources)) {
@@ -101,9 +106,11 @@ export class ResearchRunner {
     // 3) EXTRACT — pull the salient, question-relevant facts from each source.
     // These become the evidence behind claims (stronger provenance than a raw
     // page dump) and the focused input to synthesis.
+    progress(`extracting from ${sources.length} sources`, 65);
     const evidence = await this.extract(mission, sources, excerpts);
 
     // 4) SYNTHESIZE cited findings + open questions + recommended next research.
+    progress("synthesizing findings", 85);
     const synthesis = await this.synthesize(mission, sources, evidence);
 
     // 5) Store findings as claims, each carrying its cited sources' evidence.
