@@ -28,6 +28,9 @@ export function App() {
   const [showCeremony, setShowCeremony] = useState(false);
   const [profilesOpen, setProfilesOpen] = useState(false);
   const [paletteOpen, setPaletteOpen] = useState(false);
+  // Collapsible sidebars — fullscreen just Sable when both are hidden.
+  const [leftCollapsed, setLeftCollapsed] = useState(false);
+  const [rightCollapsed, setRightCollapsed] = useState(false);
 
   // Ctrl/Cmd+K toggles the command palette.
   useEffect(() => {
@@ -107,7 +110,23 @@ export function App() {
     );
   } else {
     content = (
-    <div className="shell">
+    <div className={`shell${leftCollapsed ? " no-left" : ""}${rightCollapsed ? " no-right" : ""}`}>
+      <button
+        className="rail-toggle left"
+        onClick={() => setLeftCollapsed((v) => !v)}
+        title={leftCollapsed ? "Show sidebar" : "Hide sidebar"}
+        aria-label={leftCollapsed ? "Show left sidebar" : "Hide left sidebar"}
+      >
+        {leftCollapsed ? "›" : "‹"}
+      </button>
+      <button
+        className="rail-toggle right"
+        onClick={() => setRightCollapsed((v) => !v)}
+        title={rightCollapsed ? "Show panel" : "Hide panel"}
+        aria-label={rightCollapsed ? "Show right panel" : "Hide right panel"}
+      >
+        {rightCollapsed ? "‹" : "›"}
+      </button>
       <LeftNav
         view={view}
         activeName={s.activeProfile?.displayName ?? s.ownerName}
@@ -129,7 +148,6 @@ export function App() {
         {view === "home" && (
           <HomeView
             ownerName={s.activeProfile?.displayName ?? s.ownerName}
-            status={s.status}
             onSubmit={startFromHome}
             speaking={s.speaking}
             voiceMode={s.voiceMode}
