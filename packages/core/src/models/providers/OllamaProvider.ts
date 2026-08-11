@@ -164,12 +164,15 @@ export class OllamaProvider implements ModelProvider {
     }
   }
 
-  private toOllamaMessages(req: ModelRequest): { role: string; content: string }[] {
+  private toOllamaMessages(req: ModelRequest): { role: string; content: string; images?: string[] }[] {
     return [
       ...(req.system ? [{ role: "system", content: req.system }] : []),
       ...req.messages.map((m) => ({
         role: m.role === "tool" ? "assistant" : m.role,
         content: m.content,
+        // Multimodal: a vision model (llava, qwen2-vl, …) reads these; text-only
+        // models ignore them.
+        ...(m.images?.length ? { images: m.images } : {}),
       })),
     ];
   }

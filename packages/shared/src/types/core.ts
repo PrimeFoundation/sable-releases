@@ -47,6 +47,8 @@ export interface Conversation {
 export interface ModelMessage {
   role: Role;
   content: string;
+  /** Optional images (raw base64, no data: prefix) for multimodal models. */
+  images?: string[];
 }
 
 export interface ModelRequest {
