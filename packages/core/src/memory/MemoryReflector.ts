@@ -16,7 +16,7 @@ const EXTRACT_SYSTEM =
   "STRICT RULES:\n" +
   "- Only record what the USER explicitly stated. Never infer, guess, generalize, or rephrase into a different meaning.\n" +
   "- Copy specifics faithfully. Prefer the user's own wording.\n" +
-  "- Ignore small talk, one-off questions, and anything about Sable itself.\n" +
+  "- Ignore small talk and one-off questions. But DO record durable facts the user is deliberately teaching or correcting — INCLUDING facts they establish about you (Sable) or the system, e.g. naming a component, defining a relationship, or stating how you are configured (tag these 'fact' or 'identity'). Never record Sable's OWN generated statements — only what the USER asserts.\n" +
   "- Deduplicate: do not emit two items that mean the same thing.\n" +
   '- When unsure about visibility, choose the more protective level.\n' +
   'Output ONLY a JSON array like {"category":"preference","text":"...","visibility":"private"} (max 8). ' +
