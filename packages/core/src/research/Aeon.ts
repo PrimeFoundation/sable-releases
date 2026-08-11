@@ -13,6 +13,8 @@ export interface AeonSnapshot {
   vault: VaultSnapshot;
   reports: ResearchReport[];
   proposals?: ImprovementProposal[];
+  interests?: string[];
+  seededInterests?: string[];
 }
 
 export interface DispatchInput {
@@ -67,13 +69,44 @@ export class Aeon {
   private readonly runner: ResearchRunner;
   private readonly reports = new Map<string, ResearchReport>();
   private readonly proposals = new Map<string, ImprovementProposal>();
+  private interests: string[] = [];
+  private readonly seededInterests = new Set<string>();
 
   constructor(private readonly opts: AeonOptions) {
     this.queue = new MissionQueue(opts.snapshot?.missions);
     this.vault = new KnowledgeVault(opts.embedder, opts.snapshot?.vault);
     for (const r of opts.snapshot?.reports ?? []) this.reports.set(r.id, r);
     for (const p of opts.snapshot?.proposals ?? []) this.proposals.set(p.id, p);
+    this.interests = opts.snapshot?.interests ?? [];
+    for (const s of opts.snapshot?.seededInterests ?? []) this.seededInterests.add(s);
     this.runner = new ResearchRunner({ vault: this.vault, net: opts.net, model: opts.model, events: opts.events });
+  }
+
+  /** Standing research priorities the owner sets — what Aeon should accumulate (§14). */
+  setInterests(list: string[]): void {
+    this.interests = [...new Set(list.map((s) => s.trim()).filter(Boolean))];
+  }
+  listInterests(): string[] {
+    return [...this.interests];
+  }
+
+  /**
+   * When both the follow-up queue AND re-verification are dry, kick off a fresh
+   * research thread from a standing interest that hasn't been seeded yet. Each
+   * interest becomes a growing subject folder; follow-ups + re-verification keep
+   * it alive. Returns undefined when every interest is already seeded.
+   */
+  enqueueFromInterest(): ResearchMission | undefined {
+    const next = this.interests.find((i) => !this.seededInterests.has(normQuestion(i)));
+    if (!next) return undefined;
+    this.seededInterests.add(normQuestion(next));
+    return this.dispatch({
+      objective: `Standing interest: ${next}`,
+      question: `Give a well-sourced overview of ${next}: key concepts, current state, and recent developments.`,
+      origin: "aeon",
+      priority: 3,
+      depth: 3,
+    });
   }
 
   /** Create a research mission (from the owner, Sable, or Aeon itself). */
@@ -296,6 +329,8 @@ export class Aeon {
       vault: this.vault.snapshot(),
       reports: [...this.reports.values()],
       proposals: [...this.proposals.values()],
+      interests: this.interests,
+      seededInterests: [...this.seededInterests],
     };
   }
 }

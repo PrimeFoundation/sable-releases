@@ -573,6 +573,18 @@ export class SableCore {
   listResearchProposals() {
     return this.aeon?.listProposals() ?? [];
   }
+  listResearchContradictions() {
+    return this.aeon?.contradictions() ?? [];
+  }
+  /** Standing research priorities — what Aeon accumulates when idle. Persisted. */
+  async setResearchInterests(list: string[]) {
+    this.aeon?.setInterests(list);
+    await this.persistAeon();
+    this.refreshState();
+  }
+  listResearchInterests(): string[] {
+    return this.aeon?.listInterests() ?? [];
+  }
   setProposalStatus(id: string, status: "accepted" | "declined") {
     this.aeon?.setProposalStatus(id, status);
     void this.persistAeon();

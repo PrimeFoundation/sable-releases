@@ -173,6 +173,10 @@ export function App() {
             active={s.activeResearch}
             status={s.researchStatus}
             proposals={s.researchProposals}
+            flow={s.researchFlow}
+            contradictions={s.researchContradictions}
+            interests={s.researchInterests}
+            onSetInterests={s.setResearchInterests}
             onSetAutonomous={s.setResearchAutonomous}
             onDispatch={s.dispatchResearch}
             onPropose={s.proposeImprovement}

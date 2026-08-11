@@ -424,6 +424,17 @@ describe("Aeon Phase 3 scheduler", () => {
     expect(sched.status().runsInWindow).toBe(2);
   });
 
+  it("seeds standing interests when the queue is dry, once each (Phase 5 #7)", async () => {
+    const aeon = new Aeon({ embedder: bagEmbedder(), net: fakeNet(), model });
+    aeon.setInterests(["quantum computing", "vector databases"]);
+    const first = aeon.enqueueFromInterest();
+    expect(first?.origin).toBe("aeon");
+    expect(first?.question).toMatch(/quantum computing/i);
+    const second = aeon.enqueueFromInterest();
+    expect(second?.question).toMatch(/vector databases/i);
+    expect(aeon.enqueueFromInterest()).toBeUndefined(); // both seeded, no repeats
+  });
+
   it("re-verifies a stale claim when the follow-up queue is dry (Phase 4)", async () => {
     const aeon = new Aeon({ embedder: bagEmbedder(), net: fakeNet(), model });
     await aeon.dispatchAndRun({ objective: "o", question: "How does WebAssembly memory work?", depth: 1 });

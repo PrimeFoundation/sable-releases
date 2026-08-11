@@ -1,5 +1,5 @@
 import { useState } from "react";
-import type { ResearchMission, ResearchReport, ImprovementProposal } from "@sable/core";
+import type { ResearchMission, ResearchReport, ImprovementProposal, Contradiction } from "@sable/core";
 
 interface Props {
   available: boolean;
@@ -12,6 +12,10 @@ interface Props {
   active: { missionId: string; question: string; stage: string; pct: number } | null;
   status: { enabled: boolean; pending: number; runsInWindow: number; maxPerWindow: number } | null;
   proposals: ImprovementProposal[];
+  flow: { id: number; question: string; text: string; time: number }[];
+  contradictions: Contradiction[];
+  interests: string[];
+  onSetInterests: (list: string[]) => Promise<void>;
   onSetAutonomous: (on: boolean) => Promise<void>;
   onDispatch: (input: { objective: string; question: string; depth?: number }) => Promise<ResearchReport | null>;
   onPropose: (capability: string) => Promise<ImprovementProposal | null>;
@@ -32,12 +36,18 @@ const STATUS_COLOR: Record<string, string> = {
  * intelligence. Phase 1 runs a dispatched mission immediately and shows the
  * cited report; autonomous background research arrives in a later phase.
  */
-export function ResearchView({ available, online, missions, reports, vault, busy, autonomous, active, status, proposals, onSetAutonomous, onDispatch, onPropose, onProposalStatus }: Props) {
+export function ResearchView({ available, online, missions, reports, vault, busy, autonomous, active, status, proposals, flow, contradictions, interests, onSetInterests, onSetAutonomous, onDispatch, onPropose, onProposalStatus }: Props) {
   const [objective, setObjective] = useState("");
   const [question, setQuestion] = useState("");
   const [depth, setDepth] = useState(2);
   const [msg, setMsg] = useState("");
   const [capability, setCapability] = useState("");
+  const [interestDraft, setInterestDraft] = useState("");
+  const addInterest = () => {
+    const v = interestDraft.trim();
+    if (v && !interests.includes(v)) void onSetInterests([...interests, v]);
+    setInterestDraft("");
+  };
 
   const dispatch = async () => {
     if (!question.trim()) return setMsg("Enter a question to research.");
@@ -120,6 +130,54 @@ export function ResearchView({ available, online, missions, reports, vault, busy
                 </span>
               </div>
             )}
+            {flow.length > 0 && (
+              <div className="research-flow">
+                {flow.slice(0, 5).map((f) => (
+                  <div key={f.id} className="research-flow-item">
+                    <span className="research-flow-dot" /> {f.text}
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+        )}
+
+        <div style={{ maxWidth: 620, marginBottom: 16 }}>
+          <div className="switch-title" style={{ marginBottom: 6 }}>Standing interests</div>
+          <p className="help" style={{ marginBottom: 8 }}>
+            Subjects Aeon should keep learning about. When idle, it seeds a research thread for each — this is
+            how you tell it what to accumulate over time.
+          </p>
+          <div className="research-chips">
+            {interests.map((it) => (
+              <span key={it} className="research-chip">
+                {it}
+                <button className="research-chip-x" onClick={() => void onSetInterests(interests.filter((x) => x !== it))}>×</button>
+              </span>
+            ))}
+          </div>
+          <div style={{ display: "flex", gap: 8, marginTop: 8, flexWrap: "wrap" }}>
+            <input
+              value={interestDraft}
+              onChange={(e) => setInterestDraft(e.target.value)}
+              onKeyDown={(e) => e.key === "Enter" && addInterest()}
+              placeholder="e.g. AI agent architectures"
+              style={{ flex: 1, minWidth: 200 }}
+            />
+            <button className="btn" onClick={addInterest} disabled={!interestDraft.trim()}>Add interest</button>
+          </div>
+        </div>
+
+        {contradictions.length > 0 && (
+          <div style={{ maxWidth: 620, marginBottom: 16 }}>
+            <div className="group-label">Contradictions ({contradictions.length})</div>
+            {contradictions.slice(0, 8).map((c) => (
+              <div key={c.id} className="research-contradiction">
+                <div className="research-contra-side">A · {c.statementA}</div>
+                <div className="research-contra-side">B · {c.statementB}</div>
+                <span className="research-contra-status mono">{c.status}</span>
+              </div>
+            ))}
           </div>
         )}
 

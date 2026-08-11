@@ -92,9 +92,12 @@ export class ResearchScheduler {
     if (nowMs - this.lastRunAt < this.cooldownMs) return; // duty-cycle
     this.prune();
     if (this.runs.length >= this.maxPerWindow) return; // budget exhausted
-    // Prefer queued follow-ups; when the queue is dry, re-verify the stalest
-    // claim (Phase 4 freshness) rather than sitting idle. Nothing to do → sleep.
-    const mission = this.o.aeon.nextAutonomousMission() ?? this.o.aeon.enqueueReverification(nowMs);
+    // Priority order when idle: queued follow-ups → re-verify a stale claim
+    // (Phase 4 freshness) → seed a standing interest (Phase 5 #7). Nothing → sleep.
+    const mission =
+      this.o.aeon.nextAutonomousMission() ??
+      this.o.aeon.enqueueReverification(nowMs) ??
+      this.o.aeon.enqueueFromInterest();
     if (!mission) return;
 
     this.running = true;

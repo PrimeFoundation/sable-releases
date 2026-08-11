@@ -17,6 +17,7 @@ import type {
   ResearchMission,
   ResearchReport,
   ImprovementProposal,
+  Contradiction,
 } from "@sable/core";
 
 export type PendingPermission = PermissionRequest & { resolve: (granted: boolean) => void };
@@ -494,12 +495,24 @@ export function useSable() {
   const [researchStatus, setResearchStatus] = useState<{ enabled: boolean; pending: number; runsInWindow: number; maxPerWindow: number } | null>(null);
   const [activeResearch, setActiveResearch] = useState<{ missionId: string; question: string; stage: string; pct: number } | null>(null);
   const [researchProposals, setResearchProposals] = useState<ImprovementProposal[]>([]);
+  const [researchFlow, setResearchFlow] = useState<{ id: number; question: string; text: string; time: number }[]>([]);
+  const [researchContradictions, setResearchContradictions] = useState<Contradiction[]>([]);
+  const [researchInterests, setResearchInterestsState] = useState<string[]>([]);
+  const setResearchInterests = useCallback(
+    async (list: string[]) => {
+      await sable.setResearchInterests(list);
+      setResearchInterestsState(sable.listResearchInterests());
+    },
+    [],
+  );
   const refreshResearch = useCallback(() => {
     setResearchAvailable(sable.researchAvailable());
     setResearchOnline(sable.researchOnline());
     setResearchMissions(sable.listResearchMissions());
     setResearchReports(sable.listResearchReports());
     setResearchProposals(sable.listResearchProposals());
+    setResearchContradictions(sable.listResearchContradictions());
+    setResearchInterestsState(sable.listResearchInterests());
     setVaultCounts(sable.researchVaultCounts());
     const st = sable.autonomousResearchStatus();
     setResearchAutonomousState(st?.enabled ?? false);
@@ -786,7 +799,13 @@ export function useSable() {
         void refreshStatus();
       if (e.type === "MEMORY_STORED") void refreshMemories();
       if (e.type === "STATE_CHANGED") void refreshProfiles();
-      if (e.type === "RESEARCH_PROGRESS") {
+      if (e.type === "RESEARCH_FINDING") {
+        const p = e.payload as { question?: string; conclusion?: string };
+        if (p.conclusion) {
+          setResearchFlow((prev) => [{ id: ++activityCounter, question: p.question ?? "", text: p.conclusion!, time: e.timestamp }, ...prev].slice(0, 25));
+        }
+        refreshResearch();
+      } else if (e.type === "RESEARCH_PROGRESS") {
         const p = e.payload as { missionId: string; question: string; stage: string; pct: number };
         setActiveResearch(p);
       } else if (e.type === "RESEARCH_STARTED") {
@@ -865,6 +884,10 @@ export function useSable() {
     researchAutonomous,
     researchStatus,
     activeResearch,
+    researchFlow,
+    researchContradictions,
+    researchInterests,
+    setResearchInterests,
     researchProposals,
     proposeImprovement,
     setProposalStatus,
