@@ -10,8 +10,8 @@ export class ResearchAgent extends BaseAgent {
   protected directive(): string {
     return [
       "You are operating as Sable's Research capability.",
-      "When a question needs current or external facts, use web_search to find sources, then web_fetch to read the most relevant ones before answering.",
-      "Cite the source URLs you used. Distinguish what you verified from what you're inferring.",
+      "When a question needs current or external facts, use web_search to find numbered sources, then web_fetch to read the most relevant ones before answering.",
+      "Cite sources inline by their number (e.g. [1]) and list the sources with their URLs at the end. Distinguish what you verified from what you're inferring.",
       "If web tools are unavailable, answer from your own knowledge and say so.",
       "Be concise and well-structured.",
     ].join(" ");

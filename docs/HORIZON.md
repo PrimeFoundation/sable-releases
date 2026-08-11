@@ -81,7 +81,7 @@ Status legend: ✅ done · ◐ partial · ▶ next · ○ planned
 
 ## G · Knowledge & retrieval
 61. ✅ Local RAG — ingest docs (paste/file) → semantic retrieval → cited answers, on-device
-62. ◐ Web search with citations
+62. ✅ Web search with citations — numbered sources + cite-by-number directive
 63. ○ Personal knowledge base
 64. ○ Fact-checking / source verification
 65. ○ Citation tracking

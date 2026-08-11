@@ -1,6 +1,6 @@
 import { describe, it, expect } from "vitest";
 import { Permission } from "@sable/shared";
-import { WebFetchTool, WebSearchTool, type NetProvider } from "../src/tools/web.js";
+import { WebFetchTool, WebSearchTool, toCitations, type NetProvider } from "../src/tools/web.js";
 import { ToolRegistry } from "../src/tools/ToolRegistry.js";
 import { EventBus } from "../src/events/EventBus.js";
 import { PermissionManager, DenyByDefaultBroker } from "../src/permissions/PermissionManager.js";
@@ -18,6 +18,19 @@ describe("Web tools", () => {
   it("web_fetch and web_search declare EXTERNAL_ACTION", () => {
     expect(new WebFetchTool(net).permissions).toContain(Permission.EXTERNAL_ACTION);
     expect(new WebSearchTool(net).permissions).toContain(Permission.EXTERNAL_ACTION);
+  });
+
+  it("numbers search results into citations", async () => {
+    expect(toCitations([{ title: "A", url: "u1" }, { title: "B", url: "u2" }])).toEqual([
+      { n: 1, title: "A", url: "u1" },
+      { n: 2, title: "B", url: "u2" },
+    ]);
+    const events = new EventBus();
+    const reg = new ToolRegistry(events, new PermissionManager(events, { async request() { return true; } }));
+    reg.register(new WebSearchTool(net));
+    const res = await reg.execute("web_search", { query: "sable" });
+    expect(res.ok).toBe(true);
+    expect((res.data as { sources: { n: number }[] }).sources[0]!.n).toBe(1);
   });
 
   it("returns page text when permission is granted", async () => {

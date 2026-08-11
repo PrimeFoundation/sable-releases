@@ -41,10 +41,17 @@ export class WebFetchTool implements Tool<{ url: string }> {
   }
 }
 
+/** Number search results into a citation-ready form: [1], [2], … with URLs. */
+export function toCitations(results: { title: string; url: string }[]): { n: number; title: string; url: string }[] {
+  return results.map((r, i) => ({ n: i + 1, title: r.title, url: r.url }));
+}
+
 /** Search the web for result titles + URLs. EXTERNAL_ACTION — owner-approved. */
 export class WebSearchTool implements Tool<{ query: string }> {
   name = "web_search";
-  description = "Search the web and return a short list of result titles and URLs.";
+  description =
+    "Search the web and return numbered sources (title + URL). When you use a result in your answer, CITE it " +
+    "with its number, e.g. [1], and list the sources you used. Ground claims in these results rather than guessing.";
   permissions = [Permission.EXTERNAL_ACTION];
   schema = z.object({ query: z.string() });
 
@@ -52,6 +59,8 @@ export class WebSearchTool implements Tool<{ query: string }> {
 
   async execute(input: { query: string }): Promise<ToolResult> {
     const r = await this.net.webSearch(input.query);
-    return r.ok ? { ok: true, data: { results: r.results } } : { ok: false, error: r.error ?? "search failed" };
+    return r.ok
+      ? { ok: true, data: { sources: toCitations(r.results) } }
+      : { ok: false, error: r.error ?? "search failed" };
   }
 }
