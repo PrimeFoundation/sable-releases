@@ -24,11 +24,11 @@ export interface NetProvider {
   }>;
 }
 
-/** Read a public web page. EXTERNAL_ACTION — owner-approved before each use. */
+/** Read a public web page. RESEARCH_WEB — read-only network query, granted + budgeted (no prompt). */
 export class WebFetchTool implements Tool<{ url: string }> {
   name = "web_fetch";
   description = "Fetch and read the text content of a public web page by its URL.";
-  permissions = [Permission.EXTERNAL_ACTION];
+  permissions = [Permission.RESEARCH_WEB];
   schema = z.object({ url: z.string() });
 
   constructor(private readonly net: NetProvider) {}
@@ -46,13 +46,13 @@ export function toCitations(results: { title: string; url: string }[]): { n: num
   return results.map((r, i) => ({ n: i + 1, title: r.title, url: r.url }));
 }
 
-/** Search the web for result titles + URLs. EXTERNAL_ACTION — owner-approved. */
+/** Search the web for result titles + URLs. RESEARCH_WEB — read-only, granted + budgeted (no prompt). */
 export class WebSearchTool implements Tool<{ query: string }> {
   name = "web_search";
   description =
     "Search the web and return numbered sources (title + URL). When you use a result in your answer, CITE it " +
     "with its number, e.g. [1], and list the sources you used. Ground claims in these results rather than guessing.";
-  permissions = [Permission.EXTERNAL_ACTION];
+  permissions = [Permission.RESEARCH_WEB];
   schema = z.object({ query: z.string() });
 
   constructor(private readonly net: NetProvider) {}

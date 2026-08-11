@@ -3,7 +3,7 @@ import { Permission } from "@sable/shared";
 import { WebFetchTool, WebSearchTool, toCitations, type NetProvider } from "../src/tools/web.js";
 import { ToolRegistry } from "../src/tools/ToolRegistry.js";
 import { EventBus } from "../src/events/EventBus.js";
-import { PermissionManager, DenyByDefaultBroker } from "../src/permissions/PermissionManager.js";
+import { PermissionManager } from "../src/permissions/PermissionManager.js";
 
 const net: NetProvider = {
   async fetchUrl(url) {
@@ -15,9 +15,11 @@ const net: NetProvider = {
 };
 
 describe("Web tools", () => {
-  it("web_fetch and web_search declare EXTERNAL_ACTION", () => {
-    expect(new WebFetchTool(net).permissions).toContain(Permission.EXTERNAL_ACTION);
-    expect(new WebSearchTool(net).permissions).toContain(Permission.EXTERNAL_ACTION);
+  it("web_fetch and web_search declare RESEARCH_WEB (read-only, granted + budgeted)", () => {
+    // Read-only web queries are a core research capability — granted by default and
+    // budgeted, NOT owner-approved per call (which would stall autonomous research).
+    expect(new WebFetchTool(net).permissions).toContain(Permission.RESEARCH_WEB);
+    expect(new WebSearchTool(net).permissions).toContain(Permission.RESEARCH_WEB);
   });
 
   it("numbers search results into citations", async () => {
@@ -43,13 +45,16 @@ describe("Web tools", () => {
     expect((res.data as { text: string }).text).toMatch(/Example Domain/);
   });
 
-  it("is blocked by the default deny policy (owner must approve)", async () => {
+  it("runs under the default policy WITHOUT an approval prompt (RESEARCH_WEB is granted)", async () => {
+    // A broker that would REJECT any escalation — proves web research never routes
+    // to the broker (no popup), because RESEARCH_WEB is granted in DEFAULT_POLICY.
     const events = new EventBus();
-    const pm = new PermissionManager(events, new DenyByDefaultBroker());
+    let brokerCalled = false;
+    const pm = new PermissionManager(events, { async request() { brokerCalled = true; return false; } });
     const reg = new ToolRegistry(events, pm);
     reg.register(new WebSearchTool(net));
     const res = await reg.execute("web_search", { query: "sable" });
-    expect(res.ok).toBe(false);
-    expect(res.error).toBe("Permission denied");
+    expect(res.ok).toBe(true);
+    expect(brokerCalled).toBe(false); // no approval prompt for a read-only web query
   });
 });
