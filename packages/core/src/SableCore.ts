@@ -405,6 +405,20 @@ export class SableCore {
         const autoOn = !this.safeMode && (await this.memory.recall("research:autonomous")) === true;
         this.researchScheduler.setEnabled(autoOn);
         this.researchTimer = setInterval(() => void this.researchScheduler?.tick(), 10_000);
+        // Backfill graph edges for knowledge accumulated before edges existed
+        // (relationships otherwise only form as new claims land). One-time, in the
+        // background so it never blocks startup; persist + refresh when done.
+        const c = this.aeon.vaultCounts();
+        if (c.claims > 1 && c.links === 0) {
+          void this.aeon
+            .rebuildGraph()
+            .then((n) => {
+              this.logger.info("aeon.graph_backfilled", { edges: n });
+              void this.persistAeon();
+              this.refreshState();
+            })
+            .catch((e) => this.logger.warn("aeon.graph_backfill_failed", { error: String(e) }));
+        }
       }
     } catch (e) {
       this.logger.warn("sable.aeon_init_failed", { error: String(e) });

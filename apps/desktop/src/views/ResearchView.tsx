@@ -16,7 +16,7 @@ interface Props {
   flow: { id: number; question: string; text: string; time: number }[];
   contradictions: Contradiction[];
   interests: string[];
-  graph: { nodes: { id: string; statement: string; epistemic: string; confidence: number }[]; edges: { from: string; to: string; kind: "related" | "corroborates" | "contradicts" }[] };
+  graph: { nodes: { id: string; statement: string; epistemic: string; confidence: number; freshness?: string; evidence?: string; sources?: { title: string; url?: string; type?: string }[] }[]; edges: { from: string; to: string; kind: "related" | "corroborates" | "contradicts" }[] };
   onSetInterests: (list: string[]) => Promise<void>;
   onSetAutonomous: (on: boolean) => Promise<void>;
   onDispatch: (input: { objective: string; question: string; depth?: number }) => Promise<ResearchReport | null>;

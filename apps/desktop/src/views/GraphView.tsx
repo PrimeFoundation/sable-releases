@@ -5,6 +5,9 @@ interface GNode {
   statement: string;
   epistemic: string;
   confidence: number;
+  freshness?: string;
+  evidence?: string;
+  sources?: { title: string; url?: string; type?: string }[];
 }
 interface GEdge {
   from: string;
@@ -21,25 +24,50 @@ const BELIEF_COLOR: Record<string, string> = {
   unknown: "#6b7078",
 };
 const EDGE_COLOR: Record<GEdge["kind"], string> = {
-  related: "rgba(255,255,255,0.14)",
-  corroborates: "rgba(63,185,80,0.5)",
-  contradicts: "rgba(229,72,77,0.6)",
+  related: "rgba(255,255,255,0.13)",
+  corroborates: "rgba(63,185,80,0.55)",
+  contradicts: "rgba(229,72,77,0.7)",
+};
+const KIND_LABEL: Record<GEdge["kind"], string> = {
+  related: "relates to",
+  corroborates: "corroborates",
+  contradicts: "contradicts",
 };
 
 const W = 620;
 const H = 420;
 
 /**
- * A lightweight force-directed view of Aeon's knowledge graph: claims as nodes
- * (colored by belief, sized by confidence), typed edges between them. Deterministic
- * layout computed once per node-set so it doesn't jump as the Vault refreshes.
+ * Interactive force-directed view of Aeon's knowledge graph. Nodes = claims
+ * (colored by belief, sized by confidence); typed edges connect them. Click a
+ * node to pin a detail panel — its claim, confidence, freshness, evidence,
+ * sources, and everything it connects to (and how). Hover for a quick preview.
  */
 export function GraphView({ nodes, edges }: { nodes: GNode[]; edges: GEdge[] }) {
-  const [hover, setHover] = useState<GNode | null>(null);
+  const [hover, setHover] = useState<string | null>(null);
+  const [pinned, setPinned] = useState<string | null>(null);
 
-  // Recompute layout only when the node/edge SET changes, not every refresh tick.
   const key = useMemo(() => nodes.map((n) => n.id).join("|") + "#" + edges.length, [nodes, edges]);
   const pos = useMemo(() => layout(nodes, edges), [key]); // eslint-disable-line react-hooks/exhaustive-deps
+  const byId = useMemo(() => new Map(nodes.map((n) => [n.id, n])), [nodes]);
+
+  const activeId = hover ?? pinned;
+  const active = activeId ? byId.get(activeId) : null;
+
+  // Neighbors of the active node, with the edge kind — the "what it connects to".
+  const connections = useMemo(() => {
+    if (!activeId) return [];
+    const out: { node: GNode; kind: GEdge["kind"] }[] = [];
+    for (const e of edges) {
+      const otherId = e.from === activeId ? e.to : e.to === activeId ? e.from : null;
+      if (!otherId) continue;
+      const n = byId.get(otherId);
+      if (n) out.push({ node: n, kind: e.kind });
+    }
+    // corroborates/contradicts first, then related.
+    return out.sort((a, b) => (a.kind === "related" ? 1 : 0) - (b.kind === "related" ? 1 : 0));
+  }, [activeId, edges, byId]);
+  const neighborIds = useMemo(() => new Set(connections.map((c) => c.node.id)), [connections]);
 
   if (nodes.length === 0) {
     return <p className="help">No knowledge graph yet — dispatch research or turn on autonomous mode, and claims will link up here.</p>;
@@ -52,37 +80,82 @@ export function GraphView({ nodes, edges }: { nodes: GNode[]; edges: GEdge[] }) 
           const a = pos.get(e.from);
           const b = pos.get(e.to);
           if (!a || !b) return null;
-          return <line key={i} x1={a.x} y1={a.y} x2={b.x} y2={b.y} stroke={EDGE_COLOR[e.kind]} strokeWidth={e.kind === "related" ? 1 : 1.6} />;
+          const touches = activeId && (e.from === activeId || e.to === activeId);
+          return (
+            <line
+              key={i}
+              x1={a.x}
+              y1={a.y}
+              x2={b.x}
+              y2={b.y}
+              stroke={EDGE_COLOR[e.kind]}
+              strokeWidth={touches ? 2.2 : e.kind === "related" ? 1 : 1.5}
+              opacity={activeId && !touches ? 0.25 : 1}
+            />
+          );
         })}
         {nodes.map((n) => {
           const p = pos.get(n.id)!;
           const r = 4 + n.confidence * 7;
+          const isActive = n.id === activeId;
+          const dim = activeId && !isActive && !neighborIds.has(n.id);
           return (
             <circle
               key={n.id}
               cx={p.x}
               cy={p.y}
-              r={r}
+              r={isActive ? r + 2 : r}
               fill={BELIEF_COLOR[n.epistemic] ?? BELIEF_COLOR.unknown}
-              stroke={hover?.id === n.id ? "#fff" : "rgba(0,0,0,0.3)"}
-              strokeWidth={hover?.id === n.id ? 1.6 : 1}
-              onMouseEnter={() => setHover(n)}
-              onMouseLeave={() => setHover((h) => (h?.id === n.id ? null : h))}
+              stroke={isActive ? "#fff" : neighborIds.has(n.id) ? "rgba(255,255,255,0.6)" : "rgba(0,0,0,0.3)"}
+              strokeWidth={isActive ? 2 : 1}
+              opacity={dim ? 0.25 : 1}
+              onMouseEnter={() => setHover(n.id)}
+              onMouseLeave={() => setHover((h) => (h === n.id ? null : h))}
+              onClick={() => setPinned((p2) => (p2 === n.id ? null : n.id))}
               style={{ cursor: "pointer" }}
             />
           );
         })}
       </svg>
-      <div className="graph-caption">
-        {hover ? (
-          <>
-            <span className="graph-belief" style={{ color: BELIEF_COLOR[hover.epistemic] ?? BELIEF_COLOR.unknown }}>{hover.epistemic}</span> ·{" "}
-            {Math.round(hover.confidence * 100)}% — {hover.statement}
-          </>
-        ) : (
-          <span className="help">Hover a node to read its claim. Green edges corroborate, red contradict, faint edges relate.</span>
-        )}
-      </div>
+
+      {active ? (
+        <div className="graph-detail">
+          <div className="graph-detail-head">
+            <span className="graph-belief" style={{ color: BELIEF_COLOR[active.epistemic] ?? BELIEF_COLOR.unknown }}>{active.epistemic}</span>
+            <span className="mono" style={{ color: "#3fb950" }}>{Math.round(active.confidence * 100)}%</span>
+            {active.freshness && <span className="help">· {active.freshness}</span>}
+            {pinned && <button className="linklike" style={{ marginLeft: "auto" }} onClick={() => setPinned(null)}>clear</button>}
+          </div>
+          <p className="graph-detail-claim">{active.statement}</p>
+          {active.evidence && <p className="help">Evidence: {active.evidence}</p>}
+          {active.sources && active.sources.length > 0 && (
+            <div className="research-sources" style={{ marginTop: 6 }}>
+              {active.sources.map((s, i) => (
+                <a key={i} className="research-source" href={s.url} target="_blank" rel="noreferrer" title={s.type}>{s.title}</a>
+              ))}
+            </div>
+          )}
+          {connections.length > 0 ? (
+            <div style={{ marginTop: 8 }}>
+              <span className="research-aside-label">Connects to ({connections.length})</span>
+              <ul className="research-findings">
+                {connections.slice(0, 8).map((c, i) => (
+                  <li key={i}>
+                    <span style={{ color: EDGE_COLOR[c.kind].replace(/[\d.]+\)$/, "1)"), textTransform: "uppercase", fontSize: 10, marginRight: 6 }}>{KIND_LABEL[c.kind]}</span>
+                    {c.node.statement}
+                  </li>
+                ))}
+              </ul>
+            </div>
+          ) : (
+            <p className="help" style={{ marginTop: 6 }}>No links yet — this claim stands alone in the graph.</p>
+          )}
+        </div>
+      ) : (
+        <div className="graph-caption help">
+          Hover a node to preview, click to pin its details. Node color = belief, size = confidence. Green edges corroborate, red contradict, faint edges relate.
+        </div>
+      )}
     </div>
   );
 }
@@ -99,14 +172,13 @@ function layout(nodes: GNode[], edges: GEdge[]): Map<string, { x: number; y: num
   const arr = [...p.values()];
   const ids = [...p.keys()];
   for (let iter = 0; iter < 140; iter++) {
-    // Repulsion between all pairs.
     for (let i = 0; i < arr.length; i++) {
       for (let j = i + 1; j < arr.length; j++) {
         const a = arr[i]!;
         const b = arr[j]!;
         let dx = a.x - b.x;
         let dy = a.y - b.y;
-        let d2 = dx * dx + dy * dy || 0.01;
+        const d2 = dx * dx + dy * dy || 0.01;
         const f = 2600 / d2;
         const d = Math.sqrt(d2);
         dx /= d;
@@ -117,7 +189,6 @@ function layout(nodes: GNode[], edges: GEdge[]): Map<string, { x: number; y: num
         b.vy -= dy * f;
       }
     }
-    // Springs along edges.
     for (const e of edges) {
       const a = p.get(e.from);
       const b = p.get(e.to);
@@ -131,7 +202,6 @@ function layout(nodes: GNode[], edges: GEdge[]): Map<string, { x: number; y: num
       b.vx -= (dx / d) * f;
       b.vy -= (dy / d) * f;
     }
-    // Integrate + centering + damping, clamp to viewport.
     for (const n of arr) {
       n.vx += (cx - n.x) * 0.004;
       n.vy += (cy - n.y) * 0.004;

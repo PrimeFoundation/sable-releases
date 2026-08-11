@@ -230,6 +230,34 @@ export class KnowledgeVault {
   }
 
   /**
+   * Rebuild ALL graph edges from the current claims. Needed to backfill claims
+   * that were stored before edges existed (relationships otherwise only form as
+   * new claims land). Recomputes edges only — never mutates claim confidence — so
+   * it's safe to run repeatedly.
+   */
+  async rebuildRelationships(): Promise<number> {
+    this.relationships.clear();
+    for (const claim of this.claims.values()) {
+      let hits;
+      try {
+        hits = await this.index.search(claim.statement, 6, 0.6);
+      } catch {
+        continue; // embedder unavailable — leave this claim un-linked
+      }
+      for (const h of hits) {
+        if (h.payload.claimId === claim.id || !this.claims.has(h.payload.claimId)) continue;
+        const other = this.claims.get(h.payload.claimId)!;
+        if (h.score >= 0.82) {
+          this.addEdge(claim.id, other.id, polarityDiffers(claim.statement, other.statement) ? "contradicts" : "corroborates");
+        } else {
+          this.addEdge(claim.id, other.id, "related");
+        }
+      }
+    }
+    return this.relationships.size;
+  }
+
+  /**
    * Reconcile a new claim against the closest existing one (directive §10, model-
    * free first pass): near-duplicate + opposite polarity ⇒ a recorded
    * CONTRADICTION (both marked disputed, confidence damped, never silently
@@ -331,7 +359,15 @@ export class KnowledgeVault {
    * degree) and the edges among them. Keeps the explorer legible on a large Vault.
    */
   graph(maxNodes = 40): {
-    nodes: { id: string; statement: string; epistemic: Epistemic; confidence: number }[];
+    nodes: {
+      id: string;
+      statement: string;
+      epistemic: Epistemic;
+      confidence: number;
+      freshness: FreshnessClass;
+      evidence?: string;
+      sources: { title: string; url?: string; type: SourceType }[];
+    }[];
     edges: { from: string; to: string; kind: RelationKind }[];
   } {
     const degree = new Map<string, number>();
@@ -339,12 +375,24 @@ export class KnowledgeVault {
       degree.set(r.from, (degree.get(r.from) ?? 0) + 1);
       degree.set(r.to, (degree.get(r.to) ?? 0) + 1);
     }
+    // Prefer the most-connected claims so the visible subgraph actually shows structure.
     const claims = [...this.claims.values()]
       .sort((a, b) => (degree.get(b.id) ?? 0) - (degree.get(a.id) ?? 0) || b.confidence - a.confidence)
       .slice(0, maxNodes);
     const ids = new Set(claims.map((c) => c.id));
     return {
-      nodes: claims.map((c) => ({ id: c.id, statement: c.statement, epistemic: c.epistemic, confidence: c.confidence })),
+      nodes: claims.map((c) => ({
+        id: c.id,
+        statement: c.statement,
+        epistemic: c.epistemic,
+        confidence: c.confidence,
+        freshness: c.freshness,
+        evidence: c.evidence,
+        sources: c.sourceIds
+          .map((id) => this.sources.get(id))
+          .filter((s): s is Source => !!s)
+          .map((s) => ({ title: s.title, url: s.url, type: s.type })),
+      })),
       edges: [...this.relationships.values()]
         .filter((r) => ids.has(r.from) && ids.has(r.to))
         .map((r) => ({ from: r.from, to: r.to, kind: r.kind })),

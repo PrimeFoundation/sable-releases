@@ -2104,6 +2104,24 @@ textarea {
   font-size: 10.5px;
   letter-spacing: 0.04em;
 }
+.graph-detail {
+  margin-top: 8px;
+  padding: 10px 12px;
+  border: 1px solid var(--line-2);
+  border-radius: var(--r);
+  background: var(--panel-2);
+}
+.graph-detail-head {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-bottom: 6px;
+}
+.graph-detail-claim {
+  color: var(--text);
+  font-size: 13px;
+  margin-bottom: 4px;
+}
 .research-flow {
   margin-top: 10px;
   border-top: 1px solid var(--line-2);

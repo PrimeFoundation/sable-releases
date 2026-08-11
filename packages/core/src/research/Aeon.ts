@@ -340,6 +340,10 @@ export class Aeon {
   graph(maxNodes = 40) {
     return this.vault.graph(maxNodes);
   }
+  /** Backfill graph edges for claims stored before edges existed. Returns edge count. */
+  rebuildGraph(): Promise<number> {
+    return this.vault.rebuildRelationships();
+  }
   pendingMissions(): number {
     return this.queue.pending();
   }
