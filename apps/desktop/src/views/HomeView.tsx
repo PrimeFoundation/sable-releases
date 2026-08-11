@@ -2,7 +2,9 @@ import { useState } from "react";
 import type { SystemStatus } from "@sable/core";
 import { Composer } from "../components/Composer";
 import { Icon, SableMark, type IconName } from "../components/icons";
-import { SablePresence, type PresenceState } from "../components/SablePresence";
+import { SablePresence } from "../components/SablePresence";
+import { ActivityHud } from "../components/ActivityHud";
+import { useVisualState } from "../state/useVisualState";
 
 const QUICK: { label: string; sub: string; icon: IconName; frame: string }[] = [
   { label: "Analyze", sub: "Inspect data and files", icon: "analyze", frame: "Analyze this: " },
@@ -16,14 +18,18 @@ interface Props {
   ownerName: string;
   status: SystemStatus | null;
   onSubmit: (text: string) => void;
-  presence?: PresenceState;
+  speaking?: boolean;
+  voiceMode?: boolean;
   voiceError?: string;
 }
 
-export function HomeView({ ownerName, status, onSubmit, presence, voiceError }: Props) {
+export function HomeView({ ownerName, status, onSubmit, speaking, voiceMode, voiceError }: Props) {
   const [draft, setDraft] = useState("");
   const hour = new Date().getHours();
   const part = hour < 12 ? "morning" : hour < 18 ? "afternoon" : "evening";
+
+  // The insignia now reflects Sable's real state (voice + live events), not just voice.
+  const { visualState, activities } = useVisualState({ speaking: !!speaking, listening: !!voiceMode });
 
   const state = status?.core.state ?? "demo";
   const stateDot = state === "connected" ? "ok" : state === "offline" ? "err" : "warn";
@@ -35,7 +41,8 @@ export function HomeView({ ownerName, status, onSubmit, presence, voiceError }: 
       </div>
       <div className="home-inner">
         <div style={{ marginBottom: 28 }}>
-          <SablePresence state={presence ?? "idle"} size={128} />
+          <SablePresence state={visualState} size={128} />
+          <ActivityHud activities={activities} />
         </div>
         <div className="home-greeting">
           Good {part}, <b>{ownerName}</b>.

@@ -131,7 +131,8 @@ export function App() {
             ownerName={s.activeProfile?.displayName ?? s.ownerName}
             status={s.status}
             onSubmit={startFromHome}
-            presence={s.speaking ? "speaking" : s.voiceMode ? "listening" : "idle"}
+            speaking={s.speaking}
+            voiceMode={s.voiceMode}
             voiceError={s.voiceError}
           />
         )}
