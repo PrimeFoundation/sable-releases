@@ -27,9 +27,9 @@ export interface DispatchInput {
   verifiesClaimId?: string;
 }
 
-/** Follow-up hops allowed from a seed, and how many per completed mission. */
+/** Follow-up hops allowed from a seed, and the widest branch factor (depth-scaled). */
 const MAX_GENERATION = 2;
-const MAX_FOLLOWUPS_PER_MISSION = 2;
+const MAX_FOLLOWUP_WIDTH = 4;
 
 /** Normalize a question for dedup (so we don't re-research the same thing). */
 function normQuestion(q: string): string {
@@ -171,14 +171,22 @@ export class Aeon {
     });
   }
 
-  /** Enqueue capped, deduped follow-up missions from a report (generation-limited). */
+  /**
+   * Enqueue capped, deduped follow-up missions from a report (generation-limited).
+   * Deep-research projects (§17): the parent's depth scales BOTH how wide it
+   * branches and how deep its children research, so a depth-5 dispatch becomes a
+   * bounded, multi-level investigation under one subject folder, while a depth-1
+   * quick lookup barely branches. The generation cap still bounds tree height.
+   */
   private generateFollowups(parent: ResearchMission, report: ResearchReport): void {
     if ((parent.generation ?? 0) >= MAX_GENERATION) return;
     const existing = new Set(this.queue.list().map((m) => normQuestion(m.question)));
     const seeds = [...(report.openQuestions ?? []), ...(report.recommendedNext ?? [])];
+    const width = Math.max(1, Math.min(parent.depth, MAX_FOLLOWUP_WIDTH)); // deeper ⇒ wider
+    const childDepth = Math.max(1, parent.depth - 1) as MissionDepth; // children deepen the project
     let added = 0;
     for (const q of seeds) {
-      if (added >= MAX_FOLLOWUPS_PER_MISSION) break;
+      if (added >= width) break;
       const key = normQuestion(q);
       if (!key || existing.has(key)) continue;
       this.dispatch({
@@ -186,7 +194,7 @@ export class Aeon {
         question: q,
         origin: "aeon",
         priority: Math.max(1, parent.priority - 2),
-        depth: 1,
+        depth: childDepth,
         generation: (parent.generation ?? 0) + 1,
         rootId: parent.rootId ?? parent.id, // stay in the seed's subject folder
       });

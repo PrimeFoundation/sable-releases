@@ -297,6 +297,25 @@ describe("Aeon Phase 2 pipeline", () => {
     expect(aeon.getMission(mission.id)!.status).toBe("done");
   });
 
+  it("deep projects branch wider and children inherit depth (Phase 5 #2)", async () => {
+    const deepModel: ResearchModel = {
+      async synthesize(prompt) {
+        if (/research planner/i.test(prompt)) return "q";
+        if (/Extract only the facts/i.test(prompt)) return "[1] fact.";
+        return [
+          "CONCLUSION: c.",
+          "FINDINGS:\n- f [1]",
+          "OPEN QUESTIONS:\n- Q1?\n- Q2?\n- Q3?\n- Q4?\n- Q5?",
+        ].join("\n");
+      },
+    };
+    const aeon = new Aeon({ embedder: bagEmbedder(), net: fakeNet(), model: deepModel });
+    await aeon.dispatchAndRun({ objective: "deep", question: "Seed question?", depth: 4 });
+    const kids = aeon.listMissions().filter((m) => m.origin === "aeon");
+    expect(kids.length).toBe(4); // depth 4 ⇒ width 4 (capped), from 5 open questions
+    expect(kids.every((m) => m.depth === 3)).toBe(true); // children = parent depth - 1
+  });
+
   it("generates capped, deduped follow-up missions from open questions", async () => {
     const aeon = new Aeon({ embedder: bagEmbedder(), net: fakeNet(), model: phase2Model });
     await aeon.dispatchAndRun({ objective: "o", question: "How does WebAssembly memory work?", depth: 2 });
