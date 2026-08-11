@@ -28,6 +28,9 @@ apps/desktop/resources/piper/*
 *.local
 secrets.json
 **/config.local.json
+# Discord bot token / app config — secret, never commit
+.sable-discord.json
+**/.sable-discord.json
 
 # Logs
 logs/
