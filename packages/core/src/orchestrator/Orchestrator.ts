@@ -11,6 +11,14 @@ import type { TaskManager } from "../tasks/TaskManager.js";
 import type { SkillRegistry } from "../skills/SkillRegistry.js";
 import { classifyError } from "../infrastructure/errors.js";
 
+/** A retrieved document passage, ranked by semantic relevance to the query. */
+export interface RetrievedPassage {
+  text: string;
+  source?: string;
+  docId: string;
+  score: number;
+}
+
 export interface OrchestratorDeps {
   events: EventBus;
   logger: Logger;
@@ -21,7 +29,26 @@ export interface OrchestratorDeps {
   tools: ToolRegistry;
   tasks: TaskManager;
   skills: SkillRegistry;
+  /**
+   * Optional RAG seam: retrieve the passages from the user's own documents most
+   * relevant to the turn. When present, the Orchestrator grounds every answer in
+   * them automatically (with numbered citations) — no tool call required. Absent
+   * (or empty result) → the turn proceeds exactly as before. Kept as a plain
+   * function so the Orchestrator never depends on the KnowledgeBase directly.
+   */
+  retrieve?: (query: string) => Promise<RetrievedPassage[]>;
 }
+
+/**
+ * Only inject passages at least this semantically close to the query. Below it,
+ * a "match" is almost certainly noise from an unrelated document, and grounding
+ * on noise is worse than not grounding at all. Tuned for nomic-embed-text cosine
+ * scores, where genuinely on-topic passages land comfortably above this floor.
+ */
+const RAG_MIN_SCORE = 0.4;
+/** Cap the grounding block so retrieval can't crowd out conversation/context. */
+const RAG_MAX_PASSAGES = 4;
+const RAG_MAX_CHARS_PER_PASSAGE = 700;
 
 /**
  * The pipeline from a user message to a Sable response:
@@ -71,6 +98,50 @@ export class Orchestrator {
           .filter(Boolean)
           .join("\n\n");
         this.d.events.emit("SKILL_APPLIED", { skills: appliedSkills }, traceId);
+      }
+
+      // Automatic retrieval augmentation: ground the answer in the user's own
+      // documents, with numbered citations, before the model ever runs. This is
+      // RAG made ambient — the model doesn't have to decide to search; the most
+      // relevant passages are simply present. Isolated in its own try/catch so a
+      // retrieval hiccup can never break a turn.
+      if (this.d.retrieve) {
+        try {
+          const hits = (await this.d.retrieve(text))
+            .filter((p) => p.score >= RAG_MIN_SCORE)
+            .slice(0, RAG_MAX_PASSAGES);
+          if (hits.length > 0) {
+            const block = hits
+              .map((p, i) => {
+                const src = p.source ?? p.docId;
+                const body = p.text.length > RAG_MAX_CHARS_PER_PASSAGE
+                  ? p.text.slice(0, RAG_MAX_CHARS_PER_PASSAGE) + "…"
+                  : p.text;
+                return `[${i + 1}] (${src})\n${body}`;
+              })
+              .join("\n\n");
+            request.system = [
+              request.system,
+              "# Knowledge (from the owner's own documents)\n" +
+                "The passages below were retrieved from the owner's private, on-device knowledge base " +
+                "because they appear relevant to this turn. When you use one, cite it inline by its " +
+                "number, e.g. [1]. If they don't actually answer the question, ignore them and say so " +
+                "rather than forcing a fit — never fabricate a citation.\n\n" +
+                block,
+            ]
+              .filter(Boolean)
+              .join("\n\n");
+            this.d.events.emit(
+              "KNOWLEDGE_RETRIEVED",
+              { count: hits.length, sources: hits.map((h) => h.source ?? h.docId) },
+              traceId,
+            );
+          }
+        } catch (e) {
+          this.d.logger.warn("orchestrator.retrieve_failed", {
+            error: e instanceof Error ? e.message : String(e),
+          });
+        }
       }
 
       const provider = this.d.providers.active();

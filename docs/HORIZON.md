@@ -28,7 +28,7 @@ Status legend: ✅ done · ◐ partial · ▶ next · ○ planned
 16. ○ Plan-before-act for multi-step tool use
 17. ○ Adaptive verbosity
 18. ✅ Token-budgeted context — most-relevant memories that fit, no overflow
-19. ○ Retrieval-augmented generation over local docs
+19. ✅ Retrieval-augmented generation over local docs — ambient, every turn, cited (no tool call)
 20. ○ Self-consistency (sample & vote) for critical tasks
 
 ## C · Self-evolution / the Forge (extend the unique advantage)

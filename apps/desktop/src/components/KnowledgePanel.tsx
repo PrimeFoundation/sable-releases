@@ -55,8 +55,9 @@ export function KnowledgePanel({ available, docs, onIngest, onRemove }: Props) {
     <>
       <div className="group-label">Knowledge (RAG)</div>
       <p className="help" style={{ maxWidth: 560, marginBottom: 12 }}>
-        Add your own documents and Sable can answer from them, with citations — all on-device. Paste text or
-        pick a <span className="mono">.txt</span>/<span className="mono">.md</span> file.
+        Add your own documents and Sable automatically grounds its answers in them, with numbered
+        citations — no need to ask it to search. Everything stays on-device. Paste text or pick a{" "}
+        <span className="mono">.txt</span>/<span className="mono">.md</span> file.
       </p>
 
       <div className="field" style={{ maxWidth: 560 }}>

@@ -280,6 +280,11 @@ export class SableCore {
       tools: this.tools,
       tasks: this.tasks,
       skills: this.skills,
+      // Ambient RAG: ground every turn in the owner's own documents when a
+      // knowledge base exists (i.e. an embedder is configured). Returns [] when
+      // absent, so turns are untouched until the owner ingests something.
+      retrieve: (query) =>
+        this.knowledge ? this.knowledge.search(query, 6) : Promise.resolve([]),
     });
   }
 
