@@ -45,6 +45,8 @@ import type { EmbeddingProvider } from "./embeddings/EmbeddingProvider.js";
 import { Metrics, type MetricsSnapshot } from "./infrastructure/Metrics.js";
 import { Scheduler, type Schedule, type ScheduledTask } from "./tasks/Scheduler.js";
 import { ScheduleTaskTool } from "./tasks/schedulerTool.js";
+import { TriggerRegistry, isTriggerable, type Trigger, type TriggerableEvent } from "./tasks/TriggerRegistry.js";
+import { CreateTriggerTool } from "./tasks/triggerTool.js";
 import { KnowledgeBase, type ChunkRef } from "./rag/KnowledgeBase.js";
 import { SearchKnowledgeTool } from "./rag/tools.js";
 import type { StoredVector } from "./embeddings/VectorStore.js";
@@ -123,6 +125,7 @@ export class SableCore {
   private scheduler?: Scheduler;
   private schedulerTimer?: ReturnType<typeof setInterval>;
   private scheduledConvId?: string;
+  private readonly triggers = new TriggerRegistry();
   private sentinel?: Sentinel;
   private autoRepair?: AutoRepair;
   private readonly regressionMemory = new RegressionMemory();
@@ -170,6 +173,16 @@ export class SableCore {
     this.tools.register(
       new ScheduleTaskTool({ scheduleTask: (label, prompt, schedule) => this.scheduleTask(label, prompt, schedule) }),
     );
+    this.tools.register(
+      new CreateTriggerTool({ addTrigger: (label, eventType, message, opts) => this.addTrigger(label, eventType, message, opts) }),
+    );
+    // Event triggers → notifications. NOTIFICATION is not itself triggerable, so
+    // this can never loop. Cheap: a map check per event.
+    this.events.onAny((e) => {
+      if (!isTriggerable(e.type)) return;
+      const fired = this.triggers.matching(e.type, JSON.stringify(e.payload ?? {}), Date.now());
+      for (const t of fired) this.events.emit("NOTIFICATION", { message: t.message, tone: "info" });
+    });
     this.tools.register(
       new SaveNoteTool((text, category) =>
         this.memory.addMemory(text, {
@@ -312,6 +325,12 @@ export class SableCore {
       this.logger.warn("sable.sentinel_resume_failed", { error: String(e) });
     }
     try {
+      const trigSnap = (await this.memory.recall("triggers:snapshot")) as Trigger[] | undefined;
+      if (trigSnap?.length) this.triggers.load(trigSnap);
+    } catch (e) {
+      this.logger.warn("sable.triggers_restore_failed", { error: String(e) });
+    }
+    try {
       // Scheduled tasks: restore and start the fire loop (checks every 30s).
       const snap = (await this.memory.recall("scheduler:snapshot")) as ScheduledTask[] | undefined;
       this.scheduler = new Scheduler(Date.now(), snap);
@@ -352,6 +371,22 @@ export class SableCore {
 
   private async persistScheduler(): Promise<void> {
     if (this.scheduler) await this.memory.remember("scheduler:snapshot", this.scheduler.snapshot());
+  }
+
+  // --- Event triggers (notify on system events) ---
+  addTrigger(label: string, eventType: TriggerableEvent, message: string, opts?: { contains?: string }): { id: string } {
+    const t = this.triggers.add(label, eventType, message, opts);
+    void this.memory.remember("triggers:snapshot", this.triggers.snapshot());
+    this.refreshState();
+    return { id: t.id };
+  }
+  listTriggers(): Trigger[] {
+    return this.triggers.list();
+  }
+  removeTrigger(id: string): void {
+    this.triggers.remove(id);
+    void this.memory.remember("triggers:snapshot", this.triggers.snapshot());
+    this.refreshState();
   }
 
   /** Run every due scheduled task (each as a turn), then reschedule + persist. */

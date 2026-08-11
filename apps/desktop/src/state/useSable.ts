@@ -46,6 +46,11 @@ function toastFor(type: string, payload: Record<string, unknown>): { message: st
       return { message: "A validated change was deployed", tone: "good" };
     case "DEPLOY_ROLLED_BACK":
       return { message: "A deploy failed validation and was rolled back", tone: "warn" };
+    case "NOTIFICATION": {
+      const msg = s("message");
+      if (!msg) return null;
+      return { message: msg, tone: (s("tone") as Toast["tone"]) ?? "info" };
+    }
     default:
       return null;
   }

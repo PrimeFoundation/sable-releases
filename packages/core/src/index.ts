@@ -75,6 +75,9 @@ export type { Command } from "./infrastructure/commandFilter.js";
 export { Scheduler, computeNextRun } from "./tasks/Scheduler.js";
 export type { Schedule, ScheduledTask } from "./tasks/Scheduler.js";
 export { ScheduleTaskTool } from "./tasks/schedulerTool.js";
+export { TriggerRegistry, isTriggerable, TRIGGERABLE_EVENTS } from "./tasks/TriggerRegistry.js";
+export type { Trigger, TriggerableEvent } from "./tasks/TriggerRegistry.js";
+export { CreateTriggerTool } from "./tasks/triggerTool.js";
 
 // The embedding engine — semantic search behind memory recall and RAG.
 export { cosineSimilarity } from "./embeddings/EmbeddingProvider.js";

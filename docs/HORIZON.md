@@ -63,7 +63,7 @@ Status legend: ✅ done · ◐ partial · ▶ next · ○ planned
 45. ○ Sandboxed code execution
 46. ○ MCP client — connect external tool servers
 47. ✅ Scheduled / recurring tasks — once/interval/daily, schedule_task tool, persisted fire loop
-48. ○ Event triggers (act on conditions)
+48. ✅ Event triggers — notify on whitelisted events (loop-safe), create_trigger tool
 49. ◐ Parallel agent orchestration
 50. ○ Tool-result caching
 
