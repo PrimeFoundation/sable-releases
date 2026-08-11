@@ -78,7 +78,7 @@ export type TerminalLevel = "info" | "success" | "warn" | "error";
 export interface TerminalLine {
   id: number;
   time: number;
-  type: SableEvent["type"];
+  type: string; // event type, or a synthetic channel like "VOICE"
   level: TerminalLevel;
   detail: string;
 }
@@ -131,6 +131,11 @@ export function useSable() {
   const [activity, setActivity] = useState<ActivityItem[]>([]);
   const [terminalLog, setTerminalLog] = useState<TerminalLine[]>([]);
   const clearTerminal = useCallback(() => setTerminalLog([]), []);
+  // Push a synthetic terminal line (e.g. voice-pipeline diagnostics that don't
+  // pass through the core event bus).
+  const pushTerminal = useCallback((level: TerminalLevel, type: string, detail: string) => {
+    setTerminalLog((prev) => [...prev, { id: ++terminalCounter, time: Date.now(), type, level, detail }].slice(-600));
+  }, []);
   const [sending, setSending] = useState(false);
   const [streaming, setStreaming] = useState<{ messageId: string; content: string } | null>(null);
   const [memories, setMemories] = useState<MemoryEntry[]>([]);
@@ -563,11 +568,24 @@ export function useSable() {
       if (reply && voiceRef.current && !reply.metadata?.error) {
         setSpeaking(true);
         convRef.current?.setSpeaking(true);
+        let done = false;
+        const finishSpeaking = () => {
+          if (done) return;
+          done = true;
+          setSpeaking(false);
+          convRef.current?.setSpeaking(false); // lowers the mic gate back to normal
+        };
+        // Watchdog: guarantee the mic gate is lowered even if the audio 'ended'
+        // event is missed — otherwise voice input silently goes dead until reload
+        // (a prime cause of "sometimes it stops responding"). Sized safely LONGER
+        // than the actual speech so it never cuts Sable off early.
+        const estMs = Math.min(120_000, 3000 + reply.content.length * 100);
+        const wd = setTimeout(finishSpeaking, estMs);
         speak(reply.content, {
           speaker: voiceSpeakerRef.current,
           onEnd: () => {
-            setSpeaking(false);
-            convRef.current?.setSpeaking(false);
+            clearTimeout(wd);
+            finishSpeaking();
           },
         });
       }
@@ -587,6 +605,8 @@ export function useSable() {
   // each completed utterance. Uses a ref so toggling send() doesn't restart it.
   const sendRef = useRef(send);
   sendRef.current = send;
+  const sendingRef = useRef(sending);
+  sendingRef.current = sending;
   useEffect(() => {
     let cancelled = false;
     if (voiceMode && sttAvailable) {
@@ -600,10 +620,19 @@ export function useSable() {
             setSpeaking(false);
             convRef.current?.setSpeaking(false);
           }
+          // Don't silently drop speech that arrives mid-turn — tell the terminal.
+          if (sendingRef.current) {
+            pushTerminal("warn", "VOICE", `busy (still answering) — not sent: ${text}`);
+            return;
+          }
+          pushTerminal("success", "VOICE", `sending: ${text}`);
           void sendRef.current(text);
         },
         (st) => setVoiceStatus(st),
-        (detail) => setVoiceError(detail),
+        (detail) => {
+          setVoiceError(detail);
+          pushTerminal("error", "VOICE", detail);
+        },
         // Suspected barge-in: go silent immediately so we can confirm in the quiet.
         () => {
           if (speakingRef.current) pauseSpeaking();
@@ -612,6 +641,8 @@ export function useSable() {
         () => {
           if (speakingRef.current) resumeSpeaking();
         },
+        // Every transcription result, accepted or not — visible in the terminal.
+        (heard, accepted) => pushTerminal(accepted ? "info" : "warn", "VOICE", `heard${accepted ? "" : " (ignored)"}: ${heard}`),
       ).then((c) => {
         if (cancelled) {
           c?.stop();

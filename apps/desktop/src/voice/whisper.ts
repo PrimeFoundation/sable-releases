@@ -18,8 +18,9 @@ export function isWhisperSupported(): boolean {
 // The loaded model is expensive to build (seconds) but cheap to keep. Cache it
 // across voice off/on toggles so re-enabling is instant instead of reloading.
 let cachedTranscriber: ((audio: Float32Array) => Promise<{ text: string }>) | null = null;
+let asrDevice = "unknown"; // "webgpu" | "wasm" — which engine the model runs on
 
-const SILENCE_RMS = 0.006; // below this = silence (more sensitive for close mics)
+const SILENCE_RMS = 0.005; // below this = silence (a touch more sensitive for reliability)
 const SILENCE_HANG_S = 0.5; // silence this long ends an utterance (lower = snappier reply)
 const MIN_UTTERANCE_S = 0.3; // ignore blips shorter than this
 // While Sable is speaking we keep listening for barge-in, but with a higher gate
@@ -36,6 +37,8 @@ export async function startWhisperConversation(
   onSpeechStart?: () => void,
   /** The suspected barge-in turned out to be nothing real (echo/noise). */
   onSpeechAbort?: () => void,
+  /** Every transcription result, accepted or not — for the developer terminal. */
+  onHeard?: (text: string, accepted: boolean) => void,
 ): Promise<Conversation | null> {
   if (!isWhisperSupported()) {
     onError?.("This environment has no microphone API (navigator.mediaDevices).");
@@ -71,25 +74,42 @@ export async function startWhisperConversation(
         /* older shape */
       }
       const hasGPU = typeof navigator !== "undefined" && "gpu" in navigator;
-      let asr: (a: Float32Array, o?: Record<string, unknown>) => Promise<{ text: string }>;
+      type Asr = (a: Float32Array, o?: Record<string, unknown>) => Promise<{ text: string }>;
+      let asr: Asr;
       let device = "wasm";
+      // Warm-up inference on 1s of silence. It compiles WebGPU shaders (so the
+      // first REAL utterance isn't slow) AND proves the engine can actually run —
+      // if WebGPU loads but inference throws (common in Electron), we catch it
+      // here and fall back to CPU, instead of failing intermittently per-utterance
+      // (the "hit or miss" behavior). Whichever engine we keep is proven working.
+      const warm = async (a: Asr) => {
+        await a(new Float32Array(16000), { chunk_length_s: 30 });
+      };
       try {
         if (!hasGPU) throw new Error("no-webgpu");
-        asr = (await pipeline("automatic-speech-recognition", "onnx-community/whisper-base.en", {
+        const gpu = (await pipeline("automatic-speech-recognition", "onnx-community/whisper-base.en", {
           device: "webgpu",
           dtype: "fp32",
-        })) as unknown as typeof asr;
+        })) as unknown as Asr;
+        await warm(gpu); // validate + compile; throws here if GPU inference is unusable
+        asr = gpu;
         device = "webgpu";
       } catch (gpuErr) {
         // eslint-disable-next-line no-console
-        console.warn("[voice] WebGPU unavailable, using CPU:", gpuErr);
+        console.warn("[voice] WebGPU unavailable/failed inference, using CPU:", gpuErr);
         asr = (await pipeline("automatic-speech-recognition", "Xenova/whisper-tiny.en", {
           device: "wasm",
-        })) as unknown as typeof asr;
+        })) as unknown as Asr;
+        try {
+          await warm(asr);
+        } catch {
+          /* wasm warm-up is best-effort */
+        }
         device = "wasm";
       }
       // eslint-disable-next-line no-console
       console.log(`[voice] Whisper ready on ${device}`);
+      asrDevice = device;
       transcriber = (audio) => asr(audio, { chunk_length_s: 30 });
       cachedTranscriber = transcriber;
     }
@@ -152,13 +172,16 @@ export async function startWhisperConversation(
         try {
           const out = await transcriber(to16k(audio));
           const t = (out.text || "").trim();
-          if (t && !/^[\[(]?\s*(blank_audio|inaudible|music|silence|\.)\s*[\])]?$/i.test(t)) {
+          const accepted = !!t && !/^[\[(]?\s*(blank_audio|inaudible|music|silence|\.|you|thank you|thanks for watching)\s*[\])]?$/i.test(t);
+          onHeard?.(t || "(empty)", accepted); // surface EVERY result for diagnosis
+          if (accepted) {
             real = true;
             onFinal(t);
           }
         } catch (e) {
           // eslint-disable-next-line no-console
           console.error("[voice] transcription failed:", e);
+          onHeard?.(`error: ${e instanceof Error ? e.message : String(e)}`, false);
         }
         // A flagged barge-in that produced no real words was a false alarm.
         if (wasBarge && !real) onSpeechAbort?.();
@@ -223,6 +246,7 @@ export async function startWhisperConversation(
   source.connect(proc);
   proc.connect(ctx.destination); // required to run; proc outputs silence
   onStatus("listening");
+  onHeard?.(`engine ready: whisper on ${asrDevice.toUpperCase()} · mic ${Math.round(rate)}Hz`, true);
 
   return {
     stop() {
