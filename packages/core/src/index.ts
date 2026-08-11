@@ -61,6 +61,13 @@ export type { StorageAdapter } from "./infrastructure/storage/StorageAdapter.js"
 export { withRetry, withFallback } from "./infrastructure/retry.js";
 export type { RetryOptions } from "./infrastructure/retry.js";
 
+// The embedding engine — semantic search behind memory recall and RAG.
+export { cosineSimilarity } from "./embeddings/EmbeddingProvider.js";
+export type { EmbeddingProvider } from "./embeddings/EmbeddingProvider.js";
+export { VectorStore } from "./embeddings/VectorStore.js";
+export type { StoredVector, VectorHit } from "./embeddings/VectorStore.js";
+export { SemanticIndex } from "./embeddings/SemanticIndex.js";
+
 export { ToolRegistry } from "./tools/ToolRegistry.js";
 export { SystemStatusTool } from "./tools/SystemStatusTool.js";
 export { CurrentTimeTool, CalculatorTool, SaveNoteTool } from "./tools/builtins.js";
