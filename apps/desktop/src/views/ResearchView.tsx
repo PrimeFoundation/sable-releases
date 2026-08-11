@@ -1,5 +1,6 @@
 import { useState } from "react";
 import type { ResearchMission, ResearchReport, ImprovementProposal, Contradiction } from "@sable/core";
+import { GraphView } from "./GraphView";
 
 interface Props {
   available: boolean;
@@ -15,6 +16,7 @@ interface Props {
   flow: { id: number; question: string; text: string; time: number }[];
   contradictions: Contradiction[];
   interests: string[];
+  graph: { nodes: { id: string; statement: string; epistemic: string; confidence: number }[]; edges: { from: string; to: string; kind: "related" | "corroborates" | "contradicts" }[] };
   onSetInterests: (list: string[]) => Promise<void>;
   onSetAutonomous: (on: boolean) => Promise<void>;
   onDispatch: (input: { objective: string; question: string; depth?: number }) => Promise<ResearchReport | null>;
@@ -36,7 +38,7 @@ const STATUS_COLOR: Record<string, string> = {
  * intelligence. Phase 1 runs a dispatched mission immediately and shows the
  * cited report; autonomous background research arrives in a later phase.
  */
-export function ResearchView({ available, online, missions, reports, vault, busy, autonomous, active, status, proposals, flow, contradictions, interests, onSetInterests, onSetAutonomous, onDispatch, onPropose, onProposalStatus }: Props) {
+export function ResearchView({ available, online, missions, reports, vault, busy, autonomous, active, status, proposals, flow, contradictions, interests, graph, onSetInterests, onSetAutonomous, onDispatch, onPropose, onProposalStatus }: Props) {
   const [objective, setObjective] = useState("");
   const [question, setQuestion] = useState("");
   const [depth, setDepth] = useState(2);
@@ -167,6 +169,18 @@ export function ResearchView({ available, online, missions, reports, vault, busy
             <button className="btn" onClick={addInterest} disabled={!interestDraft.trim()}>Add interest</button>
           </div>
         </div>
+
+        {graph.nodes.length > 0 && (
+          <details className="research-folder" open style={{ maxWidth: 660, marginBottom: 16 }}>
+            <summary className="research-folder-head">
+              <span className="research-folder-title">Knowledge graph</span>
+              <span className="research-folder-meta mono">{graph.nodes.length} nodes · {graph.edges.length} edges</span>
+            </summary>
+            <div className="research-folder-body" style={{ padding: "12px 14px" }}>
+              <GraphView nodes={graph.nodes} edges={graph.edges} />
+            </div>
+          </details>
+        )}
 
         {contradictions.length > 0 && (
           <div style={{ maxWidth: 620, marginBottom: 16 }}>

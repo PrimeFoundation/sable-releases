@@ -326,6 +326,30 @@ export class KnowledgeVault {
   relationshipCount(): number {
     return this.relationships.size;
   }
+  /**
+   * A bounded subgraph for visualization: the most-connected claims (by edge
+   * degree) and the edges among them. Keeps the explorer legible on a large Vault.
+   */
+  graph(maxNodes = 40): {
+    nodes: { id: string; statement: string; epistemic: Epistemic; confidence: number }[];
+    edges: { from: string; to: string; kind: RelationKind }[];
+  } {
+    const degree = new Map<string, number>();
+    for (const r of this.relationships.values()) {
+      degree.set(r.from, (degree.get(r.from) ?? 0) + 1);
+      degree.set(r.to, (degree.get(r.to) ?? 0) + 1);
+    }
+    const claims = [...this.claims.values()]
+      .sort((a, b) => (degree.get(b.id) ?? 0) - (degree.get(a.id) ?? 0) || b.confidence - a.confidence)
+      .slice(0, maxNodes);
+    const ids = new Set(claims.map((c) => c.id));
+    return {
+      nodes: claims.map((c) => ({ id: c.id, statement: c.statement, epistemic: c.epistemic, confidence: c.confidence })),
+      edges: [...this.relationships.values()]
+        .filter((r) => ids.has(r.from) && ids.has(r.to))
+        .map((r) => ({ from: r.from, to: r.to, kind: r.kind })),
+    };
+  }
   /** Claims past their freshness horizon, stalest first — the re-verification queue. */
   staleClaims(atMs: number): Claim[] {
     return [...this.claims.values()].filter((c) => isStale(c, atMs)).sort((a, b) => a.lastVerified - b.lastVerified);

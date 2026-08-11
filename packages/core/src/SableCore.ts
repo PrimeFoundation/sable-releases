@@ -578,6 +578,9 @@ export class SableCore {
   listResearchContradictions() {
     return this.aeon?.contradictions() ?? [];
   }
+  researchGraph(maxNodes = 40) {
+    return this.aeon?.graph(maxNodes) ?? { nodes: [], edges: [] };
+  }
   /** Standing research priorities — what Aeon accumulates when idle. Persisted. */
   async setResearchInterests(list: string[]) {
     this.aeon?.setInterests(list);

@@ -337,6 +337,9 @@ export class Aeon {
   contradictions() {
     return this.vault.getContradictions();
   }
+  graph(maxNodes = 40) {
+    return this.vault.graph(maxNodes);
+  }
   pendingMissions(): number {
     return this.queue.pending();
   }

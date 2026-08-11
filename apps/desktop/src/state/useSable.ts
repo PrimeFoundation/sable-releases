@@ -510,6 +510,7 @@ export function useSable() {
   const [researchFlow, setResearchFlow] = useState<{ id: number; question: string; text: string; time: number }[]>([]);
   const [researchContradictions, setResearchContradictions] = useState<Contradiction[]>([]);
   const [researchInterests, setResearchInterestsState] = useState<string[]>([]);
+  const [researchGraph, setResearchGraph] = useState<{ nodes: { id: string; statement: string; epistemic: string; confidence: number }[]; edges: { from: string; to: string; kind: "related" | "corroborates" | "contradicts" }[] }>({ nodes: [], edges: [] });
   const setResearchInterests = useCallback(
     async (list: string[]) => {
       await sable.setResearchInterests(list);
@@ -525,6 +526,7 @@ export function useSable() {
     setResearchProposals(sable.listResearchProposals());
     setResearchContradictions(sable.listResearchContradictions());
     setResearchInterestsState(sable.listResearchInterests());
+    setResearchGraph(sable.researchGraph(40));
     setVaultCounts(sable.researchVaultCounts());
     const st = sable.autonomousResearchStatus();
     setResearchAutonomousState(st?.enabled ?? false);
@@ -938,6 +940,7 @@ export function useSable() {
     researchFlow,
     researchContradictions,
     researchInterests,
+    researchGraph,
     setResearchInterests,
     researchProposals,
     proposeImprovement,

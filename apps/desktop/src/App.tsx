@@ -177,6 +177,7 @@ export function App() {
             flow={s.researchFlow}
             contradictions={s.researchContradictions}
             interests={s.researchInterests}
+            graph={s.researchGraph}
             onSetInterests={s.setResearchInterests}
             onSetAutonomous={s.setResearchAutonomous}
             onDispatch={s.dispatchResearch}

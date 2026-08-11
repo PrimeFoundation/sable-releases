@@ -2051,6 +2051,24 @@ textarea {
 .research-meter b {
   color: var(--text);
 }
+.graph-svg {
+  width: 100%;
+  height: auto;
+  max-height: 440px;
+  background: radial-gradient(circle at 50% 40%, rgba(255,255,255,0.02), transparent 70%);
+  border-radius: var(--r);
+}
+.graph-caption {
+  font-size: 12px;
+  color: var(--text);
+  margin-top: 6px;
+  min-height: 32px;
+}
+.graph-belief {
+  text-transform: uppercase;
+  font-size: 10.5px;
+  letter-spacing: 0.04em;
+}
 .research-flow {
   margin-top: 10px;
   border-top: 1px solid var(--line-2);
