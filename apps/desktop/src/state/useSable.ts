@@ -25,6 +25,32 @@ export interface PendingSelfMod {
   reason: string;
 }
 
+export interface Toast {
+  id: number;
+  message: string;
+  tone: "info" | "good" | "warn";
+}
+
+/** Map a notable event to a toast, or null to stay quiet. Keeps the noise low. */
+function toastFor(type: string, payload: Record<string, unknown>): { message: string; tone: Toast["tone"] } | null {
+  const s = (k: string) => (typeof payload[k] === "string" ? (payload[k] as string) : undefined);
+  switch (type) {
+    case "SENTINEL_ISSUE":
+      return { message: `Self-check found a problem: ${s("check") ?? "a check"} failing`, tone: "warn" };
+    case "AUTO_REPAIR_DONE": {
+      const st = s("status");
+      if (st === "deployed") return { message: `Auto-repair shipped a fix for ${s("check") ?? "a regression"}`, tone: "good" };
+      return null;
+    }
+    case "DEPLOY_APPLIED":
+      return { message: "A validated change was deployed", tone: "good" };
+    case "DEPLOY_ROLLED_BACK":
+      return { message: "A deploy failed validation and was rolled back", tone: "warn" };
+    default:
+      return null;
+  }
+}
+
 /** One entry in the self-modification audit trail (from the main process). */
 export interface SelfModEvent {
   type: string;
@@ -73,6 +99,9 @@ export function useSable() {
   const [identity, setIdentity] = useState<IdentitySummary | null>(null);
   const [pendingPermission, setPendingPermission] = useState<PendingPermission | null>(null);
   const [pendingSelfMod, setPendingSelfMod] = useState<PendingSelfMod | null>(null);
+  const [toasts, setToasts] = useState<Toast[]>([]);
+  const toastCounter = useRef(0);
+  const dismissToast = useCallback((id: number) => setToasts((t) => t.filter((x) => x.id !== id)), []);
   const [selfModLog, setSelfModLog] = useState<SelfModEvent[]>([]);
   const [selfModEnabled, setSelfModEnabled] = useState<boolean | null>(null);
   const [tasks, setTasks] = useState<Task[]>([]);
@@ -489,6 +518,12 @@ export function useSable() {
         }
         return;
       }
+      const toast = toastFor(e.type, (e.payload ?? {}) as Record<string, unknown>);
+      if (toast) {
+        const id = ++toastCounter.current;
+        setToasts((t) => [...t, { id, ...toast }].slice(-4));
+        setTimeout(() => setToasts((t) => t.filter((x) => x.id !== id)), 6000);
+      }
       setActivity((prev) => {
         const item: ActivityItem = {
           id: ++activityCounter,
@@ -561,6 +596,8 @@ export function useSable() {
     resolvePermission,
     pendingSelfMod,
     resolveSelfMod,
+    toasts,
+    dismissToast,
     selfModLog,
     selfModEnabled,
     toggleSelfMod,

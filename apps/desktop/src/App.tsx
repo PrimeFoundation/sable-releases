@@ -7,6 +7,7 @@ import { PermissionPrompt } from "./components/PermissionPrompt";
 import { SelfModApproval } from "./components/SelfModApproval";
 import { ErrorBoundary } from "./components/ErrorBoundary";
 import { CommandPalette, type PaletteCommand } from "./components/CommandPalette";
+import { Toasts } from "./components/Toasts";
 import { ProfilesModal } from "./components/ProfilesModal";
 import { SableMark } from "./components/icons";
 import { InitializationView } from "./views/InitializationView";
@@ -226,6 +227,7 @@ export function App() {
       />
       <div className="app-body">{content}</div>
       {paletteOpen && <CommandPalette commands={paletteCommands} onClose={() => setPaletteOpen(false)} />}
+      <Toasts toasts={s.toasts} onDismiss={s.dismissToast} />
     </div>
   );
 }

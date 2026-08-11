@@ -73,7 +73,7 @@ Status legend: ✅ done · ◐ partial · ▶ next · ○ planned
 53. ○ Daily briefing / digest
 54. ○ Reminders & follow-ups
 55. ◐ Anomaly detection & alerts (the Sentinel generalizes this)
-56. ○ Context-aware notifications
+56. ✅ Notifications — toasts surface Sentinel findings, auto-repairs, deploys, rollbacks
 57. ○ Useful idle-time work
 58. ○ Learn the user's routines/patterns
 59. ○ Preemptive information gathering
