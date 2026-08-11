@@ -9,7 +9,7 @@ interface AgentInfo {
 const ROADMAP: { id: string; name: string; description: string }[] = [
   { id: "research", name: "Research Agent", description: "Gathers, cross-checks, and synthesizes information from many sources." },
   { id: "coding", name: "Coding Agent", description: "Reads, writes, and refactors code, and runs builds and tests." },
-  { id: "computer", name: "Computer Agent", description: "Operates the machine and applications under strict, gated permissions." },
+  { id: "computer", name: "Computer Agent", description: "Operates the machine and applications autonomously, acting within its bounds and touching only what a task needs." },
   { id: "planning", name: "Planning Agent", description: "Decomposes goals into ordered, trackable multi-step tasks." },
 ];
 
