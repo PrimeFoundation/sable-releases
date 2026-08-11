@@ -37,6 +37,7 @@ export type {
   MemoryCategory,
   MemorySource,
   MemoryQuery,
+  ConversationHit,
   Visibility,
 } from "./memory/MemorySystem.js";
 export { MemoryReflector, parseEntries, classifyVisibility } from "./memory/MemoryReflector.js";

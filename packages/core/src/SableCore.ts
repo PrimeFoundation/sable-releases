@@ -60,7 +60,7 @@ import { SkillRegistry } from "./skills/SkillRegistry.js";
 import type { Skill } from "./skills/Skill.js";
 import { Orchestrator } from "./orchestrator/Orchestrator.js";
 import { parseAdminCommand, type AdminCommand } from "./admin/AdminCommands.js";
-import type { MemoryEntry } from "./memory/MemorySystem.js";
+import type { MemoryEntry, ConversationHit } from "./memory/MemorySystem.js";
 import { IdentityManager, type IdentitySummary, type InitializeInput } from "./identity/IdentityManager.js";
 
 export const SABLE_VERSION = "0.1.0";
@@ -686,6 +686,10 @@ export class SableCore {
   }
   listConversations(): Promise<Conversation[]> {
     return this.memory.list();
+  }
+  /** Search across conversations by message content. */
+  searchConversations(query: string, limit?: number): Promise<ConversationHit[]> {
+    return this.memory.searchConversations(query, limit);
   }
   getMessages(conversationId: string): Promise<Message[]> {
     return this.memory.messages(conversationId);

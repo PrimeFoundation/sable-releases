@@ -119,7 +119,7 @@ Status legend: ✅ done · ◐ partial · ▶ next · ○ planned
 91. ◐ Rich markdown/code rendering in chat
 92. ◐ Streaming responses, polished
 93. ○ Keyboard shortcuts & command palette
-94. ○ Conversation search & organization
+94. ✅ Conversation search — content search across all sessions with snippets
 95. ◐ Multi-conversation management
 96. ◐ Themes (within the brand)
 97. ○ Secure remote/mobile access

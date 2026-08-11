@@ -148,6 +148,22 @@ describe("MemorySystem", () => {
     expect(hits[0]?.text).toBe("Fact A");
   });
 
+  it("searches conversations by message content, newest match first, with a snippet", async () => {
+    const m = mem();
+    const a = await m.create();
+    await m.append({ id: "a1", conversationId: a.id, role: "user", content: "Let's plan the cheeseburger festival logistics", createdAt: 100 });
+    const b = await m.create();
+    await m.append({ id: "b1", conversationId: b.id, role: "user", content: "Discussing typescript generics", createdAt: 200 });
+    await m.append({ id: "b2", conversationId: b.id, role: "assistant", content: "Here is more about cheeseburger toppings", createdAt: 300 });
+
+    const hits = await m.searchConversations("cheeseburger");
+    expect(hits.length).toBe(2);
+    expect(hits[0]?.conversationId).toBe(b.id); // most recent match first (t=300)
+    expect(hits[0]?.snippet).toMatch(/cheeseburger/i);
+    expect(await m.searchConversations("nonexistent")).toEqual([]);
+    expect(await m.searchConversations("  ")).toEqual([]);
+  });
+
   it("deletes conversations and reports stats", async () => {
     const m = mem();
     const c = await m.create();

@@ -306,6 +306,8 @@ export function useSable() {
     [refreshKnowledge],
   );
 
+  const searchConversations = useCallback((query: string) => sable.searchConversations(query), []);
+
   const refreshConversations = useCallback(async () => {
     setConversations(await sable.listConversations());
   }, []);
@@ -580,6 +582,7 @@ export function useSable() {
     openConversation,
     deleteConversation,
     send,
+    searchConversations,
     captureScreen,
     clearPendingImage,
     pendingImage,

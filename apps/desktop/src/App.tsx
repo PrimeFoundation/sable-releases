@@ -117,6 +117,7 @@ export function App() {
             onOpen={openSession}
             onNew={newSession}
             onDelete={s.deleteConversation}
+            onSearch={s.searchConversations}
           />
         )}
         {view === "tasks" && <TasksView tasks={s.tasks} />}

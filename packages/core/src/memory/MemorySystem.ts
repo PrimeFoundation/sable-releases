@@ -125,6 +125,22 @@ const ltmKey = (k: string) => `ltm:${k}`;
 
 const normalizeFact = (s: string): string => s.trim().replace(/\s+/g, " ").toLowerCase();
 
+export interface ConversationHit {
+  conversationId: string;
+  title: string;
+  snippet: string;
+  matchedAt: number;
+}
+
+/** A short excerpt centered on the first occurrence of `q` in `text`. */
+function excerptAround(text: string, q: string, pad = 50): string {
+  const i = text.toLowerCase().indexOf(q);
+  if (i < 0) return text.slice(0, pad * 2);
+  const start = Math.max(0, i - pad);
+  const end = Math.min(text.length, i + q.length + pad);
+  return `${start > 0 ? "…" : ""}${text.slice(start, end).trim()}${end < text.length ? "…" : ""}`;
+}
+
 const tokenSet = (s: string): Set<string> =>
   new Set(normalizeFact(s).split(/[^a-z0-9]+/).filter(Boolean));
 
@@ -333,6 +349,32 @@ export class MemorySystem
   async recent(conversationId: string, limit: number): Promise<Message[]> {
     const all = await this.messages(conversationId);
     return all.slice(-limit);
+  }
+
+  /**
+   * Search across all conversations by message content. Returns one hit per
+   * matching conversation (most recent match), with a snippet around the match —
+   * so the owner can find that thing they discussed weeks ago.
+   */
+  async searchConversations(query: string, limit = 20): Promise<ConversationHit[]> {
+    const q = query.trim().toLowerCase();
+    if (!q) return [];
+    const hits: ConversationHit[] = [];
+    for (const conv of await this.list()) {
+      const msgs = await this.messages(conv.id);
+      // Prefer the most recent matching message in each conversation.
+      const match = [...msgs].reverse().find((m) => m.content.toLowerCase().includes(q));
+      if (match) {
+        hits.push({
+          conversationId: conv.id,
+          title: conv.title,
+          snippet: excerptAround(match.content, q),
+          matchedAt: match.createdAt,
+        });
+      }
+    }
+    hits.sort((a, b) => b.matchedAt - a.matchedAt);
+    return hits.slice(0, limit);
   }
 
   // --- LongTermMemory ---
