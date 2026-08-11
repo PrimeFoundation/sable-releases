@@ -37,6 +37,13 @@ export const DEFAULT_POLICY: PermissionPolicy = {
   [Permission.SELF_EXTEND]: "prompt",
   [Permission.SELF_IMPROVE]: "prompt",
   [Permission.DEPLOY]: "prompt",
+  // Research (Aeon). Autonomous within bounds (D3): Vault access is Aeon's own
+  // local store, and web research is granted but rate-limited/budgeted at the
+  // tool layer — never gated behind a per-call prompt, so research flows freely
+  // while its resource budget (not a human) is the safety.
+  [Permission.RESEARCH_READ]: "granted",
+  [Permission.RESEARCH_WRITE]: "granted",
+  [Permission.RESEARCH_WEB]: "granted",
 };
 
 /** Default broker denies anything requiring a prompt — nothing dangerous auto-runs. */

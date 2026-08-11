@@ -18,6 +18,13 @@ export enum Permission {
   SELF_EXTEND = "SELF_EXTEND", // add new capabilities to itself
   SELF_IMPROVE = "SELF_IMPROVE", // refactor/optimize itself
   DEPLOY = "DEPLOY", // apply a validated change to the running system
+  // --- Research (Aeon, the sister/brother research intelligence) ---
+  // Autonomous within bounds: read/write its own Knowledge Vault (local), and
+  // reach the web for research — the latter rate-limited and budgeted, never
+  // carrying user data outward.
+  RESEARCH_READ = "RESEARCH_READ", // read the Knowledge Vault
+  RESEARCH_WRITE = "RESEARCH_WRITE", // write findings/sources to the Vault
+  RESEARCH_WEB = "RESEARCH_WEB", // external search/fetch for research (budgeted)
 }
 
 /** Ordered from least to most dangerous. Index used for policy thresholds. */
@@ -25,8 +32,11 @@ export const PERMISSION_ORDER: Permission[] = [
   Permission.READ,
   Permission.ANALYZE,
   Permission.SELF_INSPECT,
+  Permission.RESEARCH_READ,
+  Permission.RESEARCH_WRITE,
   Permission.CREATE,
   Permission.MODIFY,
+  Permission.RESEARCH_WEB,
   Permission.EXECUTE,
   Permission.EXTERNAL_ACTION,
   Permission.SELF_EXTEND,

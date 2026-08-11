@@ -1,0 +1,153 @@
+import { createId, now } from "@sable/shared";
+import type { EmbeddingProvider } from "../embeddings/EmbeddingProvider.js";
+import type { EventBus } from "../events/EventBus.js";
+import { KnowledgeVault, type VaultSnapshot, type VaultHit } from "./KnowledgeVault.js";
+import { MissionQueue } from "./MissionQueue.js";
+import { defaultBudget, defaultEvidence, type MissionDepth, type MissionOrigin, type ResearchMission } from "./Mission.js";
+import { ResearchRunner, type ResearchNet, type ResearchModel } from "./ResearchRunner.js";
+import type { ResearchReport } from "./ResearchReport.js";
+
+export interface AeonSnapshot {
+  missions: ResearchMission[];
+  vault: VaultSnapshot;
+  reports: ResearchReport[];
+}
+
+export interface DispatchInput {
+  objective: string;
+  question: string;
+  secondaryQuestions?: string[];
+  origin?: MissionOrigin;
+  priority?: number;
+  depth?: MissionDepth;
+  scope?: string;
+  constraints?: string;
+}
+
+export interface AeonOptions {
+  embedder: EmbeddingProvider;
+  events?: EventBus;
+  net?: ResearchNet;
+  model?: ResearchModel;
+  snapshot?: AeonSnapshot;
+}
+
+/**
+ * Aeon — Sable's brother research intelligence. Phase 1 is the foundation: it
+ * receives missions, researches them, stores findings with provenance in the
+ * Knowledge Vault, and reports back. The autonomous scheduler, follow-up
+ * question generation, and knowledge intelligence (contradictions, freshness)
+ * arrive in later phases; the architecture here is shaped to receive them.
+ *
+ * Aeon is autonomous within bounds: it owns its Vault and its research tools, but
+ * cannot promote knowledge to trusted belief, cannot touch Sable's code, and
+ * cannot widen its own authority.
+ */
+export class Aeon {
+  readonly identity =
+    "I am Aeon, the research intelligence responsible for expanding and maintaining Sable's knowledge. " +
+    "I am Sable's brother, not Sable. I discover and verify; Sable decides and acts.";
+
+  private readonly queue: MissionQueue;
+  private readonly vault: KnowledgeVault;
+  private readonly runner: ResearchRunner;
+  private readonly reports = new Map<string, ResearchReport>();
+
+  constructor(private readonly opts: AeonOptions) {
+    this.queue = new MissionQueue(opts.snapshot?.missions);
+    this.vault = new KnowledgeVault(opts.embedder, opts.snapshot?.vault);
+    for (const r of opts.snapshot?.reports ?? []) this.reports.set(r.id, r);
+    this.runner = new ResearchRunner({ vault: this.vault, net: opts.net, model: opts.model, events: opts.events });
+  }
+
+  /** Create a research mission (from the owner, Sable, or Aeon itself). */
+  dispatch(input: DispatchInput): ResearchMission {
+    const depth = input.depth ?? 2;
+    const mission: ResearchMission = {
+      id: createId("msn"),
+      objective: input.objective,
+      question: input.question,
+      secondaryQuestions: input.secondaryQuestions,
+      origin: input.origin ?? "sable",
+      priority: input.priority ?? 5,
+      depth,
+      scope: input.scope,
+      constraints: input.constraints,
+      requiredEvidence: defaultEvidence(depth),
+      status: "queued",
+      budget: defaultBudget(depth),
+      sourceIds: [],
+      findingIds: [],
+      contradictionIds: [],
+      createdAt: now(),
+      updatedAt: now(),
+    };
+    this.queue.add(mission);
+    this.opts.events?.emit("RESEARCH_MISSION_CREATED", { missionId: mission.id, question: mission.question, origin: mission.origin });
+    return mission;
+  }
+
+  /** Run one queued mission to completion; returns its report (or null if blocked). */
+  async run(missionId: string): Promise<ResearchReport | null> {
+    const mission = this.queue.get(missionId);
+    if (!mission || (mission.status !== "queued" && mission.status !== "needs_review")) return null;
+    this.queue.update(missionId, { status: "researching" });
+    const result = await this.runner.execute({ ...mission, status: "researching" });
+    this.queue.update(missionId, result.patch);
+    if (result.report) {
+      this.reports.set(result.report.id, result.report);
+      if (this.isSignificant(result.report)) {
+        this.opts.events?.emit("RESEARCH_FINDING", {
+          missionId,
+          question: result.report.question,
+          conclusion: result.report.conclusion,
+          confidence: Math.round(result.report.confidence * 100) / 100,
+        });
+      }
+    }
+    return result.report;
+  }
+
+  /** Convenience for Phase-1 dispatched research: create and run immediately. */
+  async dispatchAndRun(input: DispatchInput): Promise<{ mission: ResearchMission; report: ResearchReport | null }> {
+    const mission = this.dispatch(input);
+    const report = await this.run(mission.id);
+    return { mission, report };
+  }
+
+  /**
+   * Significance gate (directive §12): decide whether a finding is worth telling
+   * Sable. Phase-1 heuristic — real findings with usable confidence surface;
+   * empty/low-confidence ones stay quietly in the Vault. Later phases weigh
+   * gap-filling, contradiction, and current-task relevance.
+   */
+  private isSignificant(report: ResearchReport): boolean {
+    return report.claimIds.length > 0 && report.confidence >= 0.3;
+  }
+
+  queryVault(question: string, topK = 5): Promise<VaultHit[]> {
+    return this.vault.query(question, topK);
+  }
+  listMissions(): ResearchMission[] {
+    return this.queue.list();
+  }
+  getMission(id: string): ResearchMission | undefined {
+    return this.queue.get(id);
+  }
+  getReport(id: string): ResearchReport | undefined {
+    return this.reports.get(id);
+  }
+  listReports(): ResearchReport[] {
+    return [...this.reports.values()].sort((a, b) => b.createdAt - a.createdAt);
+  }
+  vaultCounts(): { sources: number; claims: number } {
+    return this.vault.counts();
+  }
+  pendingMissions(): number {
+    return this.queue.pending();
+  }
+
+  snapshot(): AeonSnapshot {
+    return { missions: this.queue.snapshot(), vault: this.vault.snapshot(), reports: [...this.reports.values()] };
+  }
+}

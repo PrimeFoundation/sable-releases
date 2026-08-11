@@ -33,6 +33,12 @@ export type SableEventType =
   | "NOTIFICATION"
   | "AUTO_REPAIR_STARTED"
   | "AUTO_REPAIR_DONE"
+  // Aeon — the research intelligence.
+  | "RESEARCH_MISSION_CREATED"
+  | "RESEARCH_STARTED"
+  | "RESEARCH_FINDING"
+  | "RESEARCH_COMPLETED"
+  | "RESEARCH_BLOCKED"
   | "STATE_CHANGED"
   | "ERROR";
 

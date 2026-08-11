@@ -1,0 +1,175 @@
+import { describe, it, expect } from "vitest";
+import type { EmbeddingProvider } from "../src/embeddings/EmbeddingProvider.js";
+import { KnowledgeVault, epistemicFor } from "../src/research/KnowledgeVault.js";
+import { Aeon } from "../src/research/Aeon.js";
+import { parseSynthesis, classifySource, type ResearchNet, type ResearchModel } from "../src/research/ResearchRunner.js";
+import { defaultBudget } from "../src/research/Mission.js";
+import { EventBus } from "../src/events/EventBus.js";
+
+const vocab = ["wasm", "memory", "linear", "cat", "agent", "vector"];
+function bagEmbedder(): EmbeddingProvider {
+  return {
+    id: "bag",
+    async embed(texts) {
+      return texts.map((t) => {
+        const w = new Set(t.toLowerCase().split(/\W+/).filter(Boolean));
+        return vocab.map((v) => (w.has(v) ? 1 : 0));
+      });
+    },
+  };
+}
+
+// A net that returns canned search results + page text.
+function fakeNet(): ResearchNet {
+  return {
+    async webSearch(q) {
+      return [
+        { title: `WASM memory — ${q}`, url: "https://developer.mozilla.org/wasm-memory" },
+        { title: "Random blog", url: "https://medium.com/someone/post" },
+      ];
+    },
+    async fetchUrl(url) {
+      return { ok: true, title: url, text: "WebAssembly uses a linear memory model. Memory is a contiguous, mutable array of bytes." };
+    },
+  };
+}
+
+const citingModel: ResearchModel = {
+  async synthesize() {
+    return [
+      "CONCLUSION: WebAssembly uses a single linear memory.",
+      "FINDINGS:",
+      "- WASM memory is a contiguous linear array of bytes [1]",
+      "- It can grow in units of 64KiB pages [1][2]",
+      "UNCERTAINTY: multi-memory proposals may change this.",
+    ].join("\n");
+  },
+};
+
+describe("KnowledgeVault", () => {
+  it("stores claims with provenance and derives confidence from source quality", async () => {
+    const v = new KnowledgeVault(bagEmbedder());
+    const s = v.addSource({ title: "MDN", url: "https://developer.mozilla.org/x", type: "official_docs" });
+    const claim = await v.addClaim({ statement: "wasm uses linear memory", sourceIds: [s.id] });
+    expect(claim.sourceIds).toEqual([s.id]);
+    expect(claim.confidence).toBeGreaterThan(0.8); // official_docs = 0.85
+    expect(claim.epistemic).toBe("known");
+    const hits = await v.query("wasm memory", 1);
+    expect(hits[0]?.claim.id).toBe(claim.id);
+    expect(hits[0]?.sources[0]?.title).toBe("MDN");
+  });
+
+  it("never lets autonomous research assert trusted/integrated belief", async () => {
+    const v = new KnowledgeVault(bagEmbedder());
+    const s = v.addSource({ title: "x", type: "primary" });
+    const claim = await v.addClaim({ statement: "cat", sourceIds: [s.id], tier: "trusted" });
+    expect(claim.tier).toBe("validated"); // clamped down
+  });
+
+  it("maps confidence to epistemic labels", () => {
+    expect(epistemicFor(0.9)).toBe("known");
+    expect(epistemicFor(0.65)).toBe("likely");
+    expect(epistemicFor(0.45)).toBe("possible");
+    expect(epistemicFor(0.9, true)).toBe("disputed");
+    expect(epistemicFor(0)).toBe("unknown");
+  });
+
+  it("survives snapshot/restore", async () => {
+    const v = new KnowledgeVault(bagEmbedder());
+    const s = v.addSource({ title: "x", type: "primary" });
+    await v.addClaim({ statement: "vector memory", sourceIds: [s.id] });
+    const restored = new KnowledgeVault(bagEmbedder(), v.snapshot());
+    expect(restored.counts()).toEqual({ sources: 1, claims: 1 });
+    const hits = await restored.query("vector", 1);
+    expect(hits.length).toBe(1);
+  });
+});
+
+describe("parseSynthesis", () => {
+  it("extracts conclusion, cited findings, and uncertainty", () => {
+    const p = parseSynthesis(
+      "CONCLUSION: X.\nFINDINGS:\n- Alpha [1]\n- Beta [2][3]\nUNCERTAINTY: maybe.",
+      3,
+      "q",
+    );
+    expect(p.conclusion).toBe("X.");
+    expect(p.findings).toHaveLength(2);
+    expect(p.findings[0]).toEqual({ text: "Alpha", cites: [1] });
+    expect(p.findings[1]!.cites).toEqual([2, 3]);
+    expect(p.uncertainty).toBe("maybe.");
+  });
+
+  it("falls back to a provenance-preserving finding when unparseable", () => {
+    const p = parseSynthesis("garbage output", 2, "my question");
+    expect(p.findings).toHaveLength(1);
+    expect(p.findings[0]!.cites).toEqual([1, 2]);
+  });
+});
+
+describe("classifySource", () => {
+  it("classifies by host", () => {
+    expect(classifySource("https://nasa.gov/x")).toBe("government");
+    expect(classifySource("https://arxiv.org/abs/1")).toBe("peer_reviewed");
+    expect(classifySource("https://developer.mozilla.org/x")).toBe("official_docs");
+    expect(classifySource("https://www.reuters.com/x")).toBe("journalism");
+    expect(classifySource("https://en.wikipedia.org/x")).toBe("community");
+    expect(classifySource("https://random.xyz/x")).toBe("unknown");
+    expect(classifySource("not a url")).toBe("unknown");
+  });
+});
+
+describe("Aeon Phase 1", () => {
+  it("dispatches, researches, stores cited findings, and reports", async () => {
+    const events = new EventBus();
+    const seen: string[] = [];
+    events.onAny((e) => e.type.startsWith("RESEARCH") && seen.push(e.type));
+    const aeon = new Aeon({ embedder: bagEmbedder(), events, net: fakeNet(), model: citingModel });
+
+    const { mission, report } = await aeon.dispatchAndRun({
+      objective: "understand wasm memory",
+      question: "How does WebAssembly memory work?",
+      depth: 2,
+    });
+
+    expect(mission.origin).toBe("sable");
+    expect(report).not.toBeNull();
+    expect(report!.conclusion).toMatch(/linear memory/i);
+    expect(report!.keyFindings.length).toBe(2);
+    expect(report!.sources.length).toBeGreaterThan(0);
+    expect(report!.claimIds.length).toBe(2);
+    expect(report!.confidence).toBeGreaterThan(0);
+    expect(report!.stoppedReason).toBeTruthy();
+
+    // Findings are queryable from the Vault WITH provenance.
+    const hits = await aeon.queryVault("linear memory", 3);
+    expect(hits.length).toBeGreaterThan(0);
+    expect(hits[0]!.sources.length).toBeGreaterThan(0);
+
+    // The mission is marked done and the lifecycle events fired.
+    expect(aeon.getMission(mission.id)!.status).toBe("done");
+    expect(seen).toContain("RESEARCH_MISSION_CREATED");
+    expect(seen).toContain("RESEARCH_STARTED");
+    expect(seen).toContain("RESEARCH_COMPLETED");
+  });
+
+  it("blocks gracefully with a recorded reason when the web is unavailable", async () => {
+    const aeon = new Aeon({ embedder: bagEmbedder() }); // no net
+    const { mission, report } = await aeon.dispatchAndRun({ objective: "o", question: "q?" });
+    expect(report).toBeNull();
+    expect(aeon.getMission(mission.id)!.status).toBe("needs_review");
+    expect(aeon.getMission(mission.id)!.stoppedReason).toMatch(/unavailable/i);
+  });
+
+  it("survives snapshot/restore of missions + vault + reports", async () => {
+    const aeon = new Aeon({ embedder: bagEmbedder(), net: fakeNet(), model: citingModel });
+    await aeon.dispatchAndRun({ objective: "o", question: "How does WebAssembly memory work?" });
+    const restored = new Aeon({ embedder: bagEmbedder(), snapshot: aeon.snapshot() });
+    expect(restored.listMissions().length).toBe(1);
+    expect(restored.listReports().length).toBe(1);
+    expect(restored.vaultCounts().claims).toBeGreaterThan(0);
+  });
+
+  it("gives depth-scaled budgets", () => {
+    expect(defaultBudget(1).maxSources).toBeLessThan(defaultBudget(5).maxSources);
+  });
+});

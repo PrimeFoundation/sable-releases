@@ -49,6 +49,9 @@ import { TriggerRegistry, isTriggerable, type Trigger, type TriggerableEvent } f
 import { CreateTriggerTool } from "./tasks/triggerTool.js";
 import { KnowledgeBase, type ChunkRef } from "./rag/KnowledgeBase.js";
 import { SearchKnowledgeTool } from "./rag/tools.js";
+import { Aeon, type AeonSnapshot } from "./research/Aeon.js";
+import { DispatchResearchTool, QueryKnowledgeVaultTool } from "./research/tools.js";
+import type { ResearchNet } from "./research/ResearchRunner.js";
 import type { StoredVector } from "./embeddings/VectorStore.js";
 import { SelfModifyTool } from "./forge/selfModifyTool.js";
 import { Sentinel, type SentinelStatus, type DetectedIssue } from "./forge/Sentinel.js";
@@ -121,6 +124,8 @@ export class SableCore {
   private readonly forge?: ForgeProvider;
   private embedder?: EmbeddingProvider;
   private knowledge?: KnowledgeBase;
+  private aeon?: Aeon;
+  private readonly netProvider?: NetProvider;
   private readonly metrics = new Metrics(this.events);
   private scheduler?: Scheduler;
   private schedulerTimer?: ReturnType<typeof setInterval>;
@@ -144,6 +149,7 @@ export class SableCore {
     this.config = resolveConfig(options.config, options.env ?? {});
 
     const storage = options.storage ?? new MemoryStorageAdapter();
+    this.netProvider = options.net;
     this.permissions = new PermissionManager(this.events, options.permissionBroker);
     this.memory = new MemorySystem(storage);
     if (options.embedder) {
@@ -311,6 +317,44 @@ export class SableCore {
       this.logger.warn("sable.kb_restore_failed", { error: String(e) });
     }
     try {
+      // Aeon — the brother research intelligence. Needs the embedder (for the
+      // Vault's semantic index); web research works when a NetProvider exists.
+      if (this.embedder) {
+        const snapshot = (await this.memory.recall("aeon:snapshot")) as AeonSnapshot | undefined;
+        const net: ResearchNet | undefined = this.netProvider
+          ? {
+              webSearch: async (q) => {
+                const r = await this.netProvider!.webSearch(q);
+                return r.ok ? r.results : [];
+              },
+              fetchUrl: async (u) => {
+                const r = await this.netProvider!.fetchUrl(u);
+                return { ok: r.ok, title: r.title, text: r.text };
+              },
+            }
+          : undefined;
+        this.aeon = new Aeon({
+          embedder: this.embedder,
+          events: this.events,
+          net,
+          model: {
+            synthesize: async (prompt) => {
+              const res = await this.providers.active().complete({ messages: [{ role: "user", content: prompt }], temperature: 0.2 });
+              return res.content;
+            },
+          },
+          snapshot,
+        });
+        this.tools.register(new DispatchResearchTool(this.aeon));
+        this.tools.register(new QueryKnowledgeVaultTool(this.aeon));
+        // Persist the Vault + missions after any research activity.
+        this.events.on("RESEARCH_COMPLETED", () => void this.persistAeon());
+        this.events.on("RESEARCH_MISSION_CREATED", () => void this.persistAeon());
+      }
+    } catch (e) {
+      this.logger.warn("sable.aeon_init_failed", { error: String(e) });
+    }
+    try {
       await this.autodetectProvider();
     } catch (e) {
       this.logger.warn("sable.autodetect_failed", { error: String(e) });
@@ -441,6 +485,45 @@ export class SableCore {
   }
   knowledgeDocs(): string[] {
     return this.knowledge?.docIds() ?? [];
+  }
+
+  // --- Aeon: the research intelligence ---
+  /** True when Aeon is available (an embedder is configured). */
+  researchAvailable(): boolean {
+    return this.aeon !== undefined;
+  }
+  /** Whether Aeon can reach the web (a NetProvider is present). */
+  researchOnline(): boolean {
+    return this.aeon !== undefined && this.netProvider !== undefined;
+  }
+  /** Dispatch a research mission and run it (Phase 1: runs immediately). */
+  async dispatchResearch(input: { objective: string; question: string; secondaryQuestions?: string[]; depth?: number }) {
+    if (!this.aeon) throw new Error("Aeon is unavailable (no embedder configured).");
+    const res = await this.aeon.dispatchAndRun({
+      objective: input.objective,
+      question: input.question,
+      secondaryQuestions: input.secondaryQuestions,
+      depth: (input.depth as 1 | 2 | 3 | 4 | 5) ?? 2,
+      origin: "owner",
+    });
+    await this.persistAeon();
+    this.refreshState();
+    return res;
+  }
+  queryKnowledgeVault(question: string, topK = 5) {
+    return this.aeon?.queryVault(question, topK) ?? Promise.resolve([]);
+  }
+  listResearchMissions() {
+    return this.aeon?.listMissions() ?? [];
+  }
+  listResearchReports() {
+    return this.aeon?.listReports() ?? [];
+  }
+  researchVaultCounts(): { sources: number; claims: number } {
+    return this.aeon?.vaultCounts() ?? { sources: 0, claims: 0 };
+  }
+  private async persistAeon(): Promise<void> {
+    if (this.aeon) await this.memory.remember("aeon:snapshot", this.aeon.snapshot());
   }
 
   // --- The Sentinel: continuous self-monitoring ---

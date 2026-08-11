@@ -95,6 +95,28 @@ export { KnowledgeBase } from "./rag/KnowledgeBase.js";
 export type { ChunkRef, Passage } from "./rag/KnowledgeBase.js";
 export { SearchKnowledgeTool } from "./rag/tools.js";
 
+// Aeon — the brother research intelligence (see docs/AEON.md).
+export { Aeon } from "./research/Aeon.js";
+export type { AeonOptions, AeonSnapshot, DispatchInput } from "./research/Aeon.js";
+export { KnowledgeVault, SOURCE_QUALITY, epistemicFor } from "./research/KnowledgeVault.js";
+export type {
+  Source,
+  SourceType,
+  Claim,
+  BeliefTier,
+  Epistemic,
+  FreshnessClass,
+  VaultHit,
+  VaultSnapshot,
+} from "./research/KnowledgeVault.js";
+export { MissionQueue } from "./research/MissionQueue.js";
+export { defaultBudget, defaultEvidence } from "./research/Mission.js";
+export type { ResearchMission, MissionStatus, MissionOrigin, MissionDepth, ResearchBudget } from "./research/Mission.js";
+export { ResearchRunner, parseSynthesis, classifySource } from "./research/ResearchRunner.js";
+export type { ResearchNet, ResearchModel, RunnerServices, RunResult } from "./research/ResearchRunner.js";
+export type { ResearchReport } from "./research/ResearchReport.js";
+export { DispatchResearchTool, QueryKnowledgeVaultTool } from "./research/tools.js";
+
 export { ToolRegistry } from "./tools/ToolRegistry.js";
 export { SystemStatusTool } from "./tools/SystemStatusTool.js";
 export { CurrentTimeTool, CalculatorTool, SaveNoteTool } from "./tools/builtins.js";
