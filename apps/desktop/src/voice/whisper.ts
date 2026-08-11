@@ -15,10 +15,83 @@ export function isWhisperSupported(): boolean {
   return typeof navigator !== "undefined" && !!navigator.mediaDevices?.getUserMedia;
 }
 
-// The loaded model is expensive to build (seconds) but cheap to keep. Cache it
-// across voice off/on toggles so re-enabling is instant instead of reloading.
-let cachedTranscriber: ((audio: Float32Array) => Promise<{ text: string }>) | null = null;
+type Transcriber = (audio: Float32Array) => Promise<{ text: string }>;
+
+// The loaded model is expensive to build (seconds) but cheap to keep. Build it
+// AT MOST ONCE, shared across every session and toggle — guarded by a promise so
+// two concurrent starts (e.g. React StrictMode's double-mount) can't each build
+// their own copy.
+let transcriberPromise: Promise<Transcriber> | null = null;
 let asrDevice = "unknown"; // "webgpu" | "wasm" — which engine the model runs on
+
+// All inference funnels through ONE model instance, which cannot run two calls
+// at once (ONNX throws "Session already started" and can wedge). This chain
+// serializes every transcription across every session, so overlapping mic loops
+// queue instead of colliding — the real cause of intermittent no-response.
+let inferChain: Promise<unknown> = Promise.resolve();
+function exclusiveInfer<T>(fn: () => Promise<T>): Promise<T> {
+  const run = inferChain.then(fn, fn);
+  inferChain = run.then(
+    () => undefined,
+    () => undefined,
+  );
+  return run;
+}
+
+// Only one capture session may be live. A newly-started session supersedes any
+// prior one (again, StrictMode double-mount), so we never run two mic loops.
+let activeConversation: Conversation | null = null;
+
+/** Build the ASR pipeline once: try WebGPU (validated by warm-up), else CPU. */
+async function buildTranscriber(): Promise<Transcriber> {
+  const { pipeline, env } = await import("@huggingface/transformers");
+  env.allowLocalModels = false;
+  // Load the ONNX runtime from the app itself (bundled in /ort), not a CDN —
+  // keeps voice offline and satisfies the strict CSP.
+  try {
+    (env.backends.onnx.wasm as { wasmPaths?: string }).wasmPaths = new URL("./ort/", document.baseURI).href;
+  } catch {
+    /* older shape */
+  }
+  const hasGPU = typeof navigator !== "undefined" && "gpu" in navigator;
+  type Asr = (a: Float32Array, o?: Record<string, unknown>) => Promise<{ text: string }>;
+  let asr: Asr;
+  let device = "wasm";
+  // Warm-up inference on 1s of silence. It compiles WebGPU shaders (so the first
+  // REAL utterance isn't slow) AND proves the engine can actually run — if WebGPU
+  // loads but inference throws (common in Electron), we catch it here and fall
+  // back to CPU, instead of failing intermittently per-utterance.
+  const warm = async (a: Asr) => {
+    await a(new Float32Array(16000), { chunk_length_s: 30 });
+  };
+  try {
+    if (!hasGPU) throw new Error("no-webgpu");
+    const gpu = (await pipeline("automatic-speech-recognition", "onnx-community/whisper-base.en", {
+      device: "webgpu",
+      dtype: "fp32",
+    })) as unknown as Asr;
+    await warm(gpu); // validate + compile; throws here if GPU inference is unusable
+    asr = gpu;
+    device = "webgpu";
+  } catch (gpuErr) {
+    // eslint-disable-next-line no-console
+    console.warn("[voice] WebGPU unavailable/failed inference, using CPU:", gpuErr);
+    asr = (await pipeline("automatic-speech-recognition", "Xenova/whisper-tiny.en", {
+      device: "wasm",
+    })) as unknown as Asr;
+    try {
+      await warm(asr);
+    } catch {
+      /* wasm warm-up is best-effort */
+    }
+    device = "wasm";
+  }
+  // eslint-disable-next-line no-console
+  console.log(`[voice] Whisper ready on ${device}`);
+  asrDevice = device;
+  // Every call is serialized through the shared chain — no concurrent runs.
+  return (audio) => exclusiveInfer(() => asr(audio, { chunk_length_s: 30 }));
+}
 
 const SILENCE_RMS = 0.005; // below this = silence (a touch more sensitive for reliability)
 const SILENCE_HANG_S = 0.5; // silence this long ends an utterance (lower = snappier reply)
@@ -59,64 +132,15 @@ export async function startWhisperConversation(
     return null;
   }
 
-  let transcriber: (audio: Float32Array) => Promise<{ text: string }>;
+  let transcriber: Transcriber;
   try {
-    if (cachedTranscriber) {
-      transcriber = cachedTranscriber; // reuse across toggles — no reload
-    } else {
-      const { pipeline, env } = await import("@huggingface/transformers");
-      env.allowLocalModels = false;
-      // Load the ONNX runtime from the app itself (bundled in /ort), not a CDN —
-      // keeps voice offline and satisfies the strict CSP.
-      try {
-        (env.backends.onnx.wasm as { wasmPaths?: string }).wasmPaths = new URL("./ort/", document.baseURI).href;
-      } catch {
-        /* older shape */
-      }
-      const hasGPU = typeof navigator !== "undefined" && "gpu" in navigator;
-      type Asr = (a: Float32Array, o?: Record<string, unknown>) => Promise<{ text: string }>;
-      let asr: Asr;
-      let device = "wasm";
-      // Warm-up inference on 1s of silence. It compiles WebGPU shaders (so the
-      // first REAL utterance isn't slow) AND proves the engine can actually run —
-      // if WebGPU loads but inference throws (common in Electron), we catch it
-      // here and fall back to CPU, instead of failing intermittently per-utterance
-      // (the "hit or miss" behavior). Whichever engine we keep is proven working.
-      const warm = async (a: Asr) => {
-        await a(new Float32Array(16000), { chunk_length_s: 30 });
-      };
-      try {
-        if (!hasGPU) throw new Error("no-webgpu");
-        const gpu = (await pipeline("automatic-speech-recognition", "onnx-community/whisper-base.en", {
-          device: "webgpu",
-          dtype: "fp32",
-        })) as unknown as Asr;
-        await warm(gpu); // validate + compile; throws here if GPU inference is unusable
-        asr = gpu;
-        device = "webgpu";
-      } catch (gpuErr) {
-        // eslint-disable-next-line no-console
-        console.warn("[voice] WebGPU unavailable/failed inference, using CPU:", gpuErr);
-        asr = (await pipeline("automatic-speech-recognition", "Xenova/whisper-tiny.en", {
-          device: "wasm",
-        })) as unknown as Asr;
-        try {
-          await warm(asr);
-        } catch {
-          /* wasm warm-up is best-effort */
-        }
-        device = "wasm";
-      }
-      // eslint-disable-next-line no-console
-      console.log(`[voice] Whisper ready on ${device}`);
-      asrDevice = device;
-      transcriber = (audio) => asr(audio, { chunk_length_s: 30 });
-      cachedTranscriber = transcriber;
-    }
+    // Build once, ever; concurrent starts await the same promise.
+    transcriber = await (transcriberPromise ??= buildTranscriber());
   } catch (e) {
     const msg = e instanceof Error ? `${e.name}: ${e.message}` : String(e);
     // eslint-disable-next-line no-console
     console.error("[voice] whisper model load failed:", e);
+    transcriberPromise = null; // don't cache the failure — allow a rebuild next time
     onError?.(`Model load: ${msg}`);
     onStatus("error");
     stream.getTracks().forEach((t) => t.stop());
@@ -248,7 +272,7 @@ export async function startWhisperConversation(
   onStatus("listening");
   onHeard?.(`engine ready: whisper on ${asrDevice.toUpperCase()} · mic ${Math.round(rate)}Hz`, true);
 
-  return {
+  const conv: Conversation = {
     stop() {
       active = false;
       try {
@@ -259,6 +283,7 @@ export async function startWhisperConversation(
       } catch {
         /* ignore */
       }
+      if (activeConversation === conv) activeConversation = null;
       onStatus("idle");
     },
     suspend() {
@@ -290,4 +315,10 @@ export async function startWhisperConversation(
       }
     },
   };
+
+  // Supersede any session that's still live (StrictMode double-mount / a rapid
+  // re-toggle) so exactly one mic loop runs at a time.
+  activeConversation?.stop();
+  activeConversation = conv;
+  return conv;
 }
