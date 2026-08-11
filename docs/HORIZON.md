@@ -62,7 +62,7 @@ Status legend: ✅ done · ◐ partial · ▶ next · ○ planned
 44. ○ Web-browsing agent (navigate + extract)
 45. ○ Sandboxed code execution
 46. ○ MCP client — connect external tool servers
-47. ○ Scheduled / recurring tasks
+47. ✅ Scheduled / recurring tasks — once/interval/daily, schedule_task tool, persisted fire loop
 48. ○ Event triggers (act on conditions)
 49. ◐ Parallel agent orchestration
 50. ○ Tool-result caching

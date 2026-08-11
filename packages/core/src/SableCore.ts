@@ -43,6 +43,8 @@ import type { ForgeProvider } from "./forge/Forge.js";
 import type { SelfModifyProvider } from "./forge/SelfModifier.js";
 import type { EmbeddingProvider } from "./embeddings/EmbeddingProvider.js";
 import { Metrics, type MetricsSnapshot } from "./infrastructure/Metrics.js";
+import { Scheduler, type Schedule, type ScheduledTask } from "./tasks/Scheduler.js";
+import { ScheduleTaskTool } from "./tasks/schedulerTool.js";
 import { KnowledgeBase, type ChunkRef } from "./rag/KnowledgeBase.js";
 import { SearchKnowledgeTool } from "./rag/tools.js";
 import type { StoredVector } from "./embeddings/VectorStore.js";
@@ -116,6 +118,9 @@ export class SableCore {
   private embedder?: EmbeddingProvider;
   private knowledge?: KnowledgeBase;
   private readonly metrics = new Metrics(this.events);
+  private scheduler?: Scheduler;
+  private schedulerTimer?: ReturnType<typeof setInterval>;
+  private scheduledConvId?: string;
   private sentinel?: Sentinel;
   private autoRepair?: AutoRepair;
   private autoRepairEnabled = false;
@@ -159,6 +164,9 @@ export class SableCore {
     this.tools.register(new SystemStatusTool(() => this.statusSnapshot() as unknown as Record<string, unknown>));
     this.tools.register(new CurrentTimeTool());
     this.tools.register(new CalculatorTool());
+    this.tools.register(
+      new ScheduleTaskTool({ scheduleTask: (label, prompt, schedule) => this.scheduleTask(label, prompt, schedule) }),
+    );
     this.tools.register(
       new SaveNoteTool((text, category) =>
         this.memory.addMemory(text, {
@@ -293,12 +301,70 @@ export class SableCore {
     } catch (e) {
       this.logger.warn("sable.sentinel_resume_failed", { error: String(e) });
     }
+    try {
+      // Scheduled tasks: restore and start the fire loop (checks every 30s).
+      const snap = (await this.memory.recall("scheduler:snapshot")) as ScheduledTask[] | undefined;
+      this.scheduler = new Scheduler(Date.now(), snap);
+      this.schedulerTimer = setInterval(() => void this.fireDueTasks(), 30_000);
+      void this.fireDueTasks();
+    } catch (e) {
+      this.logger.warn("sable.scheduler_init_failed", { error: String(e) });
+    }
     this.refreshState();
   }
 
   /** Runtime metrics (throughput, latency, tool reliability, errors). */
   metricsSnapshot(): MetricsSnapshot {
     return this.metrics.snapshot();
+  }
+
+  // --- Scheduled & recurring tasks ---
+  scheduleTask(label: string, prompt: string, schedule: Schedule): { id: string; nextRun: number } {
+    if (!this.scheduler) this.scheduler = new Scheduler(Date.now());
+    const t = this.scheduler.add(label, prompt, schedule, Date.now());
+    void this.persistScheduler();
+    this.refreshState();
+    return { id: t.id, nextRun: t.nextRun };
+  }
+  listScheduled(): ScheduledTask[] {
+    return this.scheduler?.list() ?? [];
+  }
+  removeScheduled(id: string): void {
+    this.scheduler?.remove(id);
+    void this.persistScheduler();
+    this.refreshState();
+  }
+  setScheduledEnabled(id: string, enabled: boolean): void {
+    this.scheduler?.setEnabled(id, enabled);
+    void this.persistScheduler();
+    this.refreshState();
+  }
+
+  private async persistScheduler(): Promise<void> {
+    if (this.scheduler) await this.memory.remember("scheduler:snapshot", this.scheduler.snapshot());
+  }
+
+  /** Run every due scheduled task (each as a turn), then reschedule + persist. */
+  private async fireDueTasks(): Promise<void> {
+    if (!this.scheduler) return;
+    const now = Date.now();
+    const due = this.scheduler.due(now);
+    if (due.length === 0) return;
+    if (!this.scheduledConvId) {
+      const conv = await this.memory.create("Scheduled");
+      this.scheduledConvId = conv.id;
+    }
+    for (const task of due) {
+      this.scheduler.markFired(task.id, now);
+      this.events.emit("TASK_CREATED", { scheduled: true, label: task.label }, undefined);
+      try {
+        await this.orchestrator.runTurn(this.scheduledConvId!, task.prompt);
+      } catch (e) {
+        this.logger.warn("scheduler.fire_failed", { label: task.label, error: String(e) });
+      }
+    }
+    await this.persistScheduler();
+    this.refreshState();
   }
 
   // --- Knowledge base (RAG) ---
@@ -588,6 +654,10 @@ export class SableCore {
   }
 
   shutdown(): void {
+    if (this.schedulerTimer) clearInterval(this.schedulerTimer);
+    if (this.sentinelTimer) clearInterval(this.sentinelTimer);
+    this.schedulerTimer = undefined;
+    this.sentinelTimer = undefined;
     this.logger.info("sable.shutdown", {});
   }
 
