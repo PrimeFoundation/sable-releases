@@ -70,7 +70,7 @@ export function SessionView({
               </div>
               {streaming && streaming.content ? (
                 <div className="turn-text">
-                  {streaming.content}
+                  <MessageContent text={streaming.content} />
                   <span className="caret" />
                 </div>
               ) : (
