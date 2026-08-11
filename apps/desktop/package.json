@@ -12,7 +12,8 @@
     "preview": "vite preview",
     "icon": "node build/make-icon.mjs",
     "package": "npm run build && electron-builder",
-    "package:dir": "npm run build && electron-builder --dir"
+    "package:dir": "npm run build && electron-builder --dir",
+    "package:portable": "npm run package:dir; node build/finish-win.mjs"
   },
     "dependencies": {
     "pdfjs-dist": "^4.10.38"
