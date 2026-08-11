@@ -1,4 +1,4 @@
-import { app, BrowserWindow, ipcMain, session, desktopCapturer, screen } from "electron";
+import { app, BrowserWindow, ipcMain, session, desktopCapturer, screen, shell } from "electron";
 import { fileURLToPath } from "node:url";
 import path from "node:path";
 import os from "node:os";
@@ -126,6 +126,26 @@ function createWindow(): void {
     if (SMOKE) {
       console.log("[sable] smoke: window ready-to-show OK");
       setTimeout(() => app.quit(), 500);
+    }
+  });
+
+  // Security (Stage 20): the renderer is Sable's UI, not a browser. Never let it
+  // navigate away from the app, and route any external link (e.g. a research
+  // source) to the OS browser instead of opening an in-app window.
+  mainWindow.webContents.setWindowOpenHandler(({ url }) => {
+    if (/^https?:\/\//i.test(url)) void shell.openExternal(url);
+    return { action: "deny" };
+  });
+  mainWindow.webContents.on("will-navigate", (e, url) => {
+    const allowed =
+      url.startsWith("file://") ||
+      url.startsWith("http://localhost:") ||
+      url.startsWith("http://127.0.0.1:") ||
+      (DEV_SERVER_URL !== undefined && url.startsWith(DEV_SERVER_URL));
+    if (!allowed) {
+      e.preventDefault();
+      log("WARN", "blocked navigation", url);
+      if (/^https?:\/\//i.test(url)) void shell.openExternal(url);
     }
   });
 
