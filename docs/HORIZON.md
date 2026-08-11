@@ -27,7 +27,7 @@ Status legend: ✅ done · ◐ partial · ▶ next · ○ planned
 15. ○ Confidence calibration & uncertainty surfacing
 16. ○ Plan-before-act for multi-step tool use
 17. ○ Adaptive verbosity
-18. ◐ Smart context-window management / truncation
+18. ✅ Token-budgeted context — most-relevant memories that fit, no overflow
 19. ○ Retrieval-augmented generation over local docs
 20. ○ Self-consistency (sample & vote) for critical tasks
 

@@ -2,6 +2,7 @@ import type { ModelMessage, ModelRequest } from "@sable/shared";
 import type { MemorySystem } from "../memory/MemorySystem.js";
 import { OWNER_PROFILE_ID } from "../profiles/ProfileManager.js";
 import { buildSystemPrompt } from "./persona.js";
+import { fitToBudget } from "./budget.js";
 
 export interface ActiveProfileInfo {
   id: string;
@@ -23,6 +24,8 @@ export class ContextManager {
     private readonly activeProfileProvider?: () => ActiveProfileInfo | undefined,
     private readonly publicBioProvider?: () => string | undefined,
     private readonly maxInjectedFacts = 120,
+    /** Token budget for injected memory (the most relevant that fit are kept). */
+    private readonly maxMemoryTokens = 2000,
   ) {}
 
   async build(conversationId: string, traceId?: string): Promise<ModelRequest> {
@@ -36,10 +39,13 @@ export class ContextManager {
     // Retrieve the memories most RELEVANT to the current turn (semantic when an
     // embedder is available, else confidence-ranked) rather than blindly recent.
     const lastUser = [...recent].reverse().find((m) => m.role === "user")?.content ?? "";
-    const ownEntries = await this.memory.searchMemories(lastUser, {
+    const ranked = await this.memory.searchMemories(lastUser, {
       profileId: active.id,
       limit: this.maxInjectedFacts,
     });
+    // Keep the most-relevant memories that fit the token budget — no overflow,
+    // no wasted window, regardless of how much has been learned.
+    const ownEntries = fitToBudget(ranked, this.maxMemoryTokens, (e) => e.text);
 
     const system = buildSystemPrompt({
       creator: this.creatorProvider?.(),
