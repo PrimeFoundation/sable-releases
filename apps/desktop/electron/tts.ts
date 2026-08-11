@@ -59,6 +59,18 @@ export interface TtsStatus {
   dir: string;
   /** Why it's unavailable, when it is — surfaced to guide setup. */
   detail?: string;
+  /** How many speakers the model carries (>1 → the speaker selector applies). */
+  speakers?: number;
+}
+
+/** Read num_speakers from a voice's sidecar config (piper's <voice>.onnx.json). */
+function speakerCount(voicePath: string): number {
+  try {
+    const cfg = JSON.parse(fs.readFileSync(`${voicePath}.json`, "utf8")) as { num_speakers?: number };
+    return typeof cfg.num_speakers === "number" && cfg.num_speakers > 0 ? cfg.num_speakers : 1;
+  } catch {
+    return 1;
+  }
 }
 
 export function ttsStatus(): TtsStatus {
@@ -67,7 +79,13 @@ export function ttsStatus(): TtsStatus {
   const voice = resolveVoice();
   if (!bin) return { engine: "piper", available: false, dir, detail: "piper executable not found" };
   if (!voice) return { engine: "piper", available: false, dir, detail: "no voice model (*.onnx) found" };
-  return { engine: "piper", available: true, dir, voice: path.basename(voice).replace(/\.onnx$/i, "") };
+  return {
+    engine: "piper",
+    available: true,
+    dir,
+    voice: path.basename(voice).replace(/\.onnx$/i, ""),
+    speakers: speakerCount(voice),
+  };
 }
 
 /** Strip markdown noise so the voice doesn't read symbols aloud; collapse to one line. */
@@ -92,7 +110,7 @@ export interface SynthResult {
  * text on stdin and reading a temp WAV back. Never throws — a failure returns
  * {ok:false} so the caller can fall back to the browser voice.
  */
-export function synthesize(text: string, opts?: { rate?: number }): Promise<SynthResult> {
+export function synthesize(text: string, opts?: { rate?: number; speaker?: number }): Promise<SynthResult> {
   return new Promise((resolve) => {
     const bin = resolveBin();
     const voice = resolveVoice();
@@ -104,6 +122,12 @@ export function synthesize(text: string, opts?: { rate?: number }): Promise<Synt
     const args = ["--model", voice, "--output_file", outFile];
     // length_scale < 1 speeds speech up; map an optional rate (1 = normal).
     if (opts?.rate && opts.rate > 0) args.push("--length_scale", String(1 / opts.rate));
+    // Multi-speaker models (e.g. LibriTTS-R) pick a voice by index; clamp to range.
+    if (opts?.speaker != null && Number.isFinite(opts.speaker)) {
+      const n = speakerCount(voice);
+      const id = Math.max(0, Math.min(Math.floor(opts.speaker), n - 1));
+      if (n > 1) args.push("--speaker", String(id));
+    }
 
     let settled = false;
     const done = (r: SynthResult) => {

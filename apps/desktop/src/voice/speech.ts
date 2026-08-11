@@ -59,10 +59,11 @@ function isBrowserTTSAvailable(): boolean {
  * fails to start, falls back to the browser voice. Always calls onEnd (even on
  * error) so callers — chiefly the mic gate — never stall.
  */
-export function speak(text: string, opts: { rate?: number; onEnd?: () => void } = {}): void {
+export function speak(text: string, opts: { rate?: number; speaker?: number; onEnd?: () => void } = {}): void {
   if (isPiperReady()) {
     piperSpeak(text, {
       rate: opts.rate,
+      speaker: opts.speaker,
       onEnd: opts.onEnd,
       // Neural synth couldn't start — fall back to the browser voice for this turn.
       onFail: () => browserSpeak(text, opts),

@@ -189,6 +189,9 @@ export function App() {
             metrics={s.metrics}
             onExportData={s.exportAllData}
             voiceEngine={s.voiceEngine}
+            voiceSpeaker={s.voiceSpeaker}
+            onSetVoiceSpeaker={s.setVoiceSpeaker}
+            onPreviewVoice={s.previewVoice}
           />
         )}
         </ErrorBoundary>

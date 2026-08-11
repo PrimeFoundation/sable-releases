@@ -42,8 +42,8 @@ export interface SableNative {
    * the renderer to play. Falls back to the browser voice when unavailable.
    */
   tts: {
-    status(): Promise<{ engine: "piper"; available: boolean; voice?: string; dir: string; detail?: string }>;
-    synthesize(text: string, opts?: { rate?: number }): Promise<{ ok: boolean; wav?: string; error?: string }>;
+    status(): Promise<{ engine: "piper"; available: boolean; voice?: string; dir: string; detail?: string; speakers?: number }>;
+    synthesize(text: string, opts?: { rate?: number; speaker?: number }): Promise<{ ok: boolean; wav?: string; error?: string }>;
   };
   /**
    * Persistent, origin-independent key/value store (owner identity + durable

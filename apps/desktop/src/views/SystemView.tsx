@@ -41,11 +41,32 @@ interface Props {
   metrics: MetricsSnapshot | null;
   onExportData: () => Promise<void>;
   voiceEngine: PiperStatus | null;
+  voiceSpeaker: number;
+  onSetVoiceSpeaker: (n: number) => void;
+  onPreviewVoice: (n?: number) => void;
 }
 
 /** Voice-engine status: local neural (Piper) when installed, else browser fallback. */
-function VoicePanel({ engine }: { engine: PiperStatus | null }) {
+function VoicePanel({
+  engine,
+  speaker,
+  onSetSpeaker,
+  onPreview,
+}: {
+  engine: PiperStatus | null;
+  speaker: number;
+  onSetSpeaker: (n: number) => void;
+  onPreview: (n?: number) => void;
+}) {
   const active = engine?.available === true;
+  const speakers = engine?.speakers ?? 1;
+  const [draft, setDraft] = useState(speaker);
+  const commit = (n: number) => {
+    const clamped = Math.max(0, Math.min(Math.floor(n) || 0, speakers - 1));
+    setDraft(clamped);
+    onSetSpeaker(clamped);
+    onPreview(clamped);
+  };
   return (
     <>
       <div className="group-label">Voice</div>
@@ -56,6 +77,57 @@ function VoicePanel({ engine }: { engine: PiperStatus | null }) {
           {active ? `Local neural · Piper (${engine?.voice ?? "voice"})` : "Browser voice (fallback)"}
         </span>
       </div>
+
+      {active && speakers > 1 && (
+        <div style={{ maxWidth: 560, marginTop: 12 }}>
+          <div className="switch-title" style={{ marginBottom: 6 }}>
+            Speaker · {draft} <span className="help" style={{ fontWeight: 400 }}>of {speakers - 1}</span>
+          </div>
+          <p className="help" style={{ marginBottom: 10 }}>
+            This model carries {speakers} voices. Scrub to a speaker and Sable previews it; the choice
+            is saved and used for everything she says. Use this to match your reference voice.
+          </p>
+          <div style={{ display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap" }}>
+            <button className="btn" onClick={() => commit(draft - 1)} disabled={draft <= 0}>‹ Prev</button>
+            <input
+              data-spk="1"
+              type="range"
+              min={0}
+              max={speakers - 1}
+              value={draft}
+              onChange={(e) => setDraft(Number(e.target.value))}
+              onMouseUp={(e) => commit(Number((e.target as HTMLInputElement).value))}
+              onKeyUp={(e) => commit(Number((e.target as HTMLInputElement).value))}
+              style={{ flex: 1, minWidth: 160, accentColor: "var(--crimson)" }}
+            />
+            <button className="btn" onClick={() => commit(draft + 1)} disabled={draft >= speakers - 1}>Next ›</button>
+            <input
+              type="number"
+              min={0}
+              max={speakers - 1}
+              value={draft}
+              onChange={(e) => setDraft(Number(e.target.value))}
+              onBlur={(e) => commit(Number(e.target.value))}
+              onKeyDown={(e) => e.key === "Enter" && commit(Number((e.target as HTMLInputElement).value))}
+              style={{
+                width: 72,
+                padding: "7px 9px",
+                borderRadius: "var(--r)",
+                background: "var(--panel-2)",
+                border: "1px solid var(--line-2)",
+                color: "var(--text)",
+                outline: "none",
+              }}
+            />
+            <button className="btn primary" onClick={() => onPreview(draft)}>▶ Test</button>
+          </div>
+        </div>
+      )}
+
+      {active && speakers <= 1 && (
+        <button className="btn" style={{ marginTop: 10 }} onClick={() => onPreview()}>▶ Test voice</button>
+      )}
+
       {!active && (
         <p className="help" style={{ maxWidth: 560, marginTop: 10 }}>
           Sable is using the built-in OS voice. For a natural, fully-offline neural voice, install
@@ -132,6 +204,9 @@ export function SystemView({
   metrics,
   onExportData,
   voiceEngine,
+  voiceSpeaker,
+  onSetVoiceSpeaker,
+  onPreviewVoice,
 }: Props) {
   const current = (status?.model.provider ?? "mock") as ProviderId;
   const [provider, setProvider] = useState<ProviderId>(current);
@@ -404,7 +479,12 @@ export function SystemView({
             onRemove={onRemoveDocument}
           />
 
-          <VoicePanel engine={voiceEngine} />
+          <VoicePanel
+            engine={voiceEngine}
+            speaker={voiceSpeaker}
+            onSetSpeaker={onSetVoiceSpeaker}
+            onPreview={onPreviewVoice}
+          />
 
           <div className="group-label">Your Data</div>
           <p className="help" style={{ maxWidth: 520, marginBottom: 10 }}>

@@ -11,6 +11,8 @@ export interface PiperStatus {
   voice?: string;
   dir: string;
   detail?: string;
+  /** Number of speakers in the model (>1 → speaker selection applies). */
+  speakers?: number;
 }
 
 let cached: PiperStatus | null = null;
@@ -59,13 +61,13 @@ function wavBlob(base64: string): Blob {
  */
 export function piperSpeak(
   text: string,
-  opts: { rate?: number; onEnd?: () => void; onFail?: () => void } = {},
+  opts: { rate?: number; speaker?: number; onEnd?: () => void; onFail?: () => void } = {},
 ): void {
   const tts = window.sableNative?.tts;
   if (!tts) return opts.onFail?.();
   stopPiper();
   tts
-    .synthesize(text, { rate: opts.rate })
+    .synthesize(text, { rate: opts.rate, speaker: opts.speaker })
     .then((res) => {
       if (!res.ok || !res.wav) return opts.onFail?.();
       objectUrl = URL.createObjectURL(wavBlob(res.wav));

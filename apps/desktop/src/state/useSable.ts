@@ -132,6 +132,29 @@ export function useSable() {
   useEffect(() => {
     void refreshPiperStatus().then(setVoiceEngine);
   }, []);
+  // Selected speaker index for multi-speaker neural models (persisted). Threaded
+  // into every spoken reply so Sable keeps the voice the owner picked.
+  const [voiceSpeaker, setVoiceSpeakerState] = useState<number>(() => {
+    const v = Number(localStorage.getItem("sable:voiceSpeaker"));
+    return Number.isFinite(v) && v > 0 ? v : 0;
+  });
+  const voiceSpeakerRef = useRef(voiceSpeaker);
+  voiceSpeakerRef.current = voiceSpeaker;
+  const setVoiceSpeaker = useCallback((n: number) => {
+    setVoiceSpeakerState(n);
+    try {
+      localStorage.setItem("sable:voiceSpeaker", String(n));
+    } catch {
+      /* ignore */
+    }
+  }, []);
+  // Audition a voice/speaker on demand (used by the voice settings UI).
+  const previewVoice = useCallback((speaker?: number, text?: string) => {
+    stopSpeaking();
+    speak(text ?? "Hello. I'm Sable — this is how I sound with this voice.", {
+      speaker: speaker ?? voiceSpeakerRef.current,
+    });
+  }, []);
 
   const toggleVoice = useCallback(() => {
     setVoiceMode((prev) => {
@@ -469,6 +492,7 @@ export function useSable() {
         setSpeaking(true);
         convRef.current?.setSpeaking(true);
         speak(reply.content, {
+          speaker: voiceSpeakerRef.current,
           onEnd: () => {
             setSpeaking(false);
             convRef.current?.setSpeaking(false);
@@ -668,6 +692,9 @@ export function useSable() {
     ttsAvailable,
     sttAvailable,
     voiceEngine,
+    voiceSpeaker,
+    setVoiceSpeaker,
+    previewVoice,
     newConversation,
     openConversation,
     deleteConversation,
