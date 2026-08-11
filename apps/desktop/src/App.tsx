@@ -149,6 +149,7 @@ export function App() {
             knowledgeDocs={s.knowledgeDocs}
             onIngestDocument={s.ingestDocument}
             onRemoveDocument={s.removeDocument}
+            metrics={s.metrics}
           />
         )}
         </ErrorBoundary>

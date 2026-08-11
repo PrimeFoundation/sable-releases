@@ -8,6 +8,7 @@ import type {
   Message,
   PermissionRequest,
   Profile,
+  MetricsSnapshot,
   ProviderId,
   SableEvent,
   SentinelStatus,
@@ -271,6 +272,15 @@ export function useSable() {
   const toggleAutoRepair = useCallback(async (on: boolean) => {
     await sable.setAutoRepair(on);
     setAutoRepairEnabled(sable.isAutoRepairEnabled());
+  }, []);
+
+  // Runtime metrics — polled for a live view.
+  const [metrics, setMetrics] = useState<MetricsSnapshot | null>(null);
+  useEffect(() => {
+    const poll = () => setMetrics(sable.metricsSnapshot());
+    poll();
+    const id = setInterval(poll, 3000);
+    return () => clearInterval(id);
   }, []);
 
   // Knowledge base (RAG): ingest/list/remove the user's documents.
@@ -550,6 +560,7 @@ export function useSable() {
     knowledgeDocs,
     ingestDocument,
     removeDocument,
+    metrics,
     tasks,
     profiles,
     activeProfile,

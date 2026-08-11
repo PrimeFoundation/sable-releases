@@ -92,7 +92,7 @@ Status legend: ✅ done · ◐ partial · ▶ next · ○ planned
 70. ○ Connection-finding across sources
 
 ## H · Reliability & observability
-71. ▶ Metrics — latency, tokens, success rates
+71. ✅ Metrics — turns, avg latency, tool success rate, errors, self-changes (live in System)
 72. ◐ Structured logging + an in-app log viewer
 73. ✅ Health checks & self-diagnostics (Sentinel / self_check)
 74. ◐ Graceful degradation everywhere

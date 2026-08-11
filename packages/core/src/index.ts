@@ -60,6 +60,8 @@ export {
 export type { StorageAdapter } from "./infrastructure/storage/StorageAdapter.js";
 export { withRetry, withFallback } from "./infrastructure/retry.js";
 export type { RetryOptions } from "./infrastructure/retry.js";
+export { Metrics } from "./infrastructure/Metrics.js";
+export type { MetricsSnapshot } from "./infrastructure/Metrics.js";
 
 // The embedding engine — semantic search behind memory recall and RAG.
 export { cosineSimilarity } from "./embeddings/EmbeddingProvider.js";

@@ -42,6 +42,7 @@ import {
 import type { ForgeProvider } from "./forge/Forge.js";
 import type { SelfModifyProvider } from "./forge/SelfModifier.js";
 import type { EmbeddingProvider } from "./embeddings/EmbeddingProvider.js";
+import { Metrics, type MetricsSnapshot } from "./infrastructure/Metrics.js";
 import { KnowledgeBase, type ChunkRef } from "./rag/KnowledgeBase.js";
 import { SearchKnowledgeTool } from "./rag/tools.js";
 import type { StoredVector } from "./embeddings/VectorStore.js";
@@ -114,6 +115,7 @@ export class SableCore {
   private readonly forge?: ForgeProvider;
   private embedder?: EmbeddingProvider;
   private knowledge?: KnowledgeBase;
+  private readonly metrics = new Metrics(this.events);
   private sentinel?: Sentinel;
   private autoRepair?: AutoRepair;
   private autoRepairEnabled = false;
@@ -292,6 +294,11 @@ export class SableCore {
       this.logger.warn("sable.sentinel_resume_failed", { error: String(e) });
     }
     this.refreshState();
+  }
+
+  /** Runtime metrics (throughput, latency, tool reliability, errors). */
+  metricsSnapshot(): MetricsSnapshot {
+    return this.metrics.snapshot();
   }
 
   // --- Knowledge base (RAG) ---

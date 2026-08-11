@@ -1,5 +1,5 @@
 import { useState } from "react";
-import type { IdentitySummary, ProviderId, SentinelStatus, SystemStatus } from "@sable/core";
+import type { IdentitySummary, MetricsSnapshot, ProviderId, SentinelStatus, SystemStatus } from "@sable/core";
 import type { NativeInfo, SelfModEvent } from "../state/useSable";
 import { KnowledgePanel } from "../components/KnowledgePanel";
 
@@ -36,6 +36,7 @@ interface Props {
   knowledgeDocs: string[];
   onIngestDocument: (docId: string, text: string) => Promise<number>;
   onRemoveDocument: (docId: string) => Promise<void>;
+  metrics: MetricsSnapshot | null;
 }
 
 function fmtDate(t: number): string {
@@ -97,6 +98,7 @@ export function SystemView({
   knowledgeDocs,
   onIngestDocument,
   onRemoveDocument,
+  metrics,
 }: Props) {
   const current = (status?.model.provider ?? "mock") as ProviderId;
   const [provider, setProvider] = useState<ProviderId>(current);
@@ -512,6 +514,30 @@ export function SystemView({
             <span className="k">Node</span>
             <span className="v">{native?.node ?? "—"}</span>
           </div>
+
+          {metrics && (
+            <>
+              <div className="group-label">Metrics (this session)</div>
+              <div className="kv">
+                <span className="k">Turns</span>
+                <span className="v">{metrics.turns}</span>
+                <span className="k">Avg response</span>
+                <span className="v">{metrics.avgLatencyMs ? `${metrics.avgLatencyMs} ms` : "—"}</span>
+                <span className="k">Tool calls</span>
+                <span className="v">
+                  {metrics.toolCalls} · {Math.round(metrics.toolSuccessRate * 100)}% ok
+                </span>
+                <span className="k">Facts learned</span>
+                <span className="v">{metrics.factsLearned}</span>
+                <span className="k">Self-changes</span>
+                <span className="v">{metrics.selfChanges}</span>
+                <span className="k">Errors</span>
+                <span className="v">
+                  <span className={`dot ${metrics.errors ? "err" : "ok"}`} /> {metrics.errors}
+                </span>
+              </div>
+            </>
+          )}
         </div>
       </div>
     </>
