@@ -292,11 +292,27 @@ export class SableCore {
       tools: this.tools,
       tasks: this.tasks,
       skills: this.skills,
-      // Ambient RAG: ground every turn in the owner's own documents when a
-      // knowledge base exists (i.e. an embedder is configured). Returns [] when
-      // absent, so turns are untouched until the owner ingests something.
-      retrieve: (query) =>
-        this.knowledge ? this.knowledge.search(query, 6) : Promise.resolve([]),
+      // Ambient retrieval: ground every turn in BOTH the owner's documents AND
+      // Aeon's accumulated research (the Knowledge Vault). This is what makes
+      // research reusable — Sable answers from what it has already learned
+      // instead of re-searching. Merged, best-first; the Orchestrator applies
+      // the relevance floor + cap. Empty until something's ingested/researched.
+      retrieve: async (query) => {
+        const out: { text: string; source?: string; docId: string; score: number }[] = [];
+        if (this.knowledge) {
+          for (const p of await this.knowledge.search(query, 5)) {
+            out.push({ text: p.text, source: p.source, docId: p.docId, score: p.score });
+          }
+        }
+        if (this.aeon) {
+          for (const h of await this.aeon.queryVault(query, 5)) {
+            const src = h.sources.map((s) => s.title).join(", ") || "Aeon research";
+            const ev = h.claim.evidence ? ` (evidence: ${h.claim.evidence})` : "";
+            out.push({ text: `${h.claim.statement}${ev}`, source: src, docId: h.claim.id, score: h.score });
+          }
+        }
+        return out.sort((a, b) => b.score - a.score);
+      },
     });
   }
 

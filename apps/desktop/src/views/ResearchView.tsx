@@ -59,8 +59,6 @@ export function ResearchView({ available, online, missions, reports, vault, busy
     );
   }
 
-  const reportFor = (missionId: string) => reports.find((r) => r.missionId === missionId);
-
   return (
     <>
       <header className="work-head" style={{ flexWrap: "wrap", rowGap: 8 }}>
@@ -114,66 +112,107 @@ export function ResearchView({ available, online, missions, reports, vault, busy
 
         {missions.length > 0 && (
           <div style={{ marginTop: 20 }}>
-            <div className="group-label">Missions</div>
-            {missions.map((m) => {
-              const r = reportFor(m.id);
+            <div className="group-label">Subjects</div>
+            {groupBySubject(missions).map((g) => {
+              const done = g.missions.filter((m) => m.status === "done").length;
               return (
-                <div key={m.id} className="research-mission">
-                  <div className="research-mission-head">
-                    <span className="dot" style={{ background: STATUS_COLOR[m.status] ?? "var(--text-dim)" }} />
-                    <span className="research-q">{m.question}</span>
-                    <span className="research-status mono">{m.status}</span>
-                    {r && <span className="research-conf mono">{Math.round(r.confidence * 100)}%</span>}
+                <details key={g.rootId} className="research-folder" open={g.missions.length <= 6}>
+                  <summary className="research-folder-head">
+                    <span className="research-folder-title">{g.title}</span>
+                    <span className="research-folder-meta mono">
+                      {g.missions.length} mission{g.missions.length === 1 ? "" : "s"} · {done} done
+                    </span>
+                  </summary>
+                  <div className="research-folder-body">
+                    {g.missions.map((m) => (
+                      <MissionRow key={m.id} mission={m} report={reports.find((r) => r.missionId === m.id)} />
+                    ))}
                   </div>
-                  {r && (
-                    <div className="research-report">
-                      <p className="research-conclusion">{r.conclusion}</p>
-                      {r.keyFindings.length > 0 && (
-                        <ul className="research-findings">
-                          {r.keyFindings.map((f, i) => (
-                            <li key={i}>{f}</li>
-                          ))}
-                        </ul>
-                      )}
-                      {r.uncertainty && <p className="help">Uncertainty: {r.uncertainty}</p>}
-                      {r.openQuestions && r.openQuestions.length > 0 && (
-                        <div className="research-aside">
-                          <span className="research-aside-label">Open questions</span>
-                          <ul className="research-findings">
-                            {r.openQuestions.map((q, i) => (
-                              <li key={i}>{q}</li>
-                            ))}
-                          </ul>
-                        </div>
-                      )}
-                      {r.recommendedNext && r.recommendedNext.length > 0 && (
-                        <div className="research-aside">
-                          <span className="research-aside-label">Recommended next</span>
-                          <ul className="research-findings">
-                            {r.recommendedNext.map((q, i) => (
-                              <li key={i}>{q}</li>
-                            ))}
-                          </ul>
-                        </div>
-                      )}
-                      {r.sources.length > 0 && (
-                        <div className="research-sources">
-                          {r.sources.map((s) => (
-                            <a key={s.id} className="research-source" href={s.url} target="_blank" rel="noreferrer" title={s.type}>
-                              {s.title}
-                            </a>
-                          ))}
-                        </div>
-                      )}
-                    </div>
-                  )}
-                  {!r && m.stoppedReason && <p className="help" style={{ marginLeft: 18 }}>{m.stoppedReason}</p>}
-                </div>
+                </details>
               );
             })}
           </div>
         )}
       </div>
     </>
+  );
+}
+
+/** Group missions into subject folders by their research-thread root (the seed). */
+function groupBySubject(missions: ResearchMission[]): { rootId: string; title: string; missions: ResearchMission[] }[] {
+  const groups = new Map<string, ResearchMission[]>();
+  for (const m of missions) {
+    const root = m.rootId ?? m.id;
+    const arr = groups.get(root);
+    if (arr) arr.push(m);
+    else groups.set(root, [m]);
+  }
+  const out = [...groups.entries()].map(([rootId, ms]) => {
+    const seed = ms.find((m) => m.id === rootId) ?? ms.find((m) => m.origin !== "aeon") ?? ms[0]!;
+    const sorted = [...ms].sort((a, b) => (a.id === rootId ? -1 : b.id === rootId ? 1 : a.createdAt - b.createdAt));
+    return { rootId, title: subjectTitle(seed), missions: sorted, last: Math.max(...ms.map((m) => m.createdAt)) };
+  });
+  out.sort((a, b) => b.last - a.last);
+  return out.map(({ rootId, title, missions }) => ({ rootId, title, missions }));
+}
+
+function subjectTitle(m: ResearchMission): string {
+  const t = (m.objective || m.question || "Research").replace(/^main objective is to (research )?/i, "").trim();
+  return t ? t.charAt(0).toUpperCase() + t.slice(1) : "Research";
+}
+
+function MissionRow({ mission: m, report: r }: { mission: ResearchMission; report?: ResearchReport }) {
+  return (
+    <div className="research-mission">
+      <div className="research-mission-head">
+        <span className="dot" style={{ background: STATUS_COLOR[m.status] ?? "var(--text-dim)" }} />
+        <span className="research-q">{m.question}</span>
+        <span className="research-status mono">{m.status}</span>
+        {r && <span className="research-conf mono">{Math.round(r.confidence * 100)}%</span>}
+      </div>
+      {r && (
+        <div className="research-report">
+          <p className="research-conclusion">{r.conclusion}</p>
+          {r.keyFindings.length > 0 && (
+            <ul className="research-findings">
+              {r.keyFindings.map((f, i) => (
+                <li key={i}>{f}</li>
+              ))}
+            </ul>
+          )}
+          {r.uncertainty && <p className="help">Uncertainty: {r.uncertainty}</p>}
+          {r.openQuestions && r.openQuestions.length > 0 && (
+            <div className="research-aside">
+              <span className="research-aside-label">Open questions</span>
+              <ul className="research-findings">
+                {r.openQuestions.map((q, i) => (
+                  <li key={i}>{q}</li>
+                ))}
+              </ul>
+            </div>
+          )}
+          {r.recommendedNext && r.recommendedNext.length > 0 && (
+            <div className="research-aside">
+              <span className="research-aside-label">Recommended next</span>
+              <ul className="research-findings">
+                {r.recommendedNext.map((q, i) => (
+                  <li key={i}>{q}</li>
+                ))}
+              </ul>
+            </div>
+          )}
+          {r.sources.length > 0 && (
+            <div className="research-sources">
+              {r.sources.map((s) => (
+                <a key={s.id} className="research-source" href={s.url} target="_blank" rel="noreferrer" title={s.type}>
+                  {s.title}
+                </a>
+              ))}
+            </div>
+          )}
+        </div>
+      )}
+      {!r && m.stoppedReason && <p className="help" style={{ marginLeft: 18 }}>{m.stoppedReason}</p>}
+    </div>
   );
 }

@@ -23,6 +23,7 @@ export interface DispatchInput {
   scope?: string;
   constraints?: string;
   generation?: number;
+  rootId?: string;
 }
 
 /** Follow-up hops allowed from a seed, and how many per completed mission. */
@@ -73,8 +74,10 @@ export class Aeon {
   /** Create a research mission (from the owner, Sable, or Aeon itself). */
   dispatch(input: DispatchInput): ResearchMission {
     const depth = input.depth ?? 2;
+    const id = createId("msn");
     const mission: ResearchMission = {
-      id: createId("msn"),
+      id,
+      rootId: input.rootId ?? id, // a seed is its own root; follow-ups inherit it
       objective: input.objective,
       question: input.question,
       secondaryQuestions: input.secondaryQuestions,
@@ -156,6 +159,7 @@ export class Aeon {
         priority: Math.max(1, parent.priority - 2),
         depth: 1,
         generation: (parent.generation ?? 0) + 1,
+        rootId: parent.rootId ?? parent.id, // stay in the seed's subject folder
       });
       existing.add(key);
       added++;

@@ -60,6 +60,12 @@ export interface ResearchMission {
    * the DISCOVERY→QUESTION→INVESTIGATION loop so it can't recurse forever.
    */
   generation?: number;
+  /**
+   * The id of the seed mission that started this research thread (a seed's root
+   * is itself). Everything sharing a root is one subject — the unit the UI groups
+   * into a folder.
+   */
+  rootId?: string;
   createdAt: number;
   updatedAt: number;
 }

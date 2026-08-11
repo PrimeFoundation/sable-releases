@@ -126,11 +126,13 @@ export class Orchestrator {
               .join("\n\n");
             request.system = [
               request.system,
-              "# Knowledge (from the owner's own documents)\n" +
-                "The passages below were retrieved from the owner's private, on-device knowledge base " +
-                "because they appear relevant to this turn. When you use one, cite it inline by its " +
-                "number, e.g. [1]. If they don't actually answer the question, ignore them and say so " +
-                "rather than forcing a fit — never fabricate a citation.\n\n" +
+              "# Knowledge (from the owner's documents and Aeon's prior research)\n" +
+                "The passages below were retrieved from the owner's private, on-device knowledge — their " +
+                "ingested documents and what Aeon has already researched and verified — because they appear " +
+                "relevant to this turn. Prefer answering from this accumulated knowledge instead of guessing " +
+                "or re-deriving. When you use one, cite it inline by its number, e.g. [1]. If they don't " +
+                "actually answer the question, ignore them and say so rather than forcing a fit — never " +
+                "fabricate a citation.\n\n" +
                 block,
             ]
               .filter(Boolean)

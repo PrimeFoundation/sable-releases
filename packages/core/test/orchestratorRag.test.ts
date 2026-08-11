@@ -50,7 +50,7 @@ describe("Orchestrator ambient RAG", () => {
     const reply = await orch.runTurn("c1", "what is the vault code");
     const sys = getSystem();
     expect(sys).toContain("BASE"); // original prompt preserved
-    expect(sys).toContain("Knowledge (from the owner's own documents)");
+    expect(sys).toContain("Knowledge (from the owner's documents and Aeon's prior research)");
     expect(sys).toContain("[1] (secrets.md)");
     expect(sys).toContain("The vault code is 4821.");
     expect(knowledgeEvents).toHaveLength(1);
