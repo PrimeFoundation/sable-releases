@@ -47,6 +47,8 @@ export interface SableNative {
   };
   /** Extract text from a PDF (base64) in the main process for ingestion. Fully local. */
   readPdf(base64: string): Promise<{ ok: boolean; text?: string; pages?: number; error?: string }>;
+  /** A safe, secret-free snapshot of the desktop shell for the Diagnostics screen. */
+  diagnostics(): Promise<Record<string, unknown>>;
   /**
    * Persistent, origin-independent key/value store (owner identity + durable
    * state). Backed by a file in the OS user-data dir, so it survives dev port
@@ -98,6 +100,7 @@ const api: SableNative = {
     synthesize: (text, opts) => ipcRenderer.invoke("tts:synthesize", text, opts),
   },
   readPdf: (base64) => ipcRenderer.invoke("pdf:extract", base64),
+  diagnostics: () => ipcRenderer.invoke("sable:diagnostics"),
   store: {
     get: (key) => ipcRenderer.invoke("store:get", key),
     set: (key, value) => ipcRenderer.invoke("store:set", key, value),

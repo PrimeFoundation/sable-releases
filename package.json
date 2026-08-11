@@ -12,6 +12,9 @@
   "scripts": {
     "dev": "npm run dev --workspace @sable/desktop",
     "build": "npm run build --workspace @sable/desktop",
+    "package": "npm run package --workspace @sable/desktop",
+    "package:dir": "npm run package:dir --workspace @sable/desktop",
+    "icon": "npm run icon --workspace @sable/desktop",
     "test": "npm run test --workspace @sable/core",
     "test:integration": "node scripts/forge-integration.mjs",
     "demo:selfrepair": "node scripts/selfrepair-demo.mjs",

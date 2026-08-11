@@ -8,8 +8,25 @@ import * as selfmod from "./selfmod.js";
 import { storeGet, storeSet, storeDelete, storeKeys, storePath } from "./store.js";
 import { ttsStatus, synthesize } from "./tts.js";
 import { extractPdf } from "./pdf.js";
+import { log, logFilePath, lastLoggedError, closeLog } from "./log.js";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
+
+// --- Application identity (Stage 5/6) ---
+// Make Windows treat this as "Sable", not generic Electron — taskbar grouping,
+// Start-Menu/jump-list identity, and notification source all key off these.
+app.setName("Sable");
+if (process.platform === "win32") app.setAppUserModelId("ai.sable.desktop");
+
+// Single-instance: clicking Sable again focuses the existing window instead of
+// spawning a duplicate app + duplicate services (Stage 17).
+if (!app.requestSingleInstanceLock()) {
+  app.quit();
+}
+
+// --- Global crash handling (Stage 13) — log, never take the app down silently. ---
+process.on("uncaughtException", (err) => log("ERROR", "uncaughtException", err?.stack ?? String(err)));
+process.on("unhandledRejection", (reason) => log("ERROR", "unhandledRejection", reason instanceof Error ? reason.stack : String(reason)));
 
 // Vite injects these in dev; undefined in a packaged build.
 const DEV_SERVER_URL = process.env.VITE_DEV_SERVER_URL;
@@ -20,6 +37,9 @@ const RENDERER_DIST = path.join(__dirname, "../dist");
 const SMOKE = process.argv.includes("--smoke") || process.env.SABLE_SMOKE === "1";
 
 let mainWindow: BrowserWindow | null = null;
+let rendererReloads = 0;
+const MAX_RENDERER_RELOADS = 3;
+const startedAt = Date.now();
 
 /**
  * Choose which monitor Sable opens on. Preference order:
@@ -97,11 +117,32 @@ function createWindow(): void {
   });
 
   mainWindow.webContents.on("did-finish-load", () => {
-    console.log("[sable] renderer finished loading");
+    log("INFO", "renderer finished loading");
+    rendererReloads = 0; // a clean load resets the recovery counter
   });
   mainWindow.webContents.on("did-fail-load", (_e, code, desc) => {
-    console.error("[sable] renderer failed to load", code, desc);
+    log("ERROR", "renderer failed to load", { code, desc });
     if (SMOKE) app.exit(1);
+  });
+  // Renderer crash recovery (Stage 14): reload a limited number of times with
+  // backoff; if it keeps dying, stop rather than loop forever.
+  mainWindow.webContents.on("render-process-gone", (_e, details) => {
+    log("ERROR", "render-process-gone", details);
+    if (SMOKE) return app.exit(1);
+    if (rendererReloads < MAX_RENDERER_RELOADS) {
+      rendererReloads++;
+      const delay = 500 * rendererReloads;
+      log("WARN", `attempting renderer recovery ${rendererReloads}/${MAX_RENDERER_RELOADS}`, { delay });
+      setTimeout(() => {
+        try {
+          mainWindow?.webContents.reload();
+        } catch (e) {
+          log("ERROR", "renderer recovery reload failed", String(e));
+        }
+      }, delay);
+    } else {
+      log("FATAL", "renderer crashed repeatedly — giving up recovery");
+    }
   });
 
   if (DEV_SERVER_URL) {
@@ -122,6 +163,27 @@ ipcMain.handle("sable:appInfo", () => ({
   node: process.versions.node,
   platform: `${os.type()} ${os.release()}`,
   arch: process.arch,
+}));
+
+// Diagnostics (Stage 29): a safe, secret-free snapshot of the shell's health for
+// the About/Diagnostics screen and bug reports.
+ipcMain.handle("sable:diagnostics", () => ({
+  app: "Sable",
+  version: app.getVersion(),
+  packaged: app.isPackaged,
+  mode: DEV_SERVER_URL ? "development" : "production",
+  electron: process.versions.electron,
+  chrome: process.versions.chrome,
+  node: process.versions.node,
+  platform: `${os.type()} ${os.release()}`,
+  arch: process.arch,
+  userData: app.getPath("userData"),
+  logFile: logFilePath(),
+  storeFile: storePath(),
+  voice: ttsStatus(),
+  lastError: lastLoggedError(),
+  startedAt: startedAt,
+  uptimeMs: Date.now() - startedAt,
 }));
 
 // Persistent, origin-independent key/value store (owner identity + all durable
@@ -206,9 +268,19 @@ ipcMain.on("win:close", (e) => {
   senderWindow(e)?.close();
 });
 
+// A second launch (clicking Sable again) focuses the running window.
+app.on("second-instance", () => {
+  if (mainWindow) {
+    if (mainWindow.isMinimized()) mainWindow.restore();
+    mainWindow.show();
+    mainWindow.focus();
+  }
+});
+
 app.whenReady().then(() => {
-  // Allow microphone/media locally so voice input can capture audio. Everything
-  // is on-device; no audio leaves the machine.
+  log("INFO", "app ready", { version: app.getVersion(), packaged: app.isPackaged, mode: DEV_SERVER_URL ? "dev" : "prod" });
+  // Least privilege: only grant the permissions Sable actually needs (mic for
+  // voice); deny everything else the renderer might request.
   session.defaultSession.setPermissionRequestHandler((_wc, permission, cb) => {
     const p = permission as string;
     cb(p === "media" || p === "microphone" || p === "audioCapture");
@@ -222,4 +294,10 @@ app.on("window-all-closed", () => {
 
 app.on("activate", () => {
   if (BrowserWindow.getAllWindows().length === 0) createWindow();
+});
+
+// Clean shutdown (Stage 18): flush the log on the way out.
+app.on("before-quit", () => {
+  log("INFO", "app quitting");
+  closeLog();
 });
