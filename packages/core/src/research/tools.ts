@@ -59,6 +59,45 @@ export class DispatchResearchTool
 }
 
 /**
+ * Sable → Aeon: research how to build/improve a capability and return an ADVISORY
+ * engineering proposal. This NEVER modifies code — implementing a proposal goes
+ * through the owner-gated Forge, unchanged. Research informs engineering; it does
+ * not authorize it.
+ */
+export class ProposeImprovementTool implements Tool<{ capability: string; context?: string }> {
+  name = "propose_improvement";
+  description =
+    "Have Aeon research how to build or improve a capability and return a cited, advisory engineering " +
+    "proposal (approach, risks, sources, confidence). This does NOT change any code — it only informs a " +
+    "decision the owner makes via the Forge. Use when deciding how to improve Sable itself.";
+  permissions = [Permission.RESEARCH_WEB];
+  schema = z.object({ capability: z.string(), context: z.string().optional() });
+  constructor(private readonly aeon: Aeon) {}
+  async execute(input: { capability: string; context?: string }): Promise<ToolResult> {
+    try {
+      const p = await this.aeon.propose(input);
+      if (!p) return { ok: false, error: "Could not research this capability (blocked)." };
+      return {
+        ok: true,
+        data: {
+          proposalId: p.id,
+          capability: p.capability,
+          rationale: p.rationale,
+          approach: p.approach,
+          risks: p.risks,
+          nextSteps: p.nextSteps,
+          confidence: Number(p.confidence.toFixed(2)),
+          sources: p.sources,
+          note: "Advisory only — implementing requires owner authorization via the Forge.",
+        },
+      };
+    } catch (e) {
+      return { ok: false, error: e instanceof Error ? e.message : String(e) };
+    }
+  }
+}
+
+/**
  * Sable → Aeon's Vault: retrieve what the system already knows about something,
  * WITH provenance and confidence (never a bare assertion). Read-only and local,
  * so it needs only RESEARCH_READ.

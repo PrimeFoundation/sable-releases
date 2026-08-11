@@ -258,6 +258,21 @@ describe("Aeon Phase 1", () => {
     expect(seen).toContain("RESEARCH_COMPLETED");
   });
 
+  it("produces an advisory improvement proposal from research (Phase 6, never touches code)", async () => {
+    const aeon = new Aeon({ embedder: bagEmbedder(), net: fakeNet(), model: citingModel });
+    const proposal = await aeon.propose({ capability: "faster local vector search" });
+    expect(proposal).not.toBeNull();
+    expect(proposal!.capability).toBe("faster local vector search");
+    expect(proposal!.rationale).toBeTruthy();
+    expect(proposal!.approach.length).toBeGreaterThan(0);
+    expect(proposal!.sources.length).toBeGreaterThan(0);
+    expect(proposal!.status).toBe("proposed"); // Aeon never self-accepts
+    expect(aeon.listProposals()).toHaveLength(1);
+    // Owner disposition is the only path forward.
+    aeon.setProposalStatus(proposal!.id, "accepted");
+    expect(aeon.listProposals()[0]!.status).toBe("accepted");
+  });
+
   it("blocks gracefully with a recorded reason when the web is unavailable", async () => {
     const aeon = new Aeon({ embedder: bagEmbedder() }); // no net
     const { mission, report } = await aeon.dispatchAndRun({ objective: "o", question: "q?" });

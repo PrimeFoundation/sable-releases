@@ -1,5 +1,5 @@
 import { useState } from "react";
-import type { ResearchMission, ResearchReport } from "@sable/core";
+import type { ResearchMission, ResearchReport, ImprovementProposal } from "@sable/core";
 
 interface Props {
   available: boolean;
@@ -11,8 +11,11 @@ interface Props {
   autonomous: boolean;
   active: { missionId: string; question: string; stage: string; pct: number } | null;
   status: { enabled: boolean; pending: number; runsInWindow: number; maxPerWindow: number } | null;
+  proposals: ImprovementProposal[];
   onSetAutonomous: (on: boolean) => Promise<void>;
   onDispatch: (input: { objective: string; question: string; depth?: number }) => Promise<ResearchReport | null>;
+  onPropose: (capability: string) => Promise<ImprovementProposal | null>;
+  onProposalStatus: (id: string, status: "accepted" | "declined") => void;
 }
 
 const STATUS_COLOR: Record<string, string> = {
@@ -29,11 +32,12 @@ const STATUS_COLOR: Record<string, string> = {
  * intelligence. Phase 1 runs a dispatched mission immediately and shows the
  * cited report; autonomous background research arrives in a later phase.
  */
-export function ResearchView({ available, online, missions, reports, vault, busy, autonomous, active, status, onSetAutonomous, onDispatch }: Props) {
+export function ResearchView({ available, online, missions, reports, vault, busy, autonomous, active, status, proposals, onSetAutonomous, onDispatch, onPropose, onProposalStatus }: Props) {
   const [objective, setObjective] = useState("");
   const [question, setQuestion] = useState("");
   const [depth, setDepth] = useState(2);
   const [msg, setMsg] = useState("");
+  const [capability, setCapability] = useState("");
 
   const dispatch = async () => {
     if (!question.trim()) return setMsg("Enter a question to research.");
@@ -142,6 +146,59 @@ export function ResearchView({ available, online, missions, reports, vault, busy
             {busy ? "Researching…" : "Dispatch research"}
           </button>
           {msg && <span className="help">{msg}</span>}
+        </div>
+
+        <div style={{ marginTop: 22, maxWidth: 620 }}>
+          <div className="group-label">Improvement proposals</div>
+          <p className="help" style={{ marginBottom: 10 }}>
+            Ask Aeon to research how to build or improve a capability. It returns a cited, advisory proposal —
+            it never changes code. Implementing one is your decision, through the owner-gated Forge.
+          </p>
+          <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
+            <input
+              value={capability}
+              onChange={(e) => setCapability(e.target.value)}
+              placeholder="e.g. faster local vector search"
+              style={{ flex: 1, minWidth: 220 }}
+            />
+            <button
+              className="btn"
+              disabled={busy || !online || !capability.trim()}
+              onClick={() => {
+                const c = capability.trim();
+                if (c) void onPropose(c).then(() => setCapability(""));
+              }}
+            >
+              {busy ? "Researching…" : "Research improvement"}
+            </button>
+          </div>
+          {proposals.map((p) => (
+            <div key={p.id} className="research-mission">
+              <div className="research-mission-head">
+                <span className="dot" style={{ background: p.status === "accepted" ? "#3fb950" : p.status === "declined" ? "var(--text-dim)" : "var(--crimson)" }} />
+                <span className="research-q">{p.capability}</span>
+                <span className="research-conf mono">{Math.round(p.confidence * 100)}%</span>
+                <span className="research-status mono">{p.status}</span>
+              </div>
+              <div className="research-report">
+                <p className="research-conclusion">{p.rationale}</p>
+                {p.approach.length > 0 && (
+                  <ul className="research-findings">
+                    {p.approach.map((a, i) => (
+                      <li key={i}>{a}</li>
+                    ))}
+                  </ul>
+                )}
+                {p.risks && <p className="help">Risks: {p.risks}</p>}
+                {p.status === "proposed" && (
+                  <div style={{ display: "flex", gap: 8, marginTop: 8 }}>
+                    <button className="btn" onClick={() => onProposalStatus(p.id, "accepted")}>Accept (then implement via Forge)</button>
+                    <button className="btn" onClick={() => onProposalStatus(p.id, "declined")}>Decline</button>
+                  </div>
+                )}
+              </div>
+            </div>
+          ))}
         </div>
 
         {missions.length > 0 && (

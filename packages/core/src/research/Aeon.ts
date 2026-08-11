@@ -6,11 +6,13 @@ import { MissionQueue } from "./MissionQueue.js";
 import { defaultBudget, defaultEvidence, type MissionDepth, type MissionOrigin, type ResearchMission } from "./Mission.js";
 import { ResearchRunner, type ResearchNet, type ResearchModel } from "./ResearchRunner.js";
 import type { ResearchReport } from "./ResearchReport.js";
+import type { ImprovementProposal } from "./proposal.js";
 
 export interface AeonSnapshot {
   missions: ResearchMission[];
   vault: VaultSnapshot;
   reports: ResearchReport[];
+  proposals?: ImprovementProposal[];
 }
 
 export interface DispatchInput {
@@ -64,11 +66,13 @@ export class Aeon {
   private readonly vault: KnowledgeVault;
   private readonly runner: ResearchRunner;
   private readonly reports = new Map<string, ResearchReport>();
+  private readonly proposals = new Map<string, ImprovementProposal>();
 
   constructor(private readonly opts: AeonOptions) {
     this.queue = new MissionQueue(opts.snapshot?.missions);
     this.vault = new KnowledgeVault(opts.embedder, opts.snapshot?.vault);
     for (const r of opts.snapshot?.reports ?? []) this.reports.set(r.id, r);
+    for (const p of opts.snapshot?.proposals ?? []) this.proposals.set(p.id, p);
     this.runner = new ResearchRunner({ vault: this.vault, net: opts.net, model: opts.model, events: opts.events });
   }
 
@@ -137,6 +141,54 @@ export class Aeon {
     const mission = this.dispatch(input);
     const report = await this.run(mission.id);
     return { mission, report };
+  }
+
+  /**
+   * Phase 6 (research → engineering): research how to build/improve a capability
+   * and produce an ADVISORY proposal. Aeon never modifies code — this only
+   * informs the owner-gated Forge. Returns null if the research was blocked.
+   */
+  async propose(input: { capability: string; context?: string }): Promise<ImprovementProposal | null> {
+    const question =
+      `What is the best current approach to implement or improve: ${input.capability}? ` +
+      "Cover the recommended approach, key tradeoffs, and risks." +
+      (input.context ? ` Context: ${input.context}` : "");
+    const { mission, report } = await this.dispatchAndRun({
+      objective: `Improvement research: ${input.capability}`,
+      question,
+      depth: 3,
+      origin: "sable",
+    });
+    if (!report) return null;
+    const proposal: ImprovementProposal = {
+      id: createId("prop"),
+      capability: input.capability,
+      rationale: report.conclusion,
+      approach: report.keyFindings,
+      risks: report.uncertainty,
+      nextSteps: report.recommendedNext,
+      sources: report.sources.map((s) => ({ title: s.title, url: s.url })),
+      confidence: report.confidence,
+      missionId: mission.id,
+      status: "proposed",
+      createdAt: now(),
+    };
+    this.proposals.set(proposal.id, proposal);
+    this.opts.events?.emit("RESEARCH_PROPOSAL", {
+      id: proposal.id,
+      capability: input.capability,
+      confidence: Math.round(report.confidence * 100) / 100,
+    });
+    return proposal;
+  }
+
+  listProposals(): ImprovementProposal[] {
+    return [...this.proposals.values()].sort((a, b) => b.createdAt - a.createdAt);
+  }
+  /** Owner disposition on a proposal (accept/decline). Aeon never self-accepts. */
+  setProposalStatus(id: string, status: "accepted" | "declined"): void {
+    const p = this.proposals.get(id);
+    if (p) p.status = status;
   }
 
   /**
@@ -239,6 +291,11 @@ export class Aeon {
   }
 
   snapshot(): AeonSnapshot {
-    return { missions: this.queue.snapshot(), vault: this.vault.snapshot(), reports: [...this.reports.values()] };
+    return {
+      missions: this.queue.snapshot(),
+      vault: this.vault.snapshot(),
+      reports: [...this.reports.values()],
+      proposals: [...this.proposals.values()],
+    };
   }
 }

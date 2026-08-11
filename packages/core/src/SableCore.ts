@@ -50,7 +50,7 @@ import { CreateTriggerTool } from "./tasks/triggerTool.js";
 import { KnowledgeBase, type ChunkRef } from "./rag/KnowledgeBase.js";
 import { SearchKnowledgeTool } from "./rag/tools.js";
 import { Aeon, type AeonSnapshot } from "./research/Aeon.js";
-import { DispatchResearchTool, QueryKnowledgeVaultTool } from "./research/tools.js";
+import { DispatchResearchTool, QueryKnowledgeVaultTool, ProposeImprovementTool } from "./research/tools.js";
 import type { ResearchNet } from "./research/ResearchRunner.js";
 import { ResearchScheduler, type ResearchSchedulerStatus } from "./research/ResearchScheduler.js";
 import type { StoredVector } from "./embeddings/VectorStore.js";
@@ -376,6 +376,9 @@ export class SableCore {
         });
         this.tools.register(new DispatchResearchTool(this.aeon));
         this.tools.register(new QueryKnowledgeVaultTool(this.aeon));
+        this.tools.register(new ProposeImprovementTool(this.aeon));
+        // A completed proposal is worth persisting + telling the owner about.
+        this.events.on("RESEARCH_PROPOSAL", () => void this.persistAeon());
         // Persist the Vault + missions after any research activity.
         this.events.on("RESEARCH_COMPLETED", () => void this.persistAeon());
         this.events.on("RESEARCH_MISSION_CREATED", () => void this.persistAeon());
@@ -558,6 +561,22 @@ export class SableCore {
   }
   listResearchReports() {
     return this.aeon?.listReports() ?? [];
+  }
+  /** Research → advisory engineering proposal. NEVER modifies code (owner-gated Forge does). */
+  async proposeImprovement(input: { capability: string; context?: string }) {
+    if (!this.aeon) throw new Error("Aeon is unavailable (no embedder configured).");
+    const p = await this.aeon.propose(input);
+    await this.persistAeon();
+    this.refreshState();
+    return p;
+  }
+  listResearchProposals() {
+    return this.aeon?.listProposals() ?? [];
+  }
+  setProposalStatus(id: string, status: "accepted" | "declined") {
+    this.aeon?.setProposalStatus(id, status);
+    void this.persistAeon();
+    this.refreshState();
   }
   researchVaultCounts(): { sources: number; claims: number; contradictions: number; links: number } {
     return this.aeon?.vaultCounts() ?? { sources: 0, claims: 0, contradictions: 0, links: 0 };

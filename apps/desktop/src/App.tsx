@@ -172,8 +172,11 @@ export function App() {
             autonomous={s.researchAutonomous}
             active={s.activeResearch}
             status={s.researchStatus}
+            proposals={s.researchProposals}
             onSetAutonomous={s.setResearchAutonomous}
             onDispatch={s.dispatchResearch}
+            onPropose={s.proposeImprovement}
+            onProposalStatus={s.setProposalStatus}
           />
         )}
         {view === "tasks" && <TasksView tasks={s.tasks} />}

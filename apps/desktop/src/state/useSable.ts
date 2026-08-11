@@ -16,6 +16,7 @@ import type {
   Task,
   ResearchMission,
   ResearchReport,
+  ImprovementProposal,
 } from "@sable/core";
 
 export type PendingPermission = PermissionRequest & { resolve: (granted: boolean) => void };
@@ -492,11 +493,13 @@ export function useSable() {
   const [researchAutonomous, setResearchAutonomousState] = useState(false);
   const [researchStatus, setResearchStatus] = useState<{ enabled: boolean; pending: number; runsInWindow: number; maxPerWindow: number } | null>(null);
   const [activeResearch, setActiveResearch] = useState<{ missionId: string; question: string; stage: string; pct: number } | null>(null);
+  const [researchProposals, setResearchProposals] = useState<ImprovementProposal[]>([]);
   const refreshResearch = useCallback(() => {
     setResearchAvailable(sable.researchAvailable());
     setResearchOnline(sable.researchOnline());
     setResearchMissions(sable.listResearchMissions());
     setResearchReports(sable.listResearchReports());
+    setResearchProposals(sable.listResearchProposals());
     setVaultCounts(sable.researchVaultCounts());
     const st = sable.autonomousResearchStatus();
     setResearchAutonomousState(st?.enabled ?? false);
@@ -519,6 +522,26 @@ export function useSable() {
       } finally {
         setResearchBusy(false);
       }
+    },
+    [refreshResearch],
+  );
+  const proposeImprovement = useCallback(
+    async (capability: string) => {
+      setResearchBusy(true);
+      try {
+        const p = await sable.proposeImprovement({ capability });
+        refreshResearch();
+        return p;
+      } finally {
+        setResearchBusy(false);
+      }
+    },
+    [refreshResearch],
+  );
+  const setProposalStatus = useCallback(
+    (id: string, status: "accepted" | "declined") => {
+      sable.setProposalStatus(id, status);
+      refreshResearch();
     },
     [refreshResearch],
   );
@@ -842,6 +865,9 @@ export function useSable() {
     researchAutonomous,
     researchStatus,
     activeResearch,
+    researchProposals,
+    proposeImprovement,
+    setProposalStatus,
     setResearchAutonomous,
     dispatchResearch,
     sending,

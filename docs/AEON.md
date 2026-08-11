@@ -288,12 +288,16 @@ sub-agents, self-development integration.
   confidence), freshness horizons per class + re-verification (the scheduler
   re-checks the stalest claim when the queue is dry — "new information comes out
   every day"). Relationships/knowledge-graph deferred to P5.
-- **P5 — Deep research:** long-running investigations, specialized research
-  sub-agents, literature review, advanced source analysis, knowledge graph.
-- **P6 — Evolutionary:** Aeon + Sable + Vault + the Forge close the loop — research
-  a capability gap → propose engineering → the Forge implements under owner
-  authorization → benchmark → integrate → new research. *Discover → understand →
-  remember → reason → engineer → improve.*
+- **P5 — Deep research:** ✅ knowledge graph (typed edges over claims — related /
+  corroborates / contradicts — traversed on every query), depth-scaled deep-research
+  projects (a depth-5 seed becomes a bounded multi-level investigation), and
+  domain-tuned methodology (academic / technical / news). A visual graph explorer
+  is the remaining polish.
+- **P6 — Evolutionary:** ◐ the research→engineering BRIDGE is in — Aeon researches a
+  capability gap and produces an ADVISORY, cited improvement proposal (propose_improvement).
+  It never touches code; implementing one remains the owner's decision through the
+  owner-gated Forge (self_modify), unchanged. Autonomous research informs
+  engineering; it does not authorize it. The auto-benchmark/integrate loop is future.
 
 ---
 
