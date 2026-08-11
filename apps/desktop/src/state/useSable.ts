@@ -253,6 +253,10 @@ export function useSable() {
       .catch((e) => setVoiceDiag(`Synthesis call failed: ${e instanceof Error ? e.message : String(e)}`));
   }, []);
 
+  // Track the owner's first name for Sable's spoken greeting (avoids stale closure).
+  const greetNameRef = useRef("Operator");
+  greetNameRef.current = activeProfile?.displayName?.split(/\s+/)[0] || ownerName;
+
   const toggleVoice = useCallback(() => {
     setVoiceMode((prev) => {
       const next = !prev;
@@ -260,6 +264,16 @@ export function useSable() {
       if (!next) {
         stopSpeaking();
         setSpeaking(false);
+      } else {
+        // Sable greets the owner aloud when voice comes on — the greeting lives in
+        // her voice, not a banner on screen.
+        const h = new Date().getHours();
+        const part = h < 12 ? "morning" : h < 18 ? "afternoon" : "evening";
+        setSpeaking(true);
+        speak(`Good ${part}, ${greetNameRef.current}.`, {
+          speaker: voiceSpeakerRef.current,
+          onEnd: () => setSpeaking(false),
+        });
       }
       return next;
     });

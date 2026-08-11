@@ -63,15 +63,6 @@ export function App() {
     setView("session");
   }, [s]);
 
-  const startFromHome = useCallback(
-    async (text: string) => {
-      const conv = await s.newConversation();
-      setView("session");
-      await s.send(text, conv.id);
-    },
-    [s],
-  );
-
   const active = s.conversations.find((c) => c.id === s.activeId);
 
   const paletteCommands: PaletteCommand[] = [
@@ -147,8 +138,6 @@ export function App() {
         <ErrorBoundary variant="inline" resetKey={view}>
         {view === "home" && (
           <HomeView
-            ownerName={s.activeProfile?.displayName ?? s.ownerName}
-            onSubmit={startFromHome}
             speaking={s.speaking}
             voiceMode={s.voiceMode}
             voiceError={s.voiceError}

@@ -147,6 +147,7 @@ textarea {
   position: relative;
 }
 .titlebar {
+  position: relative;
   height: 34px;
   flex-shrink: 0;
   display: flex;
@@ -171,6 +172,10 @@ textarea {
   color: var(--text-dim);
 }
 .tb-center {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  transform: translate(-50%, -50%);
   font-size: 11px;
   color: var(--text-mute);
   letter-spacing: 0.06em;
@@ -2089,33 +2094,16 @@ textarea {
   display: grid;
   place-items: center;
 }
-.home-hud-greeting {
-  position: absolute;
-  top: 5%;
-  left: 50%;
-  transform: translateX(-50%);
-  z-index: 4;
-  font-size: 18px;
-  color: var(--text-2);
-  letter-spacing: 0.02em;
-  text-align: center;
-}
-.home-hud-greeting b { color: var(--text); font-weight: 600; }
 .home-hud-voiceerr {
   position: absolute;
-  top: 12%;
+  bottom: 4%;
   left: 50%;
   transform: translateX(-50%);
   z-index: 4;
-  font-size: 12px;
-}
-.home-hud-composer {
-  position: absolute;
-  bottom: 5%;
-  left: 50%;
-  transform: translateX(-50%);
-  z-index: 5;
-  width: min(680px, 82vw);
+  font-size: 11px;
+  letter-spacing: 0.04em;
+  color: var(--crimson-bright);
+  opacity: 0.8;
 }
 
 /* ===== Core HUD — the cinematic crimson insignia (Home centerpiece) ===== */
