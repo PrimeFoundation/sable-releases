@@ -93,6 +93,19 @@ describe("MemorySystem", () => {
     expect(top[0]).toBe("Marcus is allergic to peanuts"); // confidence beats recency
   });
 
+  it("episodic memories fade faster than durable facts in recall", async () => {
+    const m = mem();
+    // Seed two memories with the same age but different kinds by writing storage
+    // directly (bypassing addMemory's fresh timestamp).
+    const old = Date.now() - 40 * 86_400_000; // 40 days ago
+    await (m as unknown as { storage: { set: (k: string, v: unknown) => Promise<void> } }).storage.set("ltm:facts", [
+      { id: "ev", text: "went to the gym", category: "event", visibility: "private", profileId: "owner", createdAt: old, source: "reflection", lastSeenAt: old, strength: 1 },
+      { id: "fa", text: "is a vegetarian", category: "preference", visibility: "private", profileId: "owner", createdAt: old, source: "reflection", lastSeenAt: old, strength: 1 },
+    ]);
+    const texts = await m.listMemoryTexts();
+    expect(texts[0]).toBe("is a vegetarian"); // durable fact outranks the stale event
+  });
+
   it("supersedes a belief when a contradicting fact arrives", async () => {
     const m = mem();
     await m.addMemory("Marcus likes coffee");

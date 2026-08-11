@@ -465,10 +465,17 @@ export class MemorySystem
     return limited.map((e) => e.text);
   }
 
-  /** Confidence score for recall: reinforcement (saturating) + recency decay. */
+  /**
+   * Confidence for recall: reinforcement (saturating) + recency decay. The decay
+   * is category-aware — EPISODIC memory (a specific "event": "went to the gym
+   * yesterday") fades quickly, while SEMANTIC facts (identity, preferences,
+   * skills) persist. So a durable fact outranks a stale event over time, the way
+   * human memory works.
+   */
   private confidence(e: MemoryEntry, nowTs: number): number {
     const ageDays = Math.max(0, (nowTs - e.lastSeenAt) / 86_400_000);
-    const recency = 1 / (1 + ageDays / 30); // ~1 when fresh, decays over months
+    const halfLife = e.category === "event" ? 7 : 90; // episodic vs semantic
+    const recency = 1 / (1 + ageDays / halfLife);
     const strength = Math.min(e.strength, 5) / 5; // saturate at 5 observations
     return strength * 0.6 + recency * 0.4;
   }

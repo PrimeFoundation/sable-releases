@@ -12,7 +12,7 @@ Status legend: ✅ done · ◐ partial · ▶ next · ○ planned
 2. ✅ Local embedding engine — VectorStore + SemanticIndex + Ollama embedder (offline)
 3. ✅ Memory deduplication — near-duplicate reinforcement (conservative, model-free)
 4. ○ Memory consolidation — compress/summarize old memories (needs a model)
-5. ○ Episodic vs. semantic memory separation
+5. ✅ Episodic vs. semantic — events fade fast (7d), durable facts persist (90d) in recall
 6. ✅ Confidence + decay scoring — reinforcement strength + recency-ranked recall
 7. ✅ Contradiction detection — polarity-flip supersession (model-free first pass)
 8. ✅ Provenance — source (reflection/admin/conversation) + sourceRef on every fact
