@@ -34,7 +34,9 @@ export interface ResearchSchedulerStatus {
   maxPerWindow: number;
 }
 
-const DEFAULTS = { cooldownMs: 30_000, maxPerWindow: 12, windowMs: 3_600_000 };
+// Higher budget (owner: up to a ~50/50 idle split) — Aeon works more continuously.
+// Still yields entirely to any live Sable turn, so interactivity is unaffected.
+const DEFAULTS = { cooldownMs: 15_000, maxPerWindow: 30, windowMs: 3_600_000 };
 
 export class ResearchScheduler {
   private enabled = false;

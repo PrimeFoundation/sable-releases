@@ -33,7 +33,10 @@ export interface DispatchInput {
 
 /** Follow-up hops allowed from a seed, and the widest branch factor (depth-scaled). */
 const MAX_GENERATION = 2;
-const MAX_FOLLOWUP_WIDTH = 4;
+/** QUALITY over quantity: branch narrowly (depth carries thoroughness, not breadth). */
+const MAX_FOLLOWUP_WIDTH = 2;
+/** Only branch off research that actually found something solid. */
+const FOLLOWUP_MIN_CONFIDENCE = 0.45;
 /** Safety backstops for unattended runs — bookkeeping only; the Vault keeps all knowledge. */
 const MAX_TERMINAL_MISSIONS = 600;
 const MAX_REPORTS = 600;
@@ -275,15 +278,18 @@ export class Aeon {
    */
   private generateFollowups(parent: ResearchMission, report: ResearchReport): void {
     if ((parent.generation ?? 0) >= MAX_GENERATION) return;
+    // Don't multiply weak research — only branch off missions that found solid,
+    // well-sourced answers. This keeps the graph dense with quality, not noise.
+    if ((report.confidence ?? 0) < FOLLOWUP_MIN_CONFIDENCE) return;
     const existing = new Set(this.queue.list().map((m) => normQuestion(m.question)));
     const seeds = [...(report.openQuestions ?? []), ...(report.recommendedNext ?? [])];
-    const width = Math.max(1, Math.min(parent.depth, MAX_FOLLOWUP_WIDTH)); // deeper ⇒ wider
+    const width = Math.max(1, Math.min(parent.depth, MAX_FOLLOWUP_WIDTH));
     const childDepth = Math.max(1, parent.depth - 1) as MissionDepth; // children deepen the project
     let added = 0;
     for (const q of seeds) {
       if (added >= width) break;
       const key = normQuestion(q);
-      if (!key || existing.has(key)) continue;
+      if (!key || key.length < 12 || existing.has(key)) continue; // skip trivial/duplicate questions
       this.dispatch({
         objective: `Follow-up from: ${parent.question}`,
         question: q,
@@ -305,7 +311,9 @@ export class Aeon {
    * gap-filling, contradiction, and current-task relevance.
    */
   private isSignificant(report: ResearchReport): boolean {
-    return report.claimIds.length > 0 && report.confidence >= 0.3;
+    // Only surface genuinely useful, well-supported findings to Sable — quality
+    // and usefulness, not every scrap. Weak results stay quietly in the Vault.
+    return report.claimIds.length > 0 && report.confidence >= 0.5;
   }
 
   queryVault(question: string, topK = 5): Promise<VaultHit[]> {

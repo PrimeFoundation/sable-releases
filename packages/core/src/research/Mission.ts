@@ -72,14 +72,18 @@ export interface ResearchMission {
   updatedAt: number;
 }
 
-/** Sensible default budgets by depth (directive §17: deeper ⇒ more evidence). */
+/**
+ * Default budgets by depth (directive §17: deeper ⇒ more evidence). Tuned for
+ * QUALITY — read more sources so claims can be corroborated (≥2 sources) rather
+ * than thinly cited, at the cost of more compute per mission.
+ */
 export function defaultBudget(depth: MissionDepth): ResearchBudget {
   const table: Record<MissionDepth, ResearchBudget> = {
-    1: { maxSearches: 1, maxSources: 2, maxMs: 30_000 },
-    2: { maxSearches: 2, maxSources: 4, maxMs: 60_000 },
-    3: { maxSearches: 3, maxSources: 6, maxMs: 120_000 },
-    4: { maxSearches: 5, maxSources: 10, maxMs: 240_000 },
-    5: { maxSearches: 8, maxSources: 16, maxMs: 480_000 },
+    1: { maxSearches: 2, maxSources: 3, maxMs: 45_000 },
+    2: { maxSearches: 3, maxSources: 6, maxMs: 90_000 },
+    3: { maxSearches: 4, maxSources: 9, maxMs: 180_000 },
+    4: { maxSearches: 6, maxSources: 14, maxMs: 300_000 },
+    5: { maxSearches: 10, maxSources: 20, maxMs: 600_000 },
   };
   return table[depth];
 }

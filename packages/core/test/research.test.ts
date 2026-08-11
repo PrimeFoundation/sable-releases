@@ -341,14 +341,14 @@ describe("Aeon Phase 2 pipeline", () => {
         return [
           "CONCLUSION: c.",
           "FINDINGS:\n- f [1]",
-          "OPEN QUESTIONS:\n- Q1?\n- Q2?\n- Q3?\n- Q4?\n- Q5?",
+          "OPEN QUESTIONS:\n- What are the security implications here?\n- How does this scale in practice?\n- What alternatives exist for this?\n- Who has independently verified this?\n- What are the common failure modes?",
         ].join("\n");
       },
     };
     const aeon = new Aeon({ embedder: bagEmbedder(), net: fakeNet(), model: deepModel });
     await aeon.dispatchAndRun({ objective: "deep", question: "Seed question?", depth: 4 });
     const kids = aeon.listMissions().filter((m) => m.origin === "aeon");
-    expect(kids.length).toBe(4); // depth 4 ⇒ width 4 (capped), from 5 open questions
+    expect(kids.length).toBe(2); // quality-first: branch narrow (width capped at 2), depth carries thoroughness
     expect(kids.every((m) => m.depth === 3)).toBe(true); // children = parent depth - 1
   });
 

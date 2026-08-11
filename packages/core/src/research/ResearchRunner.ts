@@ -122,10 +122,16 @@ export class ResearchRunner {
     const synthesis = await this.synthesize(mission, sources, evidence);
 
     // 5) Store findings as claims, each carrying its cited sources' evidence.
+    // QUALITY over quantity: a claim only reaches "validated" belief when the
+    // evidence earns it — corroborated by ≥2 sources OR backed by a high-quality
+    // one. Thinly-sourced findings are kept, but as lower-belief "processed".
     const findingIds: string[] = [];
     for (const f of synthesis.findings) {
       const citedIdx = f.cites.length ? f.cites : sources.map((_, i) => i + 1);
-      const citedIds = citedIdx.map((n) => sources[n - 1]?.id).filter((id): id is string => !!id);
+      const citedSources = citedIdx.map((n) => sources[n - 1]).filter((s): s is Source => !!s);
+      const citedIds = citedSources.map((s) => s.id);
+      const bestQuality = citedSources.length ? Math.max(...citedSources.map((s) => s.qualityScore)) : 0;
+      const tier = citedSources.length >= 2 || bestQuality >= 0.8 ? "validated" : "processed";
       const claimEvidence = citedIdx
         .map((n) => evidence[n - 1])
         .filter(Boolean)
@@ -135,7 +141,7 @@ export class ResearchRunner {
         statement: f.text,
         sourceIds: citedIds.length ? citedIds : sources.map((s) => s.id),
         evidence: claimEvidence,
-        tier: "validated", // capped; Sable/owner promote to trusted
+        tier, // evidence-earned; still capped below "trusted" (owner promotes)
         missionId: mission.id,
       });
       findingIds.push(claim.id);
