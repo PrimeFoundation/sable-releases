@@ -198,6 +198,39 @@ policy store is unreadable, deny privileged ops). Monitors + Analyst are
 **observability** — they fail **open** (a crashed monitor must never brick Sable;
 it degrades detection, not usability).
 
+### 7.1 Process model & hosting (in-process vs standalone)
+
+A recurring question: should Guardians be a **standalone service** so it survives
+Sable crashing/being compromised, rather than dying with the app? The answer is
+**layered**, not either/or:
+
+- **Enforcement lives in the main process — necessarily.** Guardians gates
+  privileged operations *at the IPC chokepoint*, synchronously, inline. A separate
+  process cannot sit in the middle of that call without adding latency and its own
+  spoofable trust channel — moving the boundary, not securing it. So the Policy
+  Engine + Capability Broker + State Machine run in the main process.
+- **This already delivers most of the isolation the "standalone" instinct wants.**
+  The primary threat — the AI over-reaching or prompt-injection via fetched content
+  — originates in the **renderer** process, where `@sable/core` runs. Enforcement is
+  in the **main** process: a *separate OS process*. A compromised renderer cannot
+  disable or bypass it; it can only send IPC that Guardians judges. Guardians is
+  already "outside" the component most likely to be compromised.
+- **A full standalone service for enforcement is rejected** — it can't gate IPC from
+  outside, it would need admin/SYSTEM to install as a Windows Service (the app is
+  currently clean per-user, no-admin), it becomes its *own* attack surface, and it
+  adds instability the directive explicitly warns against. It also doesn't help
+  against a truly compromised main process (that attacker already holds the user's
+  privileges and could attack the service too).
+- **Where standalone genuinely helps → a minimal external Watchdog (later phase).**
+  A small, dedicated companion process whose ONLY jobs are **liveness detection,
+  file-integrity checks of Sable while it's down, evidence preservation, restart,
+  and owner alerting** — deliberately tiny so it isn't itself a meaningful attack
+  surface. It provides the *survival* guarantee (Guardians outlives a Sable crash)
+  without relocating enforcement or taking on service-level privilege/complexity.
+
+**Summary:** enforcement in-process (main), a minimal external watchdog layered on
+top for survival/recovery. Not a heavyweight standalone service.
+
 ## 8. Permission / capability model (proposal)
 
 Sable already has an **action-verb** permission enum (READ, MODIFY, EXECUTE,
@@ -318,7 +351,8 @@ must pass. "Builds" ≠ "secure."
 | **10** Lockdown + recovery | state machine + recovery integration | proposed |
 | **11** Simulation environment | in-process incursion harness + tests | proposed |
 | **12** Dashboard + diagnostics | Settings → Guardians status (+ Insignia visual state) | proposed |
-| **13** Anomaly detection / AI analyst | advisory only | future |
+| **13** External Watchdog | minimal companion process: liveness + file-integrity while Sable is down + evidence + restart + alert (see §7.1) | proposed (later) |
+| **14** Anomaly detection / AI analyst | advisory only | future |
 
 **Recommended first increment (smallest high-value slice):** Stage 1 (this) →
 Stage 3 capability broker with the **`store:*` binding** (closes the #1 gap) →
