@@ -60,7 +60,10 @@ function isBrowserTTSAvailable(): boolean {
  * error) so callers — chiefly the mic gate — never stall.
  */
 export function speak(text: string, opts: { rate?: number; speaker?: number; onEnd?: () => void } = {}): void {
-  if (isPiperReady()) {
+  // Prefer Piper whenever the native bridge exists — NOT gated on a cached status
+  // flag, which can go stale (HMR, load ordering) and wrongly force the robotic
+  // browser voice. piperSpeak falls back on any real failure, so trying is safe.
+  if (typeof window !== "undefined" && window.sableNative?.tts) {
     piperSpeak(text, {
       rate: opts.rate,
       speaker: opts.speaker,

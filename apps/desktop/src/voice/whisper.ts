@@ -112,54 +112,89 @@ export async function startWhisperConversation(
   let active = true;
   let suspended = false;
   let speaking = false; // Sable is talking; keep listening for barge-in
-  let busy = false;
   let voiced = false;
   let silenceSamples = 0;
   let voicedRun = 0;
   let startFired = false;
-  let chunks: Float32Array[] = [];
+  let cur: Float32Array[] = []; // the utterance currently being captured
+  const queue: { audio: Float32Array; wasBarge: boolean }[] = [];
+  let draining = false;
 
-  const finalize = async () => {
-    const captured = chunks;
+  // Whisper expects 16 kHz mono. The capture context may run at 44.1/48 kHz, so
+  // resample each utterance before inference — feeding the wrong rate yields
+  // garbled audio and empty transcripts (a silent "no response"). No-op at 16k.
+  const to16k = (audio: Float32Array): Float32Array => {
+    if (rate === 16000) return audio;
+    const ratio = 16000 / rate;
+    const out = new Float32Array(Math.max(1, Math.round(audio.length * ratio)));
+    for (let i = 0; i < out.length; i++) {
+      const src = i / ratio;
+      const i0 = Math.floor(src);
+      const i1 = Math.min(i0 + 1, audio.length - 1);
+      const f = src - i0;
+      out[i] = audio[i0]! * (1 - f) + audio[i1]! * f;
+    }
+    return out;
+  };
+
+  // Transcribe queued utterances one at a time. Capture keeps running in
+  // parallel (onaudioprocess is NOT blocked), so nothing spoken during
+  // transcription is lost — that dropped audio was the cause of the fragmenting,
+  // the flicker, and the pile-up latency.
+  const drain = async () => {
+    if (draining) return;
+    draining = true;
+    try {
+      while (queue.length && active) {
+        const { audio, wasBarge } = queue.shift()!;
+        onStatus("transcribing");
+        let real = false;
+        try {
+          const out = await transcriber(to16k(audio));
+          const t = (out.text || "").trim();
+          if (t && !/^[\[(]?\s*(blank_audio|inaudible|music|silence|\.)\s*[\])]?$/i.test(t)) {
+            real = true;
+            onFinal(t);
+          }
+        } catch (e) {
+          // eslint-disable-next-line no-console
+          console.error("[voice] transcription failed:", e);
+        }
+        // A flagged barge-in that produced no real words was a false alarm.
+        if (wasBarge && !real) onSpeechAbort?.();
+      }
+    } finally {
+      draining = false;
+      onStatus(active && !suspended ? "listening" : "idle");
+    }
+  };
+
+  // End of the current utterance (silence held long enough) — enqueue it whole.
+  const endUtterance = () => {
+    const captured = cur;
+    const wasBarge = startFired;
     const total = captured.reduce((n, c) => n + c.length, 0);
-    const wasBarge = startFired; // did we signal a suspected barge-in for this?
-    chunks = [];
+    cur = [];
     voiced = false;
     silenceSamples = 0;
     voicedRun = 0;
     startFired = false;
-    // Too short to be a real utterance — if we'd flagged a barge-in, retract it.
-    if (busy || total < rate * MIN_UTTERANCE_S) {
-      if (wasBarge) onSpeechAbort?.();
+    if (total < rate * MIN_UTTERANCE_S) {
+      if (wasBarge) onSpeechAbort?.(); // too short — retract any barge-in flag
       return;
     }
-    busy = true;
-    onStatus("transcribing");
     const audio = new Float32Array(total);
     let o = 0;
     for (const c of captured) {
       audio.set(c, o);
       o += c.length;
     }
-    let real = false;
-    try {
-      const out = await transcriber(audio);
-      const t = (out.text || "").trim();
-      if (t && !/^[\[(]?\s*(blank_audio|inaudible|music|silence|\.)\s*[\])]?$/i.test(t)) {
-        real = true;
-        onFinal(t);
-      }
-    } catch {
-      /* skip this utterance */
-    }
-    // A flagged barge-in that produced no real words was a false alarm.
-    if (wasBarge && !real) onSpeechAbort?.();
-    busy = false;
-    onStatus(active && !suspended ? "listening" : "idle");
+    queue.push({ audio, wasBarge });
+    void drain();
   };
 
   proc.onaudioprocess = (e) => {
-    if (!active || suspended || busy) return;
+    if (!active || suspended) return; // NOT gated on transcription — keep capturing
     const input = e.inputBuffer.getChannelData(0);
     let sum = 0;
     for (let i = 0; i < input.length; i++) sum += input[i]! * input[i]!;
@@ -171,17 +206,17 @@ export async function startWhisperConversation(
       voiced = true;
       silenceSamples = 0;
       voicedRun += input.length;
-      chunks.push(new Float32Array(input));
+      cur.push(new Float32Array(input));
       // The user has genuinely started talking — signal barge-in once.
       if (!startFired && voicedRun > rate * BARGE_MIN_S) {
         startFired = true;
         onSpeechStart?.();
       }
     } else if (voiced) {
-      chunks.push(new Float32Array(input));
+      cur.push(new Float32Array(input));
       silenceSamples += input.length;
       voicedRun = 0;
-      if (silenceSamples > rate * SILENCE_HANG_S) void finalize();
+      if (silenceSamples > rate * SILENCE_HANG_S) endUtterance();
     }
   };
 
@@ -204,7 +239,8 @@ export async function startWhisperConversation(
     },
     suspend() {
       suspended = true;
-      chunks = [];
+      cur = [];
+      queue.length = 0;
       voiced = false;
       voicedRun = 0;
       startFired = false;
@@ -212,7 +248,7 @@ export async function startWhisperConversation(
     },
     resume() {
       suspended = false;
-      chunks = [];
+      cur = [];
       voiced = false;
       voicedRun = 0;
       startFired = false;
@@ -223,7 +259,7 @@ export async function startWhisperConversation(
       // the gate and reset any partial capture from the moment speech starts.
       speaking = on;
       if (on) {
-        chunks = [];
+        cur = [];
         voiced = false;
         voicedRun = 0;
         startFired = false;

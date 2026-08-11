@@ -148,12 +148,45 @@ export function useSable() {
       /* ignore */
     }
   }, []);
-  // Audition a voice/speaker on demand (used by the voice settings UI).
+  // Audition a voice/speaker on demand. Calls Piper DIRECTLY (not via the speak()
+  // fallback chain) and reports the outcome, so the settings UI shows the truth:
+  // whether the neural voice actually rendered, or why it didn't.
+  const [voiceDiag, setVoiceDiag] = useState("");
+  const previewAudioRef = useRef<HTMLAudioElement | null>(null);
   const previewVoice = useCallback((speaker?: number, text?: string) => {
+    const spk = speaker ?? voiceSpeakerRef.current;
+    const sample = text ?? "Hello. I'm Sable — this is how I sound with this voice.";
+    const tts = window.sableNative?.tts;
+    if (!tts) {
+      setVoiceDiag("No Piper bridge found (window.sableNative.tts missing). Fully quit and reopen Sable.");
+      return;
+    }
+    // Stop any prior preview/browser speech.
     stopSpeaking();
-    speak(text ?? "Hello. I'm Sable — this is how I sound with this voice.", {
-      speaker: speaker ?? voiceSpeakerRef.current,
-    });
+    previewAudioRef.current?.pause();
+    setVoiceDiag(`Synthesizing speaker ${spk}…`);
+    void tts
+      .synthesize(sample, { speaker: spk })
+      .then((res) => {
+        if (!res.ok || !res.wav) {
+          setVoiceDiag(`Piper failed: ${res.error ?? "unknown error"}`);
+          return;
+        }
+        try {
+          const bin = atob(res.wav);
+          const bytes = new Uint8Array(bin.length);
+          for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+          const url = URL.createObjectURL(new Blob([bytes], { type: "audio/wav" }));
+          const el = new Audio(url);
+          previewAudioRef.current = el;
+          el.onended = () => URL.revokeObjectURL(url);
+          void el.play().catch((e) => setVoiceDiag(`Rendered ${Math.round(bin.length / 1024)}KB but playback was blocked: ${e?.message ?? e}`));
+          setVoiceDiag(`✓ Piper · speaker ${spk} · ${Math.round(bin.length / 1024)}KB`);
+        } catch (e) {
+          setVoiceDiag(`Playback error: ${e instanceof Error ? e.message : String(e)}`);
+        }
+      })
+      .catch((e) => setVoiceDiag(`Synthesis call failed: ${e instanceof Error ? e.message : String(e)}`));
   }, []);
 
   const toggleVoice = useCallback(() => {
@@ -695,6 +728,7 @@ export function useSable() {
     voiceSpeaker,
     setVoiceSpeaker,
     previewVoice,
+    voiceDiag,
     newConversation,
     openConversation,
     deleteConversation,

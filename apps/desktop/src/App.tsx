@@ -192,6 +192,7 @@ export function App() {
             voiceSpeaker={s.voiceSpeaker}
             onSetVoiceSpeaker={s.setVoiceSpeaker}
             onPreviewVoice={s.previewVoice}
+            voiceDiag={s.voiceDiag}
           />
         )}
         </ErrorBoundary>

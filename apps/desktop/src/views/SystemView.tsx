@@ -44,6 +44,7 @@ interface Props {
   voiceSpeaker: number;
   onSetVoiceSpeaker: (n: number) => void;
   onPreviewVoice: (n?: number) => void;
+  voiceDiag: string;
 }
 
 /** Voice-engine status: local neural (Piper) when installed, else browser fallback. */
@@ -52,11 +53,13 @@ function VoicePanel({
   speaker,
   onSetSpeaker,
   onPreview,
+  diag,
 }: {
   engine: PiperStatus | null;
   speaker: number;
   onSetSpeaker: (n: number) => void;
   onPreview: (n?: number) => void;
+  diag: string;
 }) {
   const active = engine?.available === true;
   const speakers = engine?.speakers ?? 1;
@@ -126,6 +129,12 @@ function VoicePanel({
 
       {active && speakers <= 1 && (
         <button className="btn" style={{ marginTop: 10 }} onClick={() => onPreview()}>▶ Test voice</button>
+      )}
+
+      {active && diag && (
+        <div className="help mono" style={{ marginTop: 10, color: diag.startsWith("✓") ? "var(--text)" : "var(--crimson-bright)" }}>
+          {diag}
+        </div>
       )}
 
       {!active && (
@@ -207,6 +216,7 @@ export function SystemView({
   voiceSpeaker,
   onSetVoiceSpeaker,
   onPreviewVoice,
+  voiceDiag,
 }: Props) {
   const current = (status?.model.provider ?? "mock") as ProviderId;
   const [provider, setProvider] = useState<ProviderId>(current);
@@ -484,6 +494,7 @@ export function SystemView({
             speaker={voiceSpeaker}
             onSetSpeaker={onSetVoiceSpeaker}
             onPreview={onPreviewVoice}
+            diag={voiceDiag}
           />
 
           <div className="group-label">Your Data</div>
