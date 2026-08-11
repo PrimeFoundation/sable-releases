@@ -8,8 +8,8 @@ agentic, and self-evolving.** This list leans into that edge and closes the gaps
 Status legend: ✅ done · ◐ partial · ▶ next · ○ planned
 
 ## A · Memory & learning (remember better than any of them)
-1. ○ Semantic recall via on-device embeddings (not recency-only)
-2. ○ Local embedding model, bundled and offline
+1. ◐ Semantic recall via on-device embeddings — engine done; memory wiring next
+2. ✅ Local embedding engine — VectorStore + SemanticIndex + Ollama embedder (offline)
 3. ✅ Memory deduplication — near-duplicate reinforcement (conservative, model-free)
 4. ○ Memory consolidation — compress/summarize old memories (needs a model)
 5. ○ Episodic vs. semantic memory separation

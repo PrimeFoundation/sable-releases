@@ -67,6 +67,8 @@ export type { EmbeddingProvider } from "./embeddings/EmbeddingProvider.js";
 export { VectorStore } from "./embeddings/VectorStore.js";
 export type { StoredVector, VectorHit } from "./embeddings/VectorStore.js";
 export { SemanticIndex } from "./embeddings/SemanticIndex.js";
+export { OllamaEmbeddingProvider } from "./embeddings/OllamaEmbeddingProvider.js";
+export type { OllamaEmbeddingOptions, FetchLike } from "./embeddings/OllamaEmbeddingProvider.js";
 
 export { ToolRegistry } from "./tools/ToolRegistry.js";
 export { SystemStatusTool } from "./tools/SystemStatusTool.js";
