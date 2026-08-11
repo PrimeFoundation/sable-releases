@@ -11,10 +11,10 @@ Status legend: ✅ done · ◐ partial · ▶ next · ○ planned
 1. ○ Semantic recall via on-device embeddings (not recency-only)
 2. ○ Local embedding model, bundled and offline
 3. ✅ Memory deduplication — near-duplicate reinforcement (conservative, model-free)
-4. ▶ Memory consolidation — compress/summarize old memories
+4. ○ Memory consolidation — compress/summarize old memories (needs a model)
 5. ○ Episodic vs. semantic memory separation
 6. ✅ Confidence + decay scoring — reinforcement strength + recency-ranked recall
-7. ▶ Contradiction detection & resolution
+7. ✅ Contradiction detection — polarity-flip supersession (model-free first pass)
 8. ✅ Provenance — source (reflection/admin/conversation) + sourceRef on every fact
 9. ○ Conversation summarization for long-term recall
 10. ○ Entity/relationship memory graph
