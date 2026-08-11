@@ -1,3 +1,16 @@
+/* Accessibility: honor a user's request for reduced motion — no animations,
+   no smooth-scroll, for vestibular sensitivity. */
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}
+
 @font-face {
   font-family: "Satoshi";
   src: url("../assets/fonts/satoshi-400.woff2") format("woff2");
