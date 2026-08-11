@@ -47,11 +47,15 @@ const startedAt = Date.now();
 // subsystems so a bad persisted state can't keep crashing us on launch.
 const SAFE_MODE_THRESHOLD = 3;
 const priorFailures = (typeof storeGet("app:startFailures") === "number" ? (storeGet("app:startFailures") as number) : 0);
-const SAFE_MODE = priorFailures >= SAFE_MODE_THRESHOLD;
-try {
-  storeSet("app:startFailures", priorFailures + 1);
-} catch {
-  /* store unavailable — proceed normally */
+const SAFE_MODE = !SMOKE && priorFailures >= SAFE_MODE_THRESHOLD;
+// Smoke launches aren't real sessions — don't count them toward the crash-loop
+// threshold (they intentionally quit before reaching a healthy state).
+if (!SMOKE) {
+  try {
+    storeSet("app:startFailures", priorFailures + 1);
+  } catch {
+    /* store unavailable — proceed normally */
+  }
 }
 
 /**
@@ -152,6 +156,13 @@ function createWindow(): void {
   mainWindow.webContents.on("did-finish-load", () => {
     log("INFO", "renderer finished loading");
     rendererReloads = 0; // a clean load resets the recovery counter
+    // The renderer loaded — this launch is not a boot crash-loop. Clear the
+    // start-failure counter now (markHealthy refines this once init completes).
+    try {
+      storeSet("app:startFailures", 0);
+    } catch {
+      /* ignore */
+    }
   });
   mainWindow.webContents.on("did-fail-load", (_e, code, desc) => {
     log("ERROR", "renderer failed to load", { code, desc });
