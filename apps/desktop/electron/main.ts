@@ -1,4 +1,4 @@
-import { app, BrowserWindow, ipcMain, session } from "electron";
+import { app, BrowserWindow, ipcMain, session, desktopCapturer, screen } from "electron";
 import { fileURLToPath } from "node:url";
 import path from "node:path";
 import os from "node:os";
@@ -102,6 +102,21 @@ ipcMain.handle("forge:selfmod:isEnabled", () => selfmod.isEnabled());
 ipcMain.handle("forge:selfmod:setEnabled", (_e, v: boolean) => selfmod.setEnabled(v));
 ipcMain.handle("forge:selfmod:approvalResponse", (_e, id: number, approved: boolean) => selfmod.resolveApproval(id, approved));
 ipcMain.handle("forge:selfmod:deploy", (_e, branch: string) => selfmod.deployBranch(branch));
+
+// Vision: capture the primary screen as raw base64 PNG for a multimodal model.
+// Local only — the image goes to the on-device model, never off the machine.
+ipcMain.handle("vision:captureScreen", async () => {
+  try {
+    const { width, height } = screen.getPrimaryDisplay().size;
+    const sources = await desktopCapturer.getSources({ types: ["screen"], thumbnailSize: { width, height } });
+    const primary = sources[0];
+    if (!primary) return null;
+    return primary.thumbnail.toPNG().toString("base64");
+  } catch (e) {
+    console.error("[sable] screen capture failed", e);
+    return null;
+  }
+});
 
 // Custom titlebar window controls. Resolve the window from the event sender
 // (robust against a stale module-level reference), falling back to mainWindow.

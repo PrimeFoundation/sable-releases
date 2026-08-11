@@ -106,6 +106,9 @@ export function App() {
             status={s.status}
             onSend={s.send}
             onDelete={s.deleteConversation}
+            onCaptureScreen={s.native ? s.captureScreen : undefined}
+            screenAttached={s.pendingImage}
+            onClearScreen={s.clearPendingImage}
           />
         )}
         {view === "sessions" && (

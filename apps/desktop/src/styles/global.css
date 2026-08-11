@@ -751,6 +751,11 @@ textarea {
   color: #fff;
   border-color: transparent;
 }
+.cbtn.on {
+  color: var(--crimson-bright);
+  border-color: var(--crimson-line);
+  background: var(--crimson-wash);
+}
 .cbtn.rec {
   background: var(--crimson);
   color: #fff;

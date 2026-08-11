@@ -325,12 +325,32 @@ export function useSable() {
     [openConversation, newConversation],
   );
 
+  // Vision: a screenshot staged to send with the next message.
+  const [pendingImage, setPendingImage] = useState<boolean>(false);
+  const pendingImagesRef = useRef<string[]>([]);
+  const captureScreen = useCallback(async () => {
+    const b64 = await window.sableNative?.captureScreen();
+    if (b64) {
+      pendingImagesRef.current = [b64];
+      setPendingImage(true);
+      return true;
+    }
+    return false;
+  }, []);
+  const clearPendingImage = useCallback(() => {
+    pendingImagesRef.current = [];
+    setPendingImage(false);
+  }, []);
+
   const send = useCallback(
     async (text: string, convId?: string) => {
       const id = convId ?? activeIdRef.current;
       const trimmed = text.trim();
       if (!id || !trimmed || sending) return;
       setSending(true);
+      const images = pendingImagesRef.current;
+      pendingImagesRef.current = [];
+      setPendingImage(false);
       // Optimistic user bubble.
       const optimistic: Message = {
         id: `local_${Date.now()}`,
@@ -342,7 +362,7 @@ export function useSable() {
       setMessages((m) => [...m, optimistic]);
       let reply: Message | undefined;
       try {
-        reply = await sable.sendMessage(id, trimmed);
+        reply = await sable.sendMessage(id, trimmed, undefined, images.length ? images : undefined);
       } finally {
         setMessages(await sable.getMessages(id));
         setStreaming(null);
@@ -549,6 +569,9 @@ export function useSable() {
     openConversation,
     deleteConversation,
     send,
+    captureScreen,
+    clearPendingImage,
+    pendingImage,
     setProvider,
     configureProvider,
   };

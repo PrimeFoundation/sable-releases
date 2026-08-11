@@ -8,9 +8,23 @@ interface Props {
   disabled?: boolean;
   placeholder?: string;
   autoFocus?: boolean;
+  /** Capture the screen to send with the next message (vision). */
+  onCaptureScreen?: () => void;
+  screenAttached?: boolean;
+  onClearScreen?: () => void;
 }
 
-export function Composer({ value, onValue, onSubmit, disabled, placeholder = "Message Sable…", autoFocus }: Props) {
+export function Composer({
+  value,
+  onValue,
+  onSubmit,
+  disabled,
+  placeholder = "Message Sable…",
+  autoFocus,
+  onCaptureScreen,
+  screenAttached,
+  onClearScreen,
+}: Props) {
   const ta = useRef<HTMLTextAreaElement>(null);
 
   useEffect(() => {
@@ -46,6 +60,18 @@ export function Composer({ value, onValue, onSubmit, disabled, placeholder = "Me
         }}
       />
       <div className="composer-tools">
+        {onCaptureScreen && (
+          <button
+            className={`cbtn${screenAttached ? " on" : ""}`}
+            title={screenAttached ? "Screenshot attached — click to remove" : "Attach a screenshot for Sable to see"}
+            onClick={() => (screenAttached ? onClearScreen?.() : onCaptureScreen())}
+          >
+            <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.4">
+              <rect x="1.5" y="2.5" width="13" height="9" rx="1" />
+              <path d="M5 14h6M8 11.5V14" />
+            </svg>
+          </button>
+        )}
         <button className="cbtn go" title="Send" onClick={submit} disabled={disabled || !value.trim()}>
           <Icon name="send" />
         </button>

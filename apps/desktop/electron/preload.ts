@@ -34,6 +34,8 @@ export interface SableNative {
   minimize(): void;
   toggleMaximize(): void;
   closeWindow(): void;
+  /** Capture the primary screen as raw base64 PNG (for a vision model). */
+  captureScreen(): Promise<string | null>;
   forge: {
     projectMap(): Promise<unknown>;
     search(query: string, opts?: { glob?: string; limit?: number }): Promise<unknown>;
@@ -67,6 +69,7 @@ const api: SableNative = {
   minimize: () => ipcRenderer.send("win:minimize"),
   toggleMaximize: () => ipcRenderer.send("win:maximize"),
   closeWindow: () => ipcRenderer.send("win:close"),
+  captureScreen: () => ipcRenderer.invoke("vision:captureScreen"),
   forge: {
     projectMap: () => ipcRenderer.invoke("forge:projectMap"),
     search: (query, opts) => ipcRenderer.invoke("forge:search", query, opts),

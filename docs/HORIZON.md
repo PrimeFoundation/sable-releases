@@ -49,8 +49,8 @@ Status legend: ✅ done · ◐ partial · ▶ next · ○ planned
 33. ○ Reference-based echo cancellation (device-grade barge-in)
 34. ◐ Better VAD / endpointing
 35. ○ Multi-language voice
-36. ○ Vision — screen understanding (screenshots)
-37. ○ Vision — camera/image input
+36. ✅ Vision — screen capture → attach → multimodal model (needs a vision model)
+37. ◐ Vision — image input path exists; camera source next
 38. ○ Document/PDF understanding
 39. ○ Tone/emotion awareness
 40. ○ Speaker identification (who's talking)

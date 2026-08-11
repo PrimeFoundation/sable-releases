@@ -10,9 +10,23 @@ interface Props {
   status: SystemStatus | null;
   onSend: (text: string) => void;
   onDelete: (id: string) => void;
+  onCaptureScreen?: () => void;
+  screenAttached?: boolean;
+  onClearScreen?: () => void;
 }
 
-export function SessionView({ conversation, messages, streaming, sending, status, onSend, onDelete }: Props) {
+export function SessionView({
+  conversation,
+  messages,
+  streaming,
+  sending,
+  status,
+  onSend,
+  onDelete,
+  onCaptureScreen,
+  screenAttached,
+  onClearScreen,
+}: Props) {
   const [draft, setDraft] = useState("");
   const bodyRef = useRef<HTMLDivElement>(null);
 
@@ -81,6 +95,9 @@ export function SessionView({ conversation, messages, streaming, sending, status
             }}
             disabled={sending}
             autoFocus
+            onCaptureScreen={onCaptureScreen}
+            screenAttached={screenAttached}
+            onClearScreen={onClearScreen}
           />
           <div className="composer-meta">
             <span>Enter to send · Shift+Enter for newline</span>
