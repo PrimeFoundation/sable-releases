@@ -145,6 +145,7 @@ export function App() {
             onSend={s.send}
             onDelete={s.deleteConversation}
             onCaptureScreen={s.native ? s.captureScreen : undefined}
+            onCaptureCamera={s.captureCamera}
             screenAttached={s.pendingImage}
             onClearScreen={s.clearPendingImage}
           />

@@ -625,6 +625,35 @@ export function useSable() {
     }
     return false;
   }, []);
+  // Vision #9: grab a frame from the camera and stage it like a screenshot, so a
+  // multimodal model can see it. Fully local — the frame goes only to the on-device model.
+  const captureCamera = useCallback(async () => {
+    let stream: MediaStream | undefined;
+    try {
+      stream = await navigator.mediaDevices.getUserMedia({ video: { width: 1280, height: 720 } });
+      const video = document.createElement("video");
+      video.srcObject = stream;
+      video.muted = true;
+      await video.play();
+      await new Promise((r) => setTimeout(r, 350)); // let auto-exposure settle
+      const canvas = document.createElement("canvas");
+      canvas.width = video.videoWidth || 1280;
+      canvas.height = video.videoHeight || 720;
+      canvas.getContext("2d")?.drawImage(video, 0, 0, canvas.width, canvas.height);
+      const b64 = canvas.toDataURL("image/png").split(",")[1];
+      if (b64) {
+        pendingImagesRef.current = [b64];
+        setPendingImage(true);
+        return true;
+      }
+      return false;
+    } catch (e) {
+      pushTerminal("error", "VISION", `camera failed: ${e instanceof Error ? e.message : String(e)}`);
+      return false;
+    } finally {
+      stream?.getTracks().forEach((t) => t.stop());
+    }
+  }, [pushTerminal]);
   const clearPendingImage = useCallback(() => {
     pendingImagesRef.current = [];
     setPendingImage(false);
@@ -981,6 +1010,7 @@ export function useSable() {
     searchConversations,
     exportAllData,
     captureScreen,
+    captureCamera,
     clearPendingImage,
     pendingImage,
     setProvider,

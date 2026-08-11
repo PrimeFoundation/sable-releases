@@ -12,6 +12,7 @@ interface Props {
   onSend: (text: string) => void;
   onDelete: (id: string) => void;
   onCaptureScreen?: () => void;
+  onCaptureCamera?: () => void;
   screenAttached?: boolean;
   onClearScreen?: () => void;
 }
@@ -25,6 +26,7 @@ export function SessionView({
   onSend,
   onDelete,
   onCaptureScreen,
+  onCaptureCamera,
   screenAttached,
   onClearScreen,
 }: Props) {
@@ -97,6 +99,7 @@ export function SessionView({
             disabled={sending}
             autoFocus
             onCaptureScreen={onCaptureScreen}
+            onCaptureCamera={onCaptureCamera}
             screenAttached={screenAttached}
             onClearScreen={onClearScreen}
           />

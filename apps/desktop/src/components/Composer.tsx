@@ -10,6 +10,8 @@ interface Props {
   autoFocus?: boolean;
   /** Capture the screen to send with the next message (vision). */
   onCaptureScreen?: () => void;
+  /** Capture a camera frame to send with the next message (vision). */
+  onCaptureCamera?: () => void;
   screenAttached?: boolean;
   onClearScreen?: () => void;
 }
@@ -22,6 +24,7 @@ export function Composer({
   placeholder = "Message Sable…",
   autoFocus,
   onCaptureScreen,
+  onCaptureCamera,
   screenAttached,
   onClearScreen,
 }: Props) {
@@ -69,6 +72,14 @@ export function Composer({
             <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.4">
               <rect x="1.5" y="2.5" width="13" height="9" rx="1" />
               <path d="M5 14h6M8 11.5V14" />
+            </svg>
+          </button>
+        )}
+        {onCaptureCamera && !screenAttached && (
+          <button className="cbtn" title="Capture a camera frame for Sable to see" onClick={() => onCaptureCamera()}>
+            <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.4">
+              <path d="M2 4.5h2l1-1.5h6l1 1.5h2v8H2z" />
+              <circle cx="8" cy="8.5" r="2.5" />
             </svg>
           </button>
         )}
