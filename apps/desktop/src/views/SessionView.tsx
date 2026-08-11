@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import type { Conversation, Message, SystemStatus } from "@sable/core";
 import { Composer } from "../components/Composer";
+import { MessageContent } from "../components/MessageContent";
 
 interface Props {
   conversation: Conversation | undefined;
@@ -125,7 +126,9 @@ function Turn({ message }: { message: Message }) {
           </span>
         )}
       </div>
-      <div className="turn-text">{message.content}</div>
+      <div className="turn-text">
+        {isUser ? message.content : <MessageContent text={message.content} />}
+      </div>
       {(meta?.skills ?? []).map((s) => (
         <div key={s} className="tool-note" style={{ color: "var(--crimson-bright)" }}>
           ✦ skill · {s}

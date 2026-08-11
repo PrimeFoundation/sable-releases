@@ -116,7 +116,7 @@ Status legend: ✅ done · ◐ partial · ▶ next · ○ planned
 90. ○ Tamper detection
 
 ## J · UX & interface
-91. ◐ Rich markdown/code rendering in chat
+91. ✅ Rich chat rendering — fenced code blocks (copy), inline code/bold, safe (no innerHTML)
 92. ◐ Streaming responses, polished
 93. ○ Keyboard shortcuts & command palette
 94. ✅ Conversation search — content search across all sessions with snippets
