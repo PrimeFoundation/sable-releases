@@ -24,6 +24,8 @@ export interface MessageMetadata {
   latencyMs?: number;
   demo?: boolean;
   error?: boolean;
+  /** When error, the classified category (network, provider-not-ready, …). */
+  errorCategory?: string;
   toolActivity?: ToolActivity[];
   /** Skills/personas applied to this turn. */
   skills?: string[];

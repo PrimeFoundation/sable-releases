@@ -62,7 +62,8 @@ describe("SableCore orchestration", () => {
     const conv = await sable.createConversation();
     const reply = await sable.sendMessage(conv.id, "hello");
     expect(reply.metadata?.error).toBe(true);
-    expect(reply.content).toMatch(/unavailable/i);
+    expect(reply.content).toMatch(/still running/i); // friendly, categorized, no stack trace
+    expect(reply.metadata?.errorCategory).toBeTruthy();
     // Core is still responsive afterward.
     const status = await sable.systemStatus();
     expect(status.core.online).toBe(true);

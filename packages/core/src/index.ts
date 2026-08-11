@@ -63,6 +63,8 @@ export type { RetryOptions } from "./infrastructure/retry.js";
 export { Metrics } from "./infrastructure/Metrics.js";
 export type { MetricsSnapshot } from "./infrastructure/Metrics.js";
 export { estimateTokens, fitToBudget } from "./context/budget.js";
+export { classifyError } from "./infrastructure/errors.js";
+export type { ClassifiedError, ErrorCategory } from "./infrastructure/errors.js";
 
 // The embedding engine — semantic search behind memory recall and RAG.
 export { cosineSimilarity } from "./embeddings/EmbeddingProvider.js";

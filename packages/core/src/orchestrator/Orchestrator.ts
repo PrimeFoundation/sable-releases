@@ -9,6 +9,7 @@ import type { ProviderRegistry } from "../models/ProviderRegistry.js";
 import type { ToolRegistry } from "../tools/ToolRegistry.js";
 import type { TaskManager } from "../tasks/TaskManager.js";
 import type { SkillRegistry } from "../skills/SkillRegistry.js";
+import { classifyError } from "../infrastructure/errors.js";
 
 export interface OrchestratorDeps {
   events: EventBus;
@@ -138,19 +139,18 @@ export class Orchestrator {
       return assistantMessage;
     } catch (err) {
       const error = err instanceof Error ? err.message : String(err);
-      this.d.logger.error("orchestrator.turn_failed", { error });
-      this.d.events.emit("ERROR", { stage: "turn", error }, traceId);
+      const classified = classifyError(err);
+      this.d.logger.error("orchestrator.turn_failed", { error, category: classified.category });
+      this.d.events.emit("ERROR", { stage: "turn", error, category: classified.category }, traceId);
       this.d.tasks.finish(task.id, "failed", traceId);
 
       const failMessage: Message = {
         id: createId("msg"),
         conversationId,
         role: "assistant",
-        content:
-          "⚠ The intelligence provider is currently unavailable, so I couldn't complete that turn. " +
-          "Sable itself is still running — check the System panel, or switch providers in Settings.",
+        content: `⚠ ${classified.message} Sable itself is still running — check the System panel${classified.category === "provider-not-ready" ? " or switch providers in Settings" : ""}.`,
         createdAt: now(),
-        metadata: { error: true },
+        metadata: { error: true, errorCategory: classified.category },
       };
       await this.d.memory.append(failMessage);
       return failMessage;
