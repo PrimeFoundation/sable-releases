@@ -45,7 +45,7 @@ Status legend: ✅ done · ◐ partial · ▶ next · ○ planned
 
 ## D · Voice & multimodal
 31. ○ Wake-word ("Sable") detection
-32. ○ Streaming neural TTS (Piper) — natural voice + an AEC reference signal
+32. ◐ Neural TTS (Piper) — local, offline neural voice behind an engine seam; browser voice as fallback
 33. ○ Reference-based echo cancellation (device-grade barge-in)
 34. ◐ Better VAD / endpointing
 35. ○ Multi-language voice

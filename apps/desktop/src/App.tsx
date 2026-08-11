@@ -188,6 +188,7 @@ export function App() {
             onRemoveDocument={s.removeDocument}
             metrics={s.metrics}
             onExportData={s.exportAllData}
+            voiceEngine={s.voiceEngine}
           />
         )}
         </ErrorBoundary>

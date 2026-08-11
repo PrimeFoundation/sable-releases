@@ -1,53 +1,68 @@
-# Sable Voice — barge-in and echo
+# Sable Voice
 
-Sable is hands-free: it listens continuously (local Whisper STT on the GPU) and
-speaks its replies (TTS). The hard problem in any always-listening voice system
-is **letting you interrupt** ("barge-in") without the assistant hearing *itself*
-and reacting to its own voice.
+Sable speaks with a **local, fully-offline neural voice** via
+[Piper](https://github.com/rhasspy/piper). Nothing Sable says ever leaves the
+machine — no cloud, no API key, no per-word cost. This is the deliberate
+alternative to services like ElevenLabs: those sound great but are cloud-bound,
+which would break Sable's local-first, private-by-design promise. (ElevenLabs is
+still useful as a *reference* to pick the vocal character you want — just never
+as a runtime dependency, and never by cloning its output into a local model,
+which its terms forbid.)
 
-## The core technique: pause-then-confirm
+Until Piper is installed, Sable falls back to the built-in OS voice
+(e.g. Microsoft Zira on Windows). That's the robotic one — installing Piper is
+the upgrade.
 
-We do **not** rely on echo cancellation being good enough. Instead:
+## Engine architecture
 
-1. While Sable speaks, the mic stays live (it is not muted) with a raised
-   detection gate, so only a real, sustained voice registers.
-2. The instant a possible interruption is detected, Sable **pauses** its speech —
-   it goes silent immediately.
-3. We confirm **in that silence**: the incoming audio is transcribed. Because
-   Sable is quiet, its own output can't contaminate the check.
-   - Real words → cancel the rest of the reply and handle what you said.
-   - Nothing real (echo/noise) → **resume** the reply where it left off.
+```
+speak(text) ──▶ Piper ready? ──yes──▶ main process spawns piper ──▶ WAV ──▶ renderer plays it
+                    │
+                    └──no──▶ browser speechSynthesis (OS voice fallback)
+```
 
-This is echo-robust *by construction*: confirmation always happens while Sable
-isn't making sound, so it works even on hardware without good acoustic echo
-cancellation. Implemented in `voice/whisper.ts` (`onSpeechStart` / `onSpeechAbort`)
-and `voice/speech.ts` (`pauseSpeaking` / `resumeSpeaking`), wired in `useSable`.
+- Synthesis runs in the **main process** (`electron/tts.ts`); the sandboxed
+  renderer never touches the filesystem or child processes.
+- The renderer (`src/voice/piper.ts`) just plays the returned WAV and handles
+  pause / resume / stop, so barge-in works identically on either engine.
+- The engine seam is in `src/voice/speech.ts` — `speak()` prefers Piper and
+  falls back automatically if it isn't ready or a synth call fails.
 
-Today's detector also benefits from the browser's `echoCancellation` +
-`noiseSuppression` (already enabled on the mic) when running on a laptop.
+## One-time setup (Windows)
 
-## The dedicated-device scenario (e.g. Sable as its own smart speaker)
+Sable looks for Piper in **`%APPDATA%\Sable\piper`** (the exact folder is shown
+in **System → Voice** when Piper isn't found). You can override the locations
+with the `SABLE_PIPER_DIR`, `SABLE_PIPER_BIN`, or `SABLE_PIPER_VOICE` env vars.
 
-On an Echo-Dot-style device, mic and speaker share an enclosure and the browser's
-software AEC may be absent or insufficient. Pause-then-confirm still works there —
-that's why it was chosen — but for a truly seamless far-field experience the path
-is:
+1. **Get the Piper binary.** Download the latest `piper_windows_amd64.zip` from
+   the [Piper releases](https://github.com/rhasspy/piper/releases) and extract it
+   so that `piper.exe` (and its DLLs) land in `%APPDATA%\Sable\piper\`.
 
-1. **A controllable TTS.** `speechSynthesis` is a black box — we get no access to
-   the audio it plays, so we can't use it as an echo reference. Moving to a local
-   neural TTS (e.g. Piper) that yields a **PCM stream we route through Web Audio**
-   gives us the exact output signal.
-2. **Reference-based AEC.** With that reference, an adaptive echo canceller
-   (NLMS-style, in an `AudioWorklet`) can subtract Sable's known output from the
-   mic in real time — true full-duplex barge-in, no pausing needed.
-3. **Wake-word as a robust trigger.** A tiny on-device wake-word ("Sable") is
-   inherently echo-resistant (it matches a specific pattern, not just energy) and
-   gives an unambiguous way to cut in even in noise.
-4. **Hardware AEC.** A real device would typically also have a hardware echo
-   canceller in the mic array; the software path above is the fallback and the
-   development-machine story.
+2. **Get a voice model.** Pick one from the
+   [Piper voices list](https://rhasspy.github.io/piper-samples/) — a good
+   starting point is a US English medium voice such as `en_US-amy-medium` or
+   `en_US-libritts-high`. Download **both** files for the voice:
+   - `en_US-amy-medium.onnx`
+   - `en_US-amy-medium.onnx.json`
 
-Order of adoption: pause-then-confirm (done) → controllable neural TTS →
-reference AEC + wake-word. Steps 2–4 are part of the larger voice pass (tabled
-for now), but the seam (`Conversation.setSpeaking`, the STT/TTS split behind
-`voice/`) is already shaped so they slot in without touching the UI.
+   Put both in the same `%APPDATA%\Sable\piper\` folder. (If you drop in several
+   voices, Sable uses the first `*.onnx` alphabetically, or whatever
+   `SABLE_PIPER_VOICE` points to.)
+
+3. **Restart Sable.** Open **System → Voice** — it should now read
+   *“Local neural · Piper (en_US-amy-medium)”*. Toggle voice on and Sable speaks
+   with the neural voice.
+
+## Choosing the character (using ElevenLabs as a reference, cleanly)
+
+Listen to voices on the [Piper samples page](https://rhasspy.github.io/piper-samples/)
+and pick the one whose warmth/pace is closest to what you want. If you've heard a
+character on ElevenLabs you like, use it as the *target in your ears* and match it
+to the nearest Piper voice — that keeps the product 100% local while still aiming
+at the sound you're after.
+
+## macOS / Linux
+
+Same idea: download the matching Piper release for your platform, put the `piper`
+binary + a voice model in `~/Library/Application Support/Sable/piper` (macOS) or
+`~/.config/Sable/piper` (Linux), and restart.

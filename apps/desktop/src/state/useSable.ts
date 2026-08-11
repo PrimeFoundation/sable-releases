@@ -64,6 +64,7 @@ export interface SelfModEvent {
 }
 import { sable, nativeInfo } from "../bridge/sable";
 import { speak, stopSpeaking, pauseSpeaking, resumeSpeaking, isTTSAvailable, type Conversation as VoiceLoop } from "../voice/speech";
+import { refreshPiperStatus, type PiperStatus } from "../voice/piper";
 import { startWhisperConversation, isWhisperSupported, type STTStatus } from "../voice/whisper";
 
 export interface ActivityItem {
@@ -125,6 +126,12 @@ export function useSable() {
   const [voiceError, setVoiceError] = useState<string>("");
   const ttsAvailable = useMemo(() => isTTSAvailable(), []);
   const sttAvailable = useMemo(() => isWhisperSupported(), []);
+  // Which voice engine is active: the local neural (Piper) once installed, else
+  // the browser fallback. Fetched from the main process on mount.
+  const [voiceEngine, setVoiceEngine] = useState<PiperStatus | null>(null);
+  useEffect(() => {
+    void refreshPiperStatus().then(setVoiceEngine);
+  }, []);
 
   const toggleVoice = useCallback(() => {
     setVoiceMode((prev) => {
@@ -660,6 +667,7 @@ export function useSable() {
     toggleVoice,
     ttsAvailable,
     sttAvailable,
+    voiceEngine,
     newConversation,
     openConversation,
     deleteConversation,

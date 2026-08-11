@@ -6,6 +6,7 @@ import { fetchUrl, webSearch } from "./net.js";
 import * as forge from "./forge.js";
 import * as selfmod from "./selfmod.js";
 import { storeGet, storeSet, storeDelete, storeKeys, storePath } from "./store.js";
+import { ttsStatus, synthesize } from "./tts.js";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 
@@ -112,6 +113,12 @@ ipcMain.handle("forge:selfmod:isEnabled", () => selfmod.isEnabled());
 ipcMain.handle("forge:selfmod:setEnabled", (_e, v: boolean) => selfmod.setEnabled(v));
 ipcMain.handle("forge:selfmod:approvalResponse", (_e, id: number, approved: boolean) => selfmod.resolveApproval(id, approved));
 ipcMain.handle("forge:selfmod:deploy", (_e, branch: string) => selfmod.deployBranch(branch));
+
+// Local neural voice (Piper). Synthesis runs here in main (the renderer is
+// sandboxed); nothing spoken ever leaves the machine. Reports unavailable until
+// a piper binary + voice model are present, so the UI can fall back gracefully.
+ipcMain.handle("tts:status", () => ttsStatus());
+ipcMain.handle("tts:synthesize", (_e, text: string, opts?: { rate?: number }) => synthesize(text, opts));
 
 // Vision: capture the primary screen as raw base64 PNG for a multimodal model.
 // Local only — the image goes to the on-device model, never off the machine.

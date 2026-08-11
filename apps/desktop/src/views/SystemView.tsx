@@ -2,6 +2,7 @@ import { useState } from "react";
 import type { IdentitySummary, MetricsSnapshot, ProviderId, SentinelStatus, SystemStatus } from "@sable/core";
 import type { NativeInfo, SelfModEvent } from "../state/useSable";
 import { KnowledgePanel } from "../components/KnowledgePanel";
+import type { PiperStatus } from "../voice/piper";
 
 const PROVIDERS: { id: ProviderId; label: string; note: string }[] = [
   { id: "ollama", label: "Local · Ollama (recommended)", note: "Private on-device model. No key, no cost, fully offline." },
@@ -39,6 +40,33 @@ interface Props {
   onRemoveDocument: (docId: string) => Promise<void>;
   metrics: MetricsSnapshot | null;
   onExportData: () => Promise<void>;
+  voiceEngine: PiperStatus | null;
+}
+
+/** Voice-engine status: local neural (Piper) when installed, else browser fallback. */
+function VoicePanel({ engine }: { engine: PiperStatus | null }) {
+  const active = engine?.available === true;
+  return (
+    <>
+      <div className="group-label">Voice</div>
+      <div className="kv" style={{ maxWidth: 560 }}>
+        <span className="k">Engine</span>
+        <span className="v">
+          <span className={`dot ${active ? "ok" : "idle"}`} />{" "}
+          {active ? `Local neural · Piper (${engine?.voice ?? "voice"})` : "Browser voice (fallback)"}
+        </span>
+      </div>
+      {!active && (
+        <p className="help" style={{ maxWidth: 560, marginTop: 10 }}>
+          Sable is using the built-in OS voice. For a natural, fully-offline neural voice, install
+          Piper: drop the <span className="mono">piper</span> executable and a voice model
+          (<span className="mono">*.onnx</span> + <span className="mono">*.onnx.json</span>) into{" "}
+          <span className="mono">{engine?.dir ?? "the Sable/piper folder"}</span>, then restart. See{" "}
+          <span className="mono">docs/VOICE.md</span> for exact links and steps. Everything stays on-device.
+        </p>
+      )}
+    </>
+  );
 }
 
 function fmtDate(t: number): string {
@@ -103,6 +131,7 @@ export function SystemView({
   onRemoveDocument,
   metrics,
   onExportData,
+  voiceEngine,
 }: Props) {
   const current = (status?.model.provider ?? "mock") as ProviderId;
   const [provider, setProvider] = useState<ProviderId>(current);
@@ -374,6 +403,8 @@ export function SystemView({
             onIngest={onIngestDocument}
             onRemove={onRemoveDocument}
           />
+
+          <VoicePanel engine={voiceEngine} />
 
           <div className="group-label">Your Data</div>
           <p className="help" style={{ maxWidth: 520, marginBottom: 10 }}>

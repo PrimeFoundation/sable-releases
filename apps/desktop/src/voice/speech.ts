@@ -7,12 +7,29 @@
  *    Whisper/native STT can replace later without touching the UI.
  */
 
+import {
+  piperSpeak,
+  isPiperReady,
+  pausePiper,
+  resumePiper,
+  stopPiper,
+  isPiperSpeaking,
+  refreshPiperStatus,
+} from "./piper";
+
+export { piperStatus } from "./piper";
+export type { PiperStatus } from "./piper";
+
+// Probe the local neural voice once at startup so the first `speak()` can use it.
+if (typeof window !== "undefined" && window.sableNative?.tts) void refreshPiperStatus();
+
 export function isTTSAvailable(): boolean {
-  return typeof window !== "undefined" && "speechSynthesis" in window;
+  // A voice exists if EITHER the local neural engine is ready or the browser can speak.
+  return isPiperReady() || (typeof window !== "undefined" && "speechSynthesis" in window);
 }
 
-// Voices load asynchronously on some platforms — warm them up.
-if (isTTSAvailable()) {
+// Voices load asynchronously on some platforms — warm up the browser engine.
+if (typeof window !== "undefined" && "speechSynthesis" in window) {
   window.speechSynthesis.getVoices();
   window.speechSynthesis.onvoiceschanged = () => window.speechSynthesis.getVoices();
 }
@@ -33,9 +50,31 @@ function pickVoice(): SpeechSynthesisVoice | undefined {
   );
 }
 
-/** Speak text aloud. Always calls onEnd (even on error) so callers never stall. */
+function isBrowserTTSAvailable(): boolean {
+  return typeof window !== "undefined" && "speechSynthesis" in window;
+}
+
+/**
+ * Speak text aloud. Prefers the local neural voice (Piper); if it isn't ready or
+ * fails to start, falls back to the browser voice. Always calls onEnd (even on
+ * error) so callers — chiefly the mic gate — never stall.
+ */
 export function speak(text: string, opts: { rate?: number; onEnd?: () => void } = {}): void {
-  if (!isTTSAvailable()) {
+  if (isPiperReady()) {
+    piperSpeak(text, {
+      rate: opts.rate,
+      onEnd: opts.onEnd,
+      // Neural synth couldn't start — fall back to the browser voice for this turn.
+      onFail: () => browserSpeak(text, opts),
+    });
+    return;
+  }
+  browserSpeak(text, opts);
+}
+
+/** Speak via the platform speechSynthesis (fallback engine). */
+function browserSpeak(text: string, opts: { rate?: number; onEnd?: () => void } = {}): void {
+  if (!isBrowserTTSAvailable()) {
     opts.onEnd?.();
     return;
   }
@@ -74,7 +113,8 @@ export function speak(text: string, opts: { rate?: number; onEnd?: () => void } 
 }
 
 export function stopSpeaking(): void {
-  if (isTTSAvailable()) window.speechSynthesis.cancel();
+  stopPiper();
+  if (isBrowserTTSAvailable()) window.speechSynthesis.cancel();
 }
 
 /**
@@ -84,14 +124,16 @@ export function stopSpeaking(): void {
  * the device has hardware echo cancellation.
  */
 export function pauseSpeaking(): void {
-  if (isTTSAvailable() && window.speechSynthesis.speaking) window.speechSynthesis.pause();
+  pausePiper();
+  if (isBrowserTTSAvailable() && window.speechSynthesis.speaking) window.speechSynthesis.pause();
 }
 export function resumeSpeaking(): void {
-  if (isTTSAvailable() && window.speechSynthesis.paused) window.speechSynthesis.resume();
+  resumePiper();
+  if (isBrowserTTSAvailable() && window.speechSynthesis.paused) window.speechSynthesis.resume();
 }
 
 export function isSpeaking(): boolean {
-  return isTTSAvailable() && window.speechSynthesis.speaking;
+  return isPiperSpeaking() || (isBrowserTTSAvailable() && window.speechSynthesis.speaking);
 }
 
 type SR = typeof window & {

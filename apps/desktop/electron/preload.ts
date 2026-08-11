@@ -37,6 +37,15 @@ export interface SableNative {
   /** Capture the primary screen as raw base64 PNG (for a vision model). */
   captureScreen(): Promise<string | null>;
   /**
+   * Local neural voice (Piper), fully offline. `status` reports whether a piper
+   * binary + voice model are installed; `synthesize` returns a WAV as base64 for
+   * the renderer to play. Falls back to the browser voice when unavailable.
+   */
+  tts: {
+    status(): Promise<{ engine: "piper"; available: boolean; voice?: string; dir: string; detail?: string }>;
+    synthesize(text: string, opts?: { rate?: number }): Promise<{ ok: boolean; wav?: string; error?: string }>;
+  };
+  /**
    * Persistent, origin-independent key/value store (owner identity + durable
    * state). Backed by a file in the OS user-data dir, so it survives dev port
    * drift and the dev→packaged origin change. Values must be JSON-serializable.
@@ -82,6 +91,10 @@ const api: SableNative = {
   toggleMaximize: () => ipcRenderer.send("win:maximize"),
   closeWindow: () => ipcRenderer.send("win:close"),
   captureScreen: () => ipcRenderer.invoke("vision:captureScreen"),
+  tts: {
+    status: () => ipcRenderer.invoke("tts:status"),
+    synthesize: (text, opts) => ipcRenderer.invoke("tts:synthesize", text, opts),
+  },
   store: {
     get: (key) => ipcRenderer.invoke("store:get", key),
     set: (key, value) => ipcRenderer.invoke("store:set", key, value),
