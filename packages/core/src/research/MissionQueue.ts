@@ -44,6 +44,19 @@ export class MissionQueue {
     return [...this.missions.values()].filter((m) => m.status === "queued").length;
   }
 
+  /**
+   * Safety backstop for unattended runs: keep every active mission (queued /
+   * researching / needs_review) and the newest `maxTerminal` finished ones,
+   * dropping older completed bookkeeping. The KNOWLEDGE lives in the Vault, not
+   * here, so this never loses research — only stale mission records.
+   */
+  prune(maxTerminal: number): void {
+    const terminal = [...this.missions.values()]
+      .filter((m) => m.status === "done" || m.status === "abandoned")
+      .sort((a, b) => b.updatedAt - a.updatedAt);
+    for (const m of terminal.slice(maxTerminal)) this.missions.delete(m.id);
+  }
+
   snapshot(): ResearchMission[] {
     return [...this.missions.values()];
   }

@@ -129,6 +129,7 @@ export class SableCore {
   private didInit = false;
   private researchScheduler?: ResearchScheduler;
   private researchTimer?: ReturnType<typeof setInterval>;
+  private aeonPersistTimer?: ReturnType<typeof setTimeout>;
   /** True while a user turn is being handled — the research scheduler yields to it. */
   private turnInFlight = false;
   private readonly netProvider?: NetProvider;
@@ -378,10 +379,11 @@ export class SableCore {
         this.tools.register(new QueryKnowledgeVaultTool(this.aeon));
         this.tools.register(new ProposeImprovementTool(this.aeon));
         // A completed proposal is worth persisting + telling the owner about.
-        this.events.on("RESEARCH_PROPOSAL", () => void this.persistAeon());
-        // Persist the Vault + missions after any research activity.
-        this.events.on("RESEARCH_COMPLETED", () => void this.persistAeon());
-        this.events.on("RESEARCH_MISSION_CREATED", () => void this.persistAeon());
+        this.events.on("RESEARCH_PROPOSAL", () => this.schedulePersistAeon());
+        // Persist the Vault + missions after research activity — DEBOUNCED, so a
+        // week of autonomous runs doesn't hammer the disk with full snapshots.
+        this.events.on("RESEARCH_COMPLETED", () => this.schedulePersistAeon());
+        this.events.on("RESEARCH_MISSION_CREATED", () => this.schedulePersistAeon());
 
         // Autonomous research loop (Phase 3): runs Aeon behind Sable, on idle,
         // within budget. Off unless the owner enabled it previously.
@@ -594,7 +596,20 @@ export class SableCore {
     return this.aeon?.vaultCounts() ?? { sources: 0, claims: 0, contradictions: 0, links: 0 };
   }
   private async persistAeon(): Promise<void> {
-    if (this.aeon) await this.memory.remember("aeon:snapshot", this.aeon.snapshot());
+    // Never let a snapshot write bring anything down during an unattended run.
+    try {
+      if (this.aeon) await this.memory.remember("aeon:snapshot", this.aeon.snapshot());
+    } catch (e) {
+      this.logger.warn("sable.aeon_persist_failed", { error: String(e) });
+    }
+  }
+  /** Coalesce frequent autonomous-research persists into one write per window. */
+  private schedulePersistAeon(): void {
+    if (this.aeonPersistTimer) return;
+    this.aeonPersistTimer = setTimeout(() => {
+      this.aeonPersistTimer = undefined;
+      void this.persistAeon();
+    }, 15_000);
   }
   /** Turn Aeon's autonomous research loop on/off (owner control). Persisted. */
   async setAutonomousResearch(on: boolean): Promise<void> {
@@ -896,9 +911,14 @@ export class SableCore {
     if (this.schedulerTimer) clearInterval(this.schedulerTimer);
     if (this.sentinelTimer) clearInterval(this.sentinelTimer);
     if (this.researchTimer) clearInterval(this.researchTimer);
+    if (this.aeonPersistTimer) {
+      clearTimeout(this.aeonPersistTimer);
+      void this.persistAeon(); // flush any pending research state on shutdown
+    }
     this.schedulerTimer = undefined;
     this.sentinelTimer = undefined;
     this.researchTimer = undefined;
+    this.aeonPersistTimer = undefined;
     this.logger.info("sable.shutdown", {});
   }
 

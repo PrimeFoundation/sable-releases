@@ -34,6 +34,9 @@ export interface DispatchInput {
 /** Follow-up hops allowed from a seed, and the widest branch factor (depth-scaled). */
 const MAX_GENERATION = 2;
 const MAX_FOLLOWUP_WIDTH = 4;
+/** Safety backstops for unattended runs — bookkeeping only; the Vault keeps all knowledge. */
+const MAX_TERMINAL_MISSIONS = 600;
+const MAX_REPORTS = 600;
 
 /** Normalize a question for dedup (so we don't re-research the same thing). */
 function normQuestion(q: string): string {
@@ -166,6 +169,13 @@ export class Aeon {
     // it isn't immediately re-picked (its truth was just reconciled by the new
     // claims via the Vault's contradiction/corroboration pass).
     if (mission.verifiesClaimId) this.vault.touchVerified(mission.verifiesClaimId);
+    // Hardening (#10): trim old bookkeeping so days of autonomous runs don't grow
+    // unbounded. Knowledge (Vault claims/sources/edges) is never touched.
+    this.queue.prune(MAX_TERMINAL_MISSIONS);
+    if (this.reports.size > MAX_REPORTS) {
+      const old = [...this.reports.values()].sort((a, b) => b.createdAt - a.createdAt).slice(MAX_REPORTS);
+      for (const r of old) this.reports.delete(r.id);
+    }
     return result.report;
   }
 
