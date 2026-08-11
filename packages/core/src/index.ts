@@ -66,6 +66,8 @@ export type { MetricsSnapshot } from "./infrastructure/Metrics.js";
 export { estimateTokens, fitToBudget } from "./context/budget.js";
 export { classifyError } from "./infrastructure/errors.js";
 export type { ClassifiedError, ErrorCategory } from "./infrastructure/errors.js";
+export { conversationToMarkdown, buildDataExport } from "./infrastructure/export.js";
+export type { DataExport } from "./infrastructure/export.js";
 export { Scheduler, computeNextRun } from "./tasks/Scheduler.js";
 export type { Schedule, ScheduledTask } from "./tasks/Scheduler.js";
 export { ScheduleTaskTool } from "./tasks/schedulerTool.js";

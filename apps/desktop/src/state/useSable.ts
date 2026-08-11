@@ -308,6 +308,17 @@ export function useSable() {
 
   const searchConversations = useCallback((query: string) => sable.searchConversations(query), []);
 
+  const exportAllData = useCallback(async () => {
+    const data = await sable.exportAllData();
+    const blob = new Blob([JSON.stringify(data, null, 2)], { type: "application/json" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = `sable-export-${new Date().toISOString().slice(0, 10)}.json`;
+    a.click();
+    URL.revokeObjectURL(url);
+  }, []);
+
   const refreshConversations = useCallback(async () => {
     setConversations(await sable.listConversations());
   }, []);
@@ -583,6 +594,7 @@ export function useSable() {
     deleteConversation,
     send,
     searchConversations,
+    exportAllData,
     captureScreen,
     clearPendingImage,
     pendingImage,

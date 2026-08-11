@@ -37,6 +37,7 @@ interface Props {
   onIngestDocument: (docId: string, text: string) => Promise<number>;
   onRemoveDocument: (docId: string) => Promise<void>;
   metrics: MetricsSnapshot | null;
+  onExportData: () => Promise<void>;
 }
 
 function fmtDate(t: number): string {
@@ -99,6 +100,7 @@ export function SystemView({
   onIngestDocument,
   onRemoveDocument,
   metrics,
+  onExportData,
 }: Props) {
   const current = (status?.model.provider ?? "mock") as ProviderId;
   const [provider, setProvider] = useState<ProviderId>(current);
@@ -353,6 +355,15 @@ export function SystemView({
             onIngest={onIngestDocument}
             onRemove={onRemoveDocument}
           />
+
+          <div className="group-label">Your Data</div>
+          <p className="help" style={{ maxWidth: 520, marginBottom: 10 }}>
+            Everything Sable knows lives on this machine and is yours. Export a complete, portable copy —
+            conversations and learned memory — as JSON any time. (Secrets and your owner key are never included.)
+          </p>
+          <button className="btn" onClick={() => void onExportData()}>
+            Export all my data (JSON)
+          </button>
 
           <div className="group-label">Behavior</div>
           <div className="kv">

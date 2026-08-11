@@ -107,7 +107,7 @@ Status legend: ✅ done · ◐ partial · ▶ next · ○ planned
 81. ○ Memory encryption at rest
 82. ○ Sandboxed tool execution
 83. ◐ Permission audit log (self-mod audit exists)
-84. ○ Data export & deletion (full user control)
+84. ◐ Data export — full JSON export (conversations + memory); deletion next
 85. ◐ Structural prompt-injection defenses
 86. ○ OS secret-vault integration (DPAPI/Keychain)
 87. ◐ Network egress allowlist

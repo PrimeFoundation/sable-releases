@@ -61,6 +61,7 @@ import type { Skill } from "./skills/Skill.js";
 import { Orchestrator } from "./orchestrator/Orchestrator.js";
 import { parseAdminCommand, type AdminCommand } from "./admin/AdminCommands.js";
 import type { MemoryEntry, ConversationHit } from "./memory/MemorySystem.js";
+import { conversationToMarkdown, buildDataExport, type DataExport } from "./infrastructure/export.js";
 import { IdentityManager, type IdentitySummary, type InitializeInput } from "./identity/IdentityManager.js";
 
 export const SABLE_VERSION = "0.1.0";
@@ -690,6 +691,21 @@ export class SableCore {
   /** Search across conversations by message content. */
   searchConversations(query: string, limit?: number): Promise<ConversationHit[]> {
     return this.memory.searchConversations(query, limit);
+  }
+  /** Export one conversation as Markdown. */
+  async exportConversationMarkdown(conversationId: string): Promise<string | null> {
+    const conv = await this.memory.get(conversationId);
+    if (!conv) return null;
+    return conversationToMarkdown(conv, await this.memory.messages(conversationId));
+  }
+  /** A complete, portable snapshot of the owner's data (secrets excluded). */
+  async exportAllData(): Promise<DataExport> {
+    const convs = await this.memory.list();
+    const conversations = await Promise.all(
+      convs.map(async (conversation) => ({ conversation, messages: await this.memory.messages(conversation.id) })),
+    );
+    const memories = await this.memory.listMemories({ profileId: this.activeProfile.id });
+    return buildDataExport(conversations, memories);
   }
   getMessages(conversationId: string): Promise<Message[]> {
     return this.memory.messages(conversationId);

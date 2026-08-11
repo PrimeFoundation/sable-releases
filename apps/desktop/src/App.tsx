@@ -151,6 +151,7 @@ export function App() {
             onIngestDocument={s.ingestDocument}
             onRemoveDocument={s.removeDocument}
             metrics={s.metrics}
+            onExportData={s.exportAllData}
           />
         )}
         </ErrorBoundary>
