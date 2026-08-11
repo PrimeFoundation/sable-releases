@@ -44,6 +44,10 @@ export const CONSTITUTION: ProtectedRule[] = [
   { pattern: "packages/core/src/memory/", reason: "memory + the privacy/visibility boundary" },
   { pattern: "packages/core/src/profiles/", reason: "multi-user profiles and privacy tiers" },
 
+  // --- Core values: Sable's operational constitution / identity ---
+  { pattern: "packages/core/src/context/persona.ts", reason: "Sable's core values and identity" },
+  { pattern: "docs/VALUES.md", reason: "the canonical core-values constitution" },
+
   // --- The privileged boundary: what crosses out of the sandbox / the machine ---
   { pattern: "apps/desktop/electron/", reason: "privileged main process, IPC, egress, secrets" },
   { pattern: "packages/core/src/config/", reason: "configuration and secret/env handling" },

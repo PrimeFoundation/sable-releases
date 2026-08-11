@@ -26,6 +26,11 @@ describe("The Constitution (protected region)", () => {
     expect(protectedMatch("packages/core/src/forge/Forge.ts")).not.toBeNull();
   });
 
+  it("protects Sable's core values (persona + VALUES) so it can't rewrite its own identity", () => {
+    expect(protectedMatch("packages/core/src/context/persona.ts")).not.toBeNull();
+    expect(protectedMatch("docs/VALUES.md")).not.toBeNull();
+  });
+
   it("leaves the open tier (agents, tools, UI) modifiable", () => {
     expect(isOpenPath("packages/core/src/agents/GeneralAgent.ts")).toBe(true);
     expect(isOpenPath("packages/core/src/forge/tools.ts")).toBe(true); // tool logic is open; the SURFACE (Forge.ts) is not
