@@ -134,6 +134,11 @@ function Turn({ message }: { message: Message }) {
           ✦ skill · {s}
         </div>
       ))}
+      {meta?.knowledge && meta.knowledge.length > 0 && (
+        <div className="tool-note" style={{ color: "var(--text-dim)" }}>
+          ▤ grounded in · {meta.knowledge.join(", ")}
+        </div>
+      )}
       {tools.map((t, i) => (
         <div key={i} className="tool-note">
           ⋯ {t.tool} · {t.status}

@@ -29,6 +29,8 @@ export interface MessageMetadata {
   toolActivity?: ToolActivity[];
   /** Skills/personas applied to this turn. */
   skills?: string[];
+  /** Document sources whose passages grounded this answer (ambient RAG). */
+  knowledge?: string[];
 }
 
 export interface ToolActivity {

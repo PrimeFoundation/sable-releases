@@ -47,7 +47,7 @@ describe("Orchestrator ambient RAG", () => {
     const { orch, getSystem, knowledgeEvents } = harness(async () => [
       { text: "The vault code is 4821.", source: "secrets.md", docId: "secrets", score: 0.82 },
     ]);
-    await orch.runTurn("c1", "what is the vault code");
+    const reply = await orch.runTurn("c1", "what is the vault code");
     const sys = getSystem();
     expect(sys).toContain("BASE"); // original prompt preserved
     expect(sys).toContain("Knowledge (from the owner's own documents)");
@@ -55,6 +55,8 @@ describe("Orchestrator ambient RAG", () => {
     expect(sys).toContain("The vault code is 4821.");
     expect(knowledgeEvents).toHaveLength(1);
     expect((knowledgeEvents[0] as { count: number }).count).toBe(1);
+    // The sources are surfaced on the reply so the UI can show provenance.
+    expect(reply.metadata?.knowledge).toEqual(["secrets.md"]);
   });
 
   it("drops passages below the relevance floor", async () => {

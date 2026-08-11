@@ -90,6 +90,10 @@ export class Orchestrator {
       }
       this.d.events.emit("MEMORY_RETRIEVED", { count: request.messages.length }, traceId);
 
+      // Sources whose passages grounded this turn — surfaced on the reply so the
+      // UI can show provenance.
+      let knowledgeSources: string[] = [];
+
       // Pull in any relevant skills/personas and inject their instructions.
       const matched = this.d.skills.match(text);
       const appliedSkills = matched.map((s) => s.name);
@@ -131,9 +135,11 @@ export class Orchestrator {
             ]
               .filter(Boolean)
               .join("\n\n");
+            // De-duplicate sources (several passages can share one document).
+            knowledgeSources = [...new Set(hits.map((h) => h.source ?? h.docId))];
             this.d.events.emit(
               "KNOWLEDGE_RETRIEVED",
-              { count: hits.length, sources: hits.map((h) => h.source ?? h.docId) },
+              { count: hits.length, sources: knowledgeSources },
               traceId,
             );
           }
@@ -203,6 +209,7 @@ export class Orchestrator {
           demo: provider.info.demo,
           toolActivity: result.toolActivity,
           skills: appliedSkills.length ? appliedSkills : undefined,
+          knowledge: knowledgeSources.length ? knowledgeSources : undefined,
         },
       };
       await this.d.memory.append(assistantMessage);
