@@ -13,6 +13,7 @@ import { SableMark } from "./components/icons";
 import { InitializationView } from "./views/InitializationView";
 import { HomeView } from "./views/HomeView";
 import { SessionView } from "./views/SessionView";
+import { Composer } from "./components/Composer";
 import { SessionsView } from "./views/SessionsView";
 import { TasksView } from "./views/TasksView";
 import { AgentsView } from "./views/AgentsView";
@@ -53,15 +54,36 @@ export function App() {
   const openSession = useCallback(
     (id: string) => {
       void s.openConversation(id);
-      setView("session");
+      setView("chats");
     },
     [s],
   );
 
   const newSession = useCallback(async () => {
     await s.newConversation();
-    setView("session");
+    setView("chats");
   }, [s]);
+
+  // Navigate; entering Chats with no active conversation starts a fresh one.
+  const navigate = useCallback(
+    (v: View) => {
+      if (v === "chats" && !s.activeId) void s.newConversation();
+      setView(v);
+    },
+    [s],
+  );
+
+  // Talk to Sable from any tab — ensure a conversation, jump to Chats, send.
+  const [cmdDraft, setCmdDraft] = useState("");
+  const sendFromAnywhere = useCallback(
+    async (text: string) => {
+      let id = s.activeId;
+      if (!id) id = (await s.newConversation()).id;
+      setView("chats");
+      await s.send(text, id);
+    },
+    [s],
+  );
 
   const active = s.conversations.find((c) => c.id === s.activeId);
 
@@ -128,7 +150,7 @@ export function App() {
         activeId={s.activeId}
         counts={{ tools: s.tools.length, agents: s.agents.length, skills: s.skills.length }}
         isOwner={s.activeProfile?.isOwner ?? false}
-        onNavigate={setView}
+        onNavigate={navigate}
         onNewSession={newSession}
         onOpenSession={openSession}
         onDeleteSession={s.deleteConversation}
@@ -143,7 +165,7 @@ export function App() {
             voiceError={s.voiceError}
           />
         )}
-        {view === "session" && (
+        {(view === "session" || view === "chats") && (
           <SessionView
             conversation={active}
             messages={s.messages}
@@ -241,6 +263,21 @@ export function App() {
           />
         )}
         </ErrorBoundary>
+
+        {/* Talk to Sable from any tab — Home is voice-only, Chats/Sessions have their own input. */}
+        {view !== "home" && view !== "chats" && view !== "session" && view !== "sessions" && view !== "terminal" && (
+          <div className="work-cmdbar">
+            <Composer
+              value={cmdDraft}
+              onValue={setCmdDraft}
+              onSubmit={(t) => {
+                void sendFromAnywhere(t);
+                setCmdDraft("");
+              }}
+              placeholder="Talk to Sable from anywhere…"
+            />
+          </div>
+        )}
       </main>
 
       <RightCore

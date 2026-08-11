@@ -3,6 +3,7 @@ import { Icon, SableMark, type IconName } from "./icons";
 
 export type View =
   | "home"
+  | "chats"
   | "session"
   | "sessions"
   | "memory"
@@ -16,12 +17,13 @@ export type View =
 
 const ITEMS: { view: View; label: string; icon: IconName; ownerOnly?: boolean }[] = [
   { view: "home", label: "Home", icon: "home" },
-  { view: "sessions", label: "Sessions", icon: "sessions" },
+  { view: "chats", label: "Chats", icon: "sessions" },
+  { view: "sessions", label: "Sessions", icon: "search" },
   { view: "tasks", label: "Tasks", icon: "tasks" },
   { view: "agents", label: "Agents", icon: "agents" },
   { view: "tools", label: "Tools", icon: "tools" },
   { view: "skills", label: "Skills", icon: "skills" },
-  { view: "system", label: "System", icon: "system" },
+  // System moved to the profile foot (settings live under the owner).
   // Aeon — the research intelligence. Owner-only.
   { view: "research", label: "Research", icon: "research", ownerOnly: true },
   // Developer console — only the owner sees it.
@@ -87,7 +89,7 @@ export function LeftNav({
       <div className="nav-section">
         {ITEMS.filter((it) => !it.ownerOnly || isOwner).map((it) => {
           const c = countFor(it.view);
-          const active = view === it.view || (it.view === "sessions" && view === "session");
+          const active = view === it.view || (it.view === "chats" && view === "session");
           return (
             <button
               key={it.view}
@@ -126,14 +128,16 @@ export function LeftNav({
         ))}
       </div>
 
-      <button className="nav-foot" onClick={onOpenProfiles} title="Switch profile">
-        <div className="avatar-sq">{activeName.slice(0, 2).toUpperCase()}</div>
-        <div className="who">
+      <div className={`nav-foot${view === "system" ? " active" : ""}`}>
+        <button className="avatar-sq" onClick={onOpenProfiles} title="Switch profile">
+          {activeName.slice(0, 2).toUpperCase()}
+        </button>
+        <button className="who" onClick={() => onNavigate("system")} title="System & settings">
           <div className="n">{activeName}</div>
           <div className="s">{activeRole}</div>
-        </div>
+        </button>
         <span className={`dot ${stateDot} live`} title={`Sable ${stateLabel}`} style={{ marginLeft: "auto" }} />
-      </button>
+      </div>
     </nav>
   );
 }

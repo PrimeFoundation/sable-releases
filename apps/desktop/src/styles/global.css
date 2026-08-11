@@ -400,21 +400,22 @@ textarea {
 }
 .nav-item:hover {
   color: var(--text);
-  background: rgba(255, 255, 255, 0.03);
+  background: rgba(255, 255, 255, 0.035);
 }
 .nav-item.active {
   color: var(--text);
-  background: rgba(255, 255, 255, 0.045);
+  background: linear-gradient(90deg, rgba(195, 53, 64, 0.18), rgba(195, 53, 64, 0.03));
 }
 .nav-item.active::before {
   content: "";
   position: absolute;
   left: 0;
-  top: 9px;
-  bottom: 9px;
-  width: 2px;
-  border-radius: 2px;
-  background: var(--crimson);
+  top: 8px;
+  bottom: 8px;
+  width: 2.5px;
+  border-radius: 0 2px 2px 0;
+  background: var(--crimson-bright);
+  box-shadow: 0 0 8px var(--crimson-glow);
 }
 .nav-item.active svg {
   opacity: 1;
@@ -423,8 +424,16 @@ textarea {
 .nav-count {
   margin-left: auto;
   font-family: var(--mono);
-  font-size: 10px;
+  font-size: 9.5px;
   color: var(--text-mute);
+  background: rgba(255, 255, 255, 0.05);
+  padding: 1px 7px;
+  border-radius: 9px;
+  line-height: 1.5;
+}
+.nav-item.active .nav-count {
+  background: var(--crimson-wash);
+  color: var(--crimson-bright);
 }
 .nav-divider {
   height: 1px;
@@ -547,7 +556,25 @@ textarea {
   font-size: 12px;
   color: var(--text-dim);
   flex-shrink: 0;
+  cursor: pointer;
+  transition: border-color 0.15s var(--ease), color 0.15s var(--ease);
 }
+.avatar-sq:hover {
+  border-color: var(--crimson-line);
+  color: var(--text);
+}
+.nav-foot .who {
+  flex: 1;
+  min-width: 0;
+  text-align: left;
+  padding: 5px 8px;
+  border-radius: var(--r-sm);
+  cursor: pointer;
+  transition: background 0.15s var(--ease);
+}
+.nav-foot .who:hover { background: rgba(255, 255, 255, 0.045); }
+.nav-foot.active .who { background: var(--crimson-wash); }
+.nav-foot.active .who .n { color: var(--crimson-bright); }
 
 /* ============================================================= WORKSPACE */
 .work {
@@ -556,6 +583,17 @@ textarea {
   flex-direction: column;
   position: relative;
   overflow: hidden;
+}
+/* The active view fills the work area; the command bar docks beneath it. */
+.work > :not(.work-cmdbar) {
+  flex: 1 1 auto;
+  min-height: 0;
+}
+.work-cmdbar {
+  flex-shrink: 0;
+  padding: 12px 16px 14px;
+  border-top: 1px solid var(--line);
+  background: var(--bg-raise);
 }
 .work-head {
   height: 52px;
@@ -1269,7 +1307,11 @@ textarea {
   display: flex;
   align-items: center;
   gap: 7px;
-  margin-left: auto;
+  min-width: 0;
+}
+/* Dot sits in a fixed slot so every row's dot + value align in a clean column. */
+.core-row .v .dot {
+  order: -1;
 }
 .core-row .v .sub {
   color: var(--text-mute);
