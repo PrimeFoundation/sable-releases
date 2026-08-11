@@ -34,8 +34,16 @@ const net: NetProvider | undefined =
  * process. Present only in the desktop shell with a source tree; absent in the
  * browser preview, so self-inspection tools simply aren't registered there.
  */
+// Self-engineering (Forge/Sentinel/AutoRepair) operates on the SOURCE REPO, which
+// only exists in a dev checkout — NOT inside an installed app. In a packaged build
+// the repo is absent, so `npm run typecheck`/`test` would fail every Sentinel cycle
+// and spam "typecheck failing". Gate the whole Forge surface to dev builds so the
+// installed app never runs repo checks. (Production self-evolution will come via the
+// signed update system, not local source edits.)
+const isDevBuild = typeof import.meta !== "undefined" && Boolean(import.meta.env?.DEV);
+
 const forge: ForgeProvider | undefined =
-  typeof window !== "undefined" && window.sableNative
+  isDevBuild && typeof window !== "undefined" && window.sableNative
     ? {
         projectMap: () => window.sableNative!.forge.projectMap() as Promise<ProjectMap>,
         search: (query, opts) => window.sableNative!.forge.search(query, opts) as Promise<SearchHit[]>,
@@ -54,7 +62,7 @@ const forge: ForgeProvider | undefined =
  * browser preview, so the self_modify tool isn't registered there.
  */
 const selfModify: SelfModifyProvider | undefined =
-  typeof window !== "undefined" && window.sableNative
+  isDevBuild && typeof window !== "undefined" && window.sableNative
     ? {
         apply: (proposal) => window.sableNative!.selfmod.apply(proposal) as Promise<SelfModResult>,
         isEnabled: () => window.sableNative!.selfmod.isEnabled(),

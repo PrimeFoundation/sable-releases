@@ -11,7 +11,9 @@ function uptime(ms: number): string {
   const s = Math.floor(ms / 1000);
   const h = Math.floor(s / 3600);
   const m = Math.floor((s % 3600) / 60);
-  return h > 0 ? `${h}h ${m}m` : `${m}m ${s % 60}s`;
+  // Drop seconds once we're past a minute — keeps the row short and stops it
+  // reflowing every second.
+  return h > 0 ? `${h}h ${m}m` : m > 0 ? `${m}m` : `${s}s`;
 }
 function clock(t: number): string {
   return new Date(t).toLocaleTimeString([], { hour12: false });

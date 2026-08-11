@@ -1308,6 +1308,12 @@ textarea {
   align-items: center;
   gap: 7px;
   min-width: 0;
+  white-space: nowrap;
+  overflow: hidden;
+}
+.core-row .v .sub {
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 /* Dot sits in a fixed slot so every row's dot + value align in a clean column. */
 .core-row .v .dot {
