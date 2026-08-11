@@ -171,6 +171,18 @@ export function useSable() {
   const [speaking, setSpeaking] = useState(false);
   const voiceRef = useRef(voiceMode);
   voiceRef.current = voiceMode;
+  // Wake-word mode: only act on utterances addressed to "Sable". Off by default.
+  const [wakeWord, setWakeWordState] = useState(() => localStorage.getItem("sable:wakeword") === "1");
+  const wakeWordRef = useRef(wakeWord);
+  wakeWordRef.current = wakeWord;
+  const setWakeWord = useCallback((on: boolean) => {
+    setWakeWordState(on);
+    try {
+      localStorage.setItem("sable:wakeword", on ? "1" : "0");
+    } catch {
+      /* ignore */
+    }
+  }, []);
   const speakingRef = useRef(speaking);
   speakingRef.current = speaking;
   const convRef = useRef<VoiceLoop | null>(null);
@@ -700,6 +712,16 @@ export function useSable() {
         // A completed utterance. If it lands while Sable is speaking, it's a
         // confirmed barge-in: stop speaking for real, then handle the words.
         (text) => {
+          let toSend = text;
+          // Wake-word gate: in wake-word mode, only act when addressed as "Sable …".
+          if (wakeWordRef.current) {
+            const m = text.match(/^\s*(?:hey\s+|ok\s+|okay\s+)?sable[\s,.:;!?-]*(.*)$/i);
+            if (!m || !m[1]!.trim()) {
+              pushTerminal("info", "VOICE", `ignored (say "Sable …"): ${text}`);
+              return;
+            }
+            toSend = m[1]!.trim();
+          }
           if (speakingRef.current) {
             stopSpeaking();
             setSpeaking(false);
@@ -707,11 +729,11 @@ export function useSable() {
           }
           // Don't silently drop speech that arrives mid-turn — tell the terminal.
           if (sendingRef.current) {
-            pushTerminal("warn", "VOICE", `busy (still answering) — not sent: ${text}`);
+            pushTerminal("warn", "VOICE", `busy (still answering) — not sent: ${toSend}`);
             return;
           }
-          pushTerminal("success", "VOICE", `sending: ${text}`);
-          void sendRef.current(text);
+          pushTerminal("success", "VOICE", `sending: ${toSend}`);
+          void sendRef.current(toSend);
         },
         (st) => setVoiceStatus(st),
         (detail) => {
@@ -946,6 +968,8 @@ export function useSable() {
     ttsAvailable,
     sttAvailable,
     voiceEngine,
+    wakeWord,
+    setWakeWord,
     voiceSpeaker,
     setVoiceSpeaker,
     previewVoice,

@@ -45,6 +45,8 @@ interface Props {
   onSetVoiceSpeaker: (n: number) => void;
   onPreviewVoice: (n?: number) => void;
   voiceDiag: string;
+  wakeWord: boolean;
+  onSetWakeWord: (on: boolean) => void;
 }
 
 /** Voice-engine status: local neural (Piper) when installed, else browser fallback. */
@@ -54,12 +56,16 @@ function VoicePanel({
   onSetSpeaker,
   onPreview,
   diag,
+  wakeWord,
+  onSetWakeWord,
 }: {
   engine: PiperStatus | null;
   speaker: number;
   onSetSpeaker: (n: number) => void;
   onPreview: (n?: number) => void;
   diag: string;
+  wakeWord: boolean;
+  onSetWakeWord: (on: boolean) => void;
 }) {
   const active = engine?.available === true;
   const speakers = engine?.speakers ?? 1;
@@ -136,6 +142,13 @@ function VoicePanel({
           {diag}
         </div>
       )}
+
+      <label className="init-check" style={{ marginTop: 14, marginBottom: 0 }}>
+        <input type="checkbox" checked={wakeWord} onChange={(e) => onSetWakeWord(e.target.checked)} />
+        <span>
+          <b>Wake word</b> — only respond when addressed as “Sable …” (ignore other speech). Off = respond to everything.
+        </span>
+      </label>
 
       {!active && (
         <p className="help" style={{ maxWidth: 560, marginTop: 10 }}>
@@ -217,6 +230,8 @@ export function SystemView({
   onSetVoiceSpeaker,
   onPreviewVoice,
   voiceDiag,
+  wakeWord,
+  onSetWakeWord,
 }: Props) {
   const current = (status?.model.provider ?? "mock") as ProviderId;
   const [provider, setProvider] = useState<ProviderId>(current);
@@ -495,6 +510,8 @@ export function SystemView({
             onSetSpeaker={onSetVoiceSpeaker}
             onPreview={onPreviewVoice}
             diag={voiceDiag}
+            wakeWord={wakeWord}
+            onSetWakeWord={onSetWakeWord}
           />
 
           <div className="group-label">Your Data</div>

@@ -221,6 +221,8 @@ export function App() {
             onSetVoiceSpeaker={s.setVoiceSpeaker}
             onPreviewVoice={s.previewVoice}
             voiceDiag={s.voiceDiag}
+            wakeWord={s.wakeWord}
+            onSetWakeWord={s.setWakeWord}
           />
         )}
         </ErrorBoundary>
