@@ -13,9 +13,17 @@ import { log, logFilePath, lastLoggedError, closeLog } from "./log.js";
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 
 // --- Application identity (Stage 5/6) ---
-// Make Windows treat this as "Sable", not generic Electron — taskbar grouping,
-// Start-Menu/jump-list identity, and notification source all key off these.
-app.setName("Sable");
+// Windows identity (taskbar grouping, Start-Menu/jump-list, notification source)
+// comes from the AppUserModelId + the packaged exe's metadata — NOT app.setName.
+// We deliberately do NOT call app.setName('Sable'): that would repoint userData
+// and orphan the owner's identity + Knowledge Vault. Instead we PIN userData to a
+// single stable location so it can never drift between dev, packaged, or renames
+// (data safety, Stage 31 — user data outlives everything).
+try {
+  app.setPath("userData", path.join(app.getPath("appData"), "@sable", "desktop"));
+} catch (e) {
+  console.error("[sable] could not pin userData path", e);
+}
 if (process.platform === "win32") app.setAppUserModelId("ai.sable.desktop");
 
 // Single-instance: clicking Sable again focuses the existing window instead of
