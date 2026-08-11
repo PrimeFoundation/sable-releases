@@ -22,12 +22,14 @@ export class OllamaProvider implements ModelProvider {
     id: "ollama",
     label: "Local · Ollama",
     requiresApiKey: false,
-    models: ["qwen2.5:7b"],
+    // 3B first — the fast default for responsive local conversation; 7B stays
+    // available for when stronger answers matter more than latency.
+    models: ["qwen2.5:3b", "qwen2.5:7b"],
     demo: false,
   };
 
   private endpoint = "http://127.0.0.1:11434";
-  private model = "qwen2.5:7b";
+  private model = "qwen2.5:3b";
   private lastHealthy = false;
 
   configure(config: ProviderConfig): void {
