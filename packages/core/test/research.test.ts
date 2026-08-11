@@ -191,6 +191,27 @@ describe("parseSynthesis", () => {
   });
 });
 
+describe("research methodology (Phase 5 #3)", () => {
+  it("classifies questions into methods", async () => {
+    const { classifyMethod } = await import("../src/research/method.js");
+    expect(classifyMethod("What does the peer-reviewed research say about X?")).toBe("academic");
+    expect(classifyMethod("How do I implement the WebAssembly memory API?")).toBe("technical");
+    expect(classifyMethod("What is the latest news on the 2026 election?")).toBe("news");
+    expect(classifyMethod("Tell me about cats")).toBe("general");
+  });
+
+  it("prefers method-appropriate sources, keeping order within a bucket", async () => {
+    const { preferSources } = await import("../src/research/method.js");
+    const cands = [
+      { url: "https://medium.com/x" }, // community
+      { url: "https://arxiv.org/y" }, // peer_reviewed
+      { url: "https://blog.example.com/z" }, // unknown
+    ];
+    const ranked = preferSources(cands, ["peer_reviewed"], classifySource);
+    expect(ranked[0]!.url).toContain("arxiv"); // preferred type floated up
+  });
+});
+
 describe("classifySource", () => {
   it("classifies by host", () => {
     expect(classifySource("https://nasa.gov/x")).toBe("government");

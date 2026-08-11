@@ -201,6 +201,7 @@ function MissionRow({ mission: m, report: r }: { mission: ResearchMission; repor
       <div className="research-mission-head">
         <span className="dot" style={{ background: STATUS_COLOR[m.status] ?? "var(--text-dim)" }} />
         <span className="research-q">{m.question}</span>
+        {r?.method && <span className="research-method">{r.method}</span>}
         <span className="research-status mono">{m.status}</span>
         {r && <span className="research-conf mono">{Math.round(r.confidence * 100)}%</span>}
       </div>

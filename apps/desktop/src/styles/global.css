@@ -2117,6 +2117,15 @@ textarea {
   font-weight: 500;
   color: var(--text);
 }
+.research-method {
+  font-size: 10.5px;
+  padding: 1px 7px;
+  border-radius: 999px;
+  border: 1px solid var(--line-2);
+  color: var(--text-dim);
+  text-transform: uppercase;
+  letter-spacing: 0.03em;
+}
 .research-status {
   margin-left: auto;
   font-size: 11px;

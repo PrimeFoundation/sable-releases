@@ -3,6 +3,7 @@ import type { EventBus } from "../events/EventBus.js";
 import type { KnowledgeVault, Source, SourceType } from "./KnowledgeVault.js";
 import type { ResearchMission } from "./Mission.js";
 import type { ResearchReport } from "./ResearchReport.js";
+import { classifyMethod, methodConfig, preferSources } from "./method.js";
 
 /** Web access for research — a thin projection of the app's NetProvider. */
 export interface ResearchNet {
@@ -49,10 +50,15 @@ export class ResearchRunner {
     }
 
     const overBudget = () => now() - started > mission.budget.maxMs;
+    // Phase 5 (#3) — pick a methodology for this question (academic / technical /
+    // news / general) and tune search + source preference to it.
+    const method = classifyMethod(mission.question);
+    const cfg = methodConfig(method);
     // Phase 2 — plan targeted search queries from the question (falls back to the
     // raw question + secondaries if no model / on failure).
-    progress("planning searches", 10);
-    const queries = await this.planQueries(mission);
+    progress(`planning (${cfg.label})`, 10);
+    const planned = await this.planQueries(mission);
+    const queries = cfg.querySuffix ? planned.map((q) => `${q} ${cfg.querySuffix}`) : planned;
 
     // 1) Search → candidate URLs (deduped, capped by budget).
     progress("searching the web", 25);
@@ -77,11 +83,13 @@ export class ResearchRunner {
       return this.blocked(mission, "no sources found for the question");
     }
 
-    // 2) Fetch → register sources (capped by budget, time-bounded).
+    // 2) Fetch → register sources (capped by budget, time-bounded). Method-preferred
+    // source types (e.g. peer-reviewed for academic) are read first.
     progress(`reading ${Math.min(candidates.length, mission.budget.maxSources)} sources`, 45);
+    const ranked = preferSources(candidates, cfg.preferredTypes, classifySource);
     const sources: Source[] = [];
     const excerpts: string[] = [];
-    for (const c of candidates.slice(0, mission.budget.maxSources)) {
+    for (const c of ranked.slice(0, mission.budget.maxSources)) {
       if (overBudget()) break;
       let page: { ok: boolean; title?: string; text?: string } = { ok: false };
       try {
@@ -146,6 +154,7 @@ export class ResearchRunner {
       missionId: mission.id,
       question: mission.question,
       conclusion: synthesis.conclusion,
+      method: cfg.label,
       keyFindings: synthesis.findings.map((f) => f.text),
       sources: sources.map((s) => ({ id: s.id, title: s.title, url: s.url, type: s.type, quality: s.qualityScore })),
       claimIds: findingIds,

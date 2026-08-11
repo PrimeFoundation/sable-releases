@@ -116,6 +116,8 @@ export { MissionQueue } from "./research/MissionQueue.js";
 export { defaultBudget, defaultEvidence } from "./research/Mission.js";
 export type { ResearchMission, MissionStatus, MissionOrigin, MissionDepth, ResearchBudget } from "./research/Mission.js";
 export { ResearchRunner, parseSynthesis, classifySource } from "./research/ResearchRunner.js";
+export { classifyMethod, methodConfig, preferSources } from "./research/method.js";
+export type { ResearchMethod, MethodConfig } from "./research/method.js";
 export type { ResearchNet, ResearchModel, RunnerServices, RunResult } from "./research/ResearchRunner.js";
 export type { ResearchReport } from "./research/ResearchReport.js";
 export { DispatchResearchTool, QueryKnowledgeVaultTool } from "./research/tools.js";

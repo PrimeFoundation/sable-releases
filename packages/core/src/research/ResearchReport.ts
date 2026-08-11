@@ -16,6 +16,8 @@ export interface ResearchReport {
   missionId: string;
   question: string;
   conclusion: string;
+  /** The methodology used (academic / technical / current events / general). */
+  method?: string;
   keyFindings: string[];
   sources: ReportSourceRef[];
   claimIds: string[];
