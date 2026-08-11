@@ -220,7 +220,7 @@ export class Aeon {
   listReports(): ResearchReport[] {
     return [...this.reports.values()].sort((a, b) => b.createdAt - a.createdAt);
   }
-  vaultCounts(): { sources: number; claims: number; contradictions: number } {
+  vaultCounts(): { sources: number; claims: number; contradictions: number; links: number } {
     return this.vault.counts();
   }
   contradictions() {

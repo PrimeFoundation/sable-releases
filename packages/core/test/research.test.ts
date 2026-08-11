@@ -80,7 +80,7 @@ describe("KnowledgeVault", () => {
     const s = v.addSource({ title: "x", type: "primary" });
     await v.addClaim({ statement: "vector memory", sourceIds: [s.id] });
     const restored = new KnowledgeVault(bagEmbedder(), v.snapshot());
-    expect(restored.counts()).toEqual({ sources: 1, claims: 1, contradictions: 0 });
+    expect(restored.counts()).toEqual({ sources: 1, claims: 1, contradictions: 0, links: 0 });
     const hits = await restored.query("vector", 1);
     expect(hits.length).toBe(1);
   });
@@ -125,6 +125,28 @@ describe("KnowledgeVault Phase 4 — contradictions, calibration, freshness", ()
     expect(after.confidence).toBeGreaterThan(before); // calibrated up by corroboration
     expect(after.sourceIds).toContain(s2.id); // sources merged
     expect(v.getContradictions().length).toBe(0);
+  });
+
+  it("builds a knowledge graph: contradicts/corroborates/related edges and traversal", async () => {
+    const v = new KnowledgeVault(idEmbedder());
+    const s = v.addSource({ title: "a", type: "journalism" });
+    const a = await v.addClaim({ statement: "Electric vehicles reduce emissions", sourceIds: [s.id] });
+    const b = await v.addClaim({ statement: "Electric vehicles reduce emissions", sourceIds: [s.id] }); // corroborates a
+    const c = await v.addClaim({ statement: "The wasm memory is linear", sourceIds: [s.id] });
+    const d = await v.addClaim({ statement: "The wasm memory is not linear", sourceIds: [s.id] }); // contradicts c
+
+    expect(v.relationshipCount()).toBeGreaterThan(0);
+    const aKinds = v.relatedTo(a.id).map((r) => r.kind);
+    expect(aKinds).toContain("corroborates");
+    const cKinds = v.relatedTo(c.id).map((r) => r.kind);
+    expect(cKinds).toContain("contradicts");
+    // Traversal returns the actual neighbor claims.
+    expect(v.relatedTo(c.id).some((r) => r.claim.id === d.id)).toBe(true);
+    expect(v.relatedTo(a.id).some((r) => r.claim.id === b.id)).toBe(true);
+
+    // Graph neighbors ride along on a query for reasoning.
+    const hits = await v.query("Electric vehicles reduce emissions", 1);
+    expect(hits[0]?.related?.length).toBeGreaterThan(0);
   });
 
   it("flags claims stale past their freshness horizon", () => {

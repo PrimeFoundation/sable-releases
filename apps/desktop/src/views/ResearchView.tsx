@@ -6,7 +6,7 @@ interface Props {
   online: boolean;
   missions: ResearchMission[];
   reports: ResearchReport[];
-  vault: { sources: number; claims: number; contradictions: number };
+  vault: { sources: number; claims: number; contradictions: number; links: number };
   busy: boolean;
   autonomous: boolean;
   active: { missionId: string; question: string; stage: string; pct: number } | null;
@@ -112,7 +112,7 @@ export function ResearchView({ available, online, missions, reports, vault, busy
                   Budget: <b>{status.runsInWindow}</b>/{status.maxPerWindow} this hour
                 </span>
                 <span className="research-meter">
-                  Vault: <b>{vault.claims}</b> claims · {vault.sources} sources
+                  Vault: <b>{vault.claims}</b> claims · {vault.sources} sources · {vault.links} links
                 </span>
               </div>
             )}

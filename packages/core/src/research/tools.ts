@@ -84,6 +84,7 @@ export class QueryKnowledgeVaultTool implements Tool<{ query: string; topK?: num
             belief: h.claim.epistemic,
             confidence: Number(h.claim.confidence.toFixed(2)),
             sources: h.sources.map((s) => ({ title: s.title, url: s.url, type: s.type })),
+            related: h.related?.length ? h.related.map((r) => `${r.kind}: ${r.statement}`) : undefined,
           })),
         },
       };

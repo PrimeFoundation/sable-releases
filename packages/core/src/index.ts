@@ -104,6 +104,8 @@ export type {
   SourceType,
   Claim,
   Contradiction,
+  Relationship,
+  RelationKind,
   BeliefTier,
   Epistemic,
   FreshnessClass,

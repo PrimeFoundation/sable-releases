@@ -88,6 +88,15 @@ export interface Contradiction {
   detectedAt: number;
 }
 
+/** A typed edge in the knowledge graph (directive §7 relationships). */
+export type RelationKind = "related" | "corroborates" | "contradicts";
+export interface Relationship {
+  id: string;
+  from: string; // claim id
+  to: string; // claim id
+  kind: RelationKind;
+}
+
 const DAY = 24 * 60 * 60 * 1000;
 /** How long a claim of each freshness class stays trusted before re-verification (directive §11). */
 export const FRESHNESS_HORIZON_MS: Record<FreshnessClass, number> = {
@@ -103,17 +112,19 @@ export function isStale(claim: Claim, atMs: number): boolean {
   return atMs - claim.lastVerified > FRESHNESS_HORIZON_MS[claim.freshness];
 }
 
-/** A claim returned from a query, with its resolved sources for provenance. */
+/** A claim returned from a query, with its resolved sources and graph neighbors. */
 export interface VaultHit {
   claim: Claim;
   sources: Source[];
   score: number;
+  related?: { statement: string; kind: RelationKind }[];
 }
 
 export interface VaultSnapshot {
   sources: Source[];
   claims: Claim[];
   contradictions?: Contradiction[];
+  relationships?: Relationship[];
   index: StoredVector<{ claimId: string }>[];
 }
 
@@ -131,6 +142,7 @@ export class KnowledgeVault {
   private readonly sources = new Map<string, Source>();
   private readonly claims = new Map<string, Claim>();
   private readonly contradictions = new Map<string, Contradiction>();
+  private readonly relationships = new Map<string, Relationship>();
   private readonly index: SemanticIndex<{ claimId: string }>;
 
   constructor(embedder: EmbeddingProvider, snapshot?: VaultSnapshot) {
@@ -138,6 +150,7 @@ export class KnowledgeVault {
     for (const s of snapshot?.sources ?? []) this.sources.set(s.id, s);
     for (const c of snapshot?.claims ?? []) this.claims.set(c.id, c);
     for (const c of snapshot?.contradictions ?? []) this.contradictions.set(c.id, c);
+    for (const r of snapshot?.relationships ?? []) this.relationships.set(r.id, r);
   }
 
   /** Register a source, scoring its authority from its type. */
@@ -189,10 +202,31 @@ export class KnowledgeVault {
     try {
       await this.index.add(claim.id, claim.statement, { claimId: claim.id });
       await this.reconcile(claim);
+      await this.linkRelated(claim);
     } catch {
       /* claim retained un-indexed / unreconciled */
     }
     return claim;
+  }
+
+  /** Add a de-duplicated typed edge to the knowledge graph. */
+  private addEdge(from: string, to: string, kind: RelationKind): void {
+    if (from === to) return;
+    for (const r of this.relationships.values()) {
+      if (r.kind === kind && ((r.from === from && r.to === to) || (r.from === to && r.to === from))) return;
+    }
+    const r: Relationship = { id: createId("rel"), from, to, kind };
+    this.relationships.set(r.id, r);
+  }
+
+  /** Link a claim to its semantically-near neighbors as generic "related" edges. */
+  private async linkRelated(claim: Claim): Promise<void> {
+    const hits = await this.index.search(claim.statement, 5, 0.6);
+    for (const h of hits) {
+      if (h.payload.claimId !== claim.id && this.claims.has(h.payload.claimId)) {
+        this.addEdge(claim.id, h.payload.claimId, "related");
+      }
+    }
   }
 
   /**
@@ -219,6 +253,7 @@ export class KnowledgeVault {
           detectedAt: now(),
         };
         this.contradictions.set(c.id, c);
+        this.addEdge(claim.id, other.id, "contradicts");
         for (const cl of [claim, other]) {
           cl.epistemic = "disputed";
           cl.confidence = Math.min(cl.confidence, 0.5);
@@ -229,6 +264,7 @@ export class KnowledgeVault {
         other.confidence = Math.min(0.99, other.confidence + 0.05);
         other.epistemic = epistemicFor(other.confidence);
         other.lastVerified = now();
+        this.addEdge(claim.id, other.id, "corroborates");
       }
       break; // reconcile only against the single closest match
     }
@@ -259,6 +295,9 @@ export class KnowledgeVault {
         claim,
         sources: claim.sourceIds.map((id) => this.sources.get(id)).filter((s): s is Source => !!s),
         score: h.score,
+        related: this.relatedTo(claim.id)
+          .slice(0, 4)
+          .map((r) => ({ statement: r.claim.statement, kind: r.kind })),
       });
     }
     return out;
@@ -273,6 +312,20 @@ export class KnowledgeVault {
   getContradictions(): Contradiction[] {
     return [...this.contradictions.values()];
   }
+  /** The claims linked to a given claim, with the edge type — one hop in the graph. */
+  relatedTo(claimId: string): { claim: Claim; kind: RelationKind }[] {
+    const out: { claim: Claim; kind: RelationKind }[] = [];
+    for (const r of this.relationships.values()) {
+      const otherId = r.from === claimId ? r.to : r.to === claimId ? r.from : undefined;
+      if (!otherId) continue;
+      const claim = this.claims.get(otherId);
+      if (claim) out.push({ claim, kind: r.kind });
+    }
+    return out;
+  }
+  relationshipCount(): number {
+    return this.relationships.size;
+  }
   /** Claims past their freshness horizon, stalest first — the re-verification queue. */
   staleClaims(atMs: number): Claim[] {
     return [...this.claims.values()].filter((c) => isStale(c, atMs)).sort((a, b) => a.lastVerified - b.lastVerified);
@@ -282,14 +335,15 @@ export class KnowledgeVault {
     const c = this.claims.get(id);
     if (c) c.lastVerified = now();
   }
-  counts(): { sources: number; claims: number; contradictions: number } {
-    return { sources: this.sources.size, claims: this.claims.size, contradictions: this.contradictions.size };
+  counts(): { sources: number; claims: number; contradictions: number; links: number } {
+    return { sources: this.sources.size, claims: this.claims.size, contradictions: this.contradictions.size, links: this.relationships.size };
   }
   snapshot(): VaultSnapshot {
     return {
       sources: [...this.sources.values()],
       claims: [...this.claims.values()],
       contradictions: [...this.contradictions.values()],
+      relationships: [...this.relationships.values()],
       index: this.index.snapshot(),
     };
   }
