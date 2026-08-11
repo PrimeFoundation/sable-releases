@@ -6,6 +6,7 @@ import { RightCore } from "./components/RightCore";
 import { PermissionPrompt } from "./components/PermissionPrompt";
 import { SelfModApproval } from "./components/SelfModApproval";
 import { ErrorBoundary } from "./components/ErrorBoundary";
+import { CommandPalette, type PaletteCommand } from "./components/CommandPalette";
 import { ProfilesModal } from "./components/ProfilesModal";
 import { SableMark } from "./components/icons";
 import { InitializationView } from "./views/InitializationView";
@@ -23,6 +24,19 @@ export function App() {
   const [view, setView] = useState<View>("home");
   const [showCeremony, setShowCeremony] = useState(false);
   const [profilesOpen, setProfilesOpen] = useState(false);
+  const [paletteOpen, setPaletteOpen] = useState(false);
+
+  // Ctrl/Cmd+K toggles the command palette.
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "k") {
+        e.preventDefault();
+        setPaletteOpen((o) => !o);
+      }
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, []);
 
   // Show the first-run ceremony until the user finishes it (initialized flips
   // true mid-ceremony, so we keep it up via local state until they enter).
@@ -53,6 +67,20 @@ export function App() {
   );
 
   const active = s.conversations.find((c) => c.id === s.activeId);
+
+  const paletteCommands: PaletteCommand[] = [
+    { id: "new", title: "New Session", keywords: ["chat", "conversation"], run: () => void newSession() },
+    { id: "home", title: "Go to Home", keywords: ["start"], run: () => setView("home") },
+    { id: "sessions", title: "Go to Sessions", keywords: ["conversations", "history", "search"], run: () => setView("sessions") },
+    { id: "tasks", title: "Go to Tasks", keywords: ["scheduled"], run: () => setView("tasks") },
+    { id: "agents", title: "Go to Agents", run: () => setView("agents") },
+    { id: "tools", title: "Go to Tools", run: () => setView("tools") },
+    { id: "skills", title: "Go to Skills", run: () => setView("skills") },
+    { id: "system", title: "Go to System", keywords: ["settings", "config", "knowledge", "metrics"], run: () => setView("system") },
+    { id: "voice", title: "Toggle Voice", keywords: ["mic", "speak", "listen"], run: () => s.toggleVoice() },
+    { id: "profiles", title: "Switch Profile", keywords: ["user", "account"], run: () => setProfilesOpen(true) },
+    { id: "export", title: "Export My Data", keywords: ["download", "backup", "json"], run: () => void s.exportAllData() },
+  ];
 
   let content: ReactNode;
   if (!s.ready) {
@@ -197,6 +225,7 @@ export function App() {
         onToggleVoice={s.toggleVoice}
       />
       <div className="app-body">{content}</div>
+      {paletteOpen && <CommandPalette commands={paletteCommands} onClose={() => setPaletteOpen(false)} />}
     </div>
   );
 }

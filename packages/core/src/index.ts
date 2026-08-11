@@ -70,6 +70,8 @@ export { conversationToMarkdown, buildDataExport } from "./infrastructure/export
 export type { DataExport } from "./infrastructure/export.js";
 export { splitBlocks, inlineSpans } from "./infrastructure/markdown.js";
 export type { MdBlock, MdSpan } from "./infrastructure/markdown.js";
+export { filterCommands } from "./infrastructure/commandFilter.js";
+export type { Command } from "./infrastructure/commandFilter.js";
 export { Scheduler, computeNextRun } from "./tasks/Scheduler.js";
 export type { Schedule, ScheduledTask } from "./tasks/Scheduler.js";
 export { ScheduleTaskTool } from "./tasks/schedulerTool.js";

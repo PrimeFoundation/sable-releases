@@ -1589,6 +1589,64 @@ textarea {
   margin-top: 2px;
 }
 
+/* Command palette */
+.palette-overlay {
+  position: fixed;
+  inset: 0;
+  background: rgba(0, 0, 0, 0.55);
+  display: flex;
+  justify-content: center;
+  align-items: flex-start;
+  padding-top: 14vh;
+  z-index: 200;
+  animation: fade 0.12s ease;
+}
+.palette {
+  width: 560px;
+  max-width: calc(100vw - 40px);
+  background: linear-gradient(180deg, var(--panel-2), var(--panel));
+  border: 1px solid var(--crimson-line);
+  border-radius: var(--r-lg);
+  box-shadow: 0 24px 70px rgba(0, 0, 0, 0.6);
+  overflow: hidden;
+}
+.palette-input {
+  width: 100%;
+  padding: 15px 18px;
+  background: none;
+  border: none;
+  border-bottom: 1px solid var(--line);
+  color: var(--text);
+  font-size: 15px;
+  outline: none;
+}
+.palette-list {
+  max-height: 340px;
+  overflow-y: auto;
+  padding: 6px;
+}
+.palette-item {
+  display: block;
+  width: 100%;
+  text-align: left;
+  padding: 10px 13px;
+  border-radius: var(--r);
+  color: var(--text-dim);
+  background: none;
+  border: none;
+  cursor: pointer;
+  font-size: 13.5px;
+}
+.palette-item.active {
+  background: var(--crimson-wash);
+  color: var(--text);
+}
+.palette-empty {
+  padding: 16px;
+  color: var(--text-mute);
+  font-size: 13px;
+}
+
 /* Message markdown rendering */
 .md-line {
   margin: 0 0 6px;
