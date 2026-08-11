@@ -12,37 +12,53 @@ remains as an offline fallback behind the identical interface, and cloud models
 
 > **The model is a component of Sable, not Sable itself.**
 
-**Current phase:** local intelligence (Ollama · Qwen2.5) + self-evolving memory
-+ a portable ownership model. Sable's Creator/Owner is established at first-run
-via a trusted **initialization ceremony** with a cryptographic owner identity —
-never hard-coded, never tied to the developer or AI used to build it. See
-[docs/OWNERSHIP.md](docs/OWNERSHIP.md), [docs/SECURITY.md](docs/SECURITY.md),
-and [docs/DEVELOPER_HANDOFF.md](docs/DEVELOPER_HANDOFF.md).
+**Where it is now:** a local, private, self-evolving assistant. It runs on an
+on-device model (Ollama), **monitors and repairs its own code**, remembers you
+semantically, answers from your own documents (RAG), can see your screen, talks
+and listens hands-free, and operates under an explicit **core-values
+constitution** it cannot rewrite without you. Its Creator/Owner is established at
+first-run via a cryptographic **initialization ceremony** — never hard-coded,
+never tied to the developer or AI used to build it. See
+[docs/VALUES.md](docs/VALUES.md), [docs/EVOLUTION.md](docs/EVOLUTION.md),
+[docs/OWNERSHIP.md](docs/OWNERSHIP.md), and [docs/HORIZON.md](docs/HORIZON.md).
 
 ---
 
 ## Current capabilities
 
-- Launch a polished, native desktop window (Electron) — an AI *command center*,
-  not a website in a box.
-- **Real local intelligence** via Ollama (Qwen2.5 by default), auto-detected on
-  startup, with **live token streaming** into the chat.
-- **Self-evolving memory** — a background reflection loop learns durable facts
-  about you and recalls them across conversations; view / forget / wipe them in
-  Settings.
-- **Owner identity & provenance** — a first-run ceremony establishes the
-  Creator and a cryptographic Owner key (encrypted at rest). Sable knows its
-  creator on every turn, independent of learned memory; privileged actions
-  require an authenticated owner session.
-- Create, switch, search, rename, and delete conversations.
-- Live **System panel**: core state, model/provider, memory (incl. facts
-  learned), tools, agents, uptime, and a real-time **activity stream**.
-- Clear **DEMO / OFFLINE / CONNECTED** state indication.
-- Working **tool system** with a real permission gate (`system_status` tool).
-- **Settings** to switch providers (Ollama / Mock / Anthropic / OpenAI / Local).
-- Graceful error handling — a provider failure never crashes Sable; it stays up
-  and shows an OFFLINE state.
-- A mock/demo provider as a zero-dependency offline fallback.
+**Intelligence & memory**
+- **Real local intelligence** via Ollama, auto-detected on startup, with live
+  token streaming and resilient, retrying model calls.
+- **Semantic, self-evolving memory** — a background loop learns durable facts
+  about you; recall finds them by *meaning*, reinforces repeated facts, updates
+  beliefs when you correct them, and fades one-off events faster than durable
+  facts. All private, on-device.
+- **RAG** — ingest your own documents (paste or file); Sable answers from them
+  with citations, entirely on-device.
+- **Vision** — capture your screen and ask about it (with a multimodal model).
+- **Voice** — hands-free local speech-to-text + text-to-speech with echo-robust
+  barge-in.
+
+**Self-evolution (the Forge)**
+- **Continuous self-monitoring** (the Sentinel) runs Sable's own checks 24/7,
+  change-aware, and flags regressions.
+- **Full-auto self-repair** — on a regression it diagnoses, fixes on an isolated
+  branch, validates through a rigor gauntlet (typecheck + tests ×2 + build), and
+  deploys with auto-rollback. Owner-gated, reversible, audited, remembers past
+  fixes. Never touches uncommitted human work.
+- Governed by a **Constitution**: permissions, identity, privacy, egress, and its
+  own core values are protected — Sable cannot rewrite them without the owner.
+
+**Product**
+- **Core-values constitution** (JARVIS/FRIDAY/EDITH-inspired) in the persona —
+  capable autonomy *with judgment*; willing to disagree with you when right.
+- Command palette (Ctrl/Cmd+K), rich chat rendering (code blocks + copy),
+  cross-conversation search, scheduled/recurring tasks, live metrics, background
+  notifications, full data export, owner recovery.
+- **Cryptographic owner identity** established at first-run; privileged actions
+  require an authenticated owner session; categorized, friendly error handling.
+- Provider-agnostic (Ollama / Mock / Anthropic / OpenAI / Local) — swappable by
+  config, never a rewrite.
 
 ## Technology stack
 
@@ -53,7 +69,8 @@ and [docs/DEVELOPER_HANDOFF.md](docs/DEVELOPER_HANDOFF.md).
 | Build            | **Vite 5** + `vite-plugin-electron`                |
 | Intelligence     | **`@sable/core`** — pure TypeScript, zero UI deps  |
 | Validation       | **Zod** runtime schemas                            |
-| Tests            | **Vitest** (28 tests over the core)                |
+| Embeddings       | Local **Ollama** (`nomic-embed-text`) — semantic memory + RAG |
+| Tests            | **Vitest** (236 tests + a real-git integration suite) |
 | Monorepo         | **npm workspaces**                                 |
 
 > **Why Electron, not Tauri?** The build directive preferred Tauri. Tauri
