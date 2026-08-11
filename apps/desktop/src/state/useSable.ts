@@ -392,10 +392,37 @@ export function useSable() {
     return true;
   }, []);
 
-  // Restore ownership from a backup file (fresh install only). Re-seats the
-  // owner record; the owner must still verify with their credential afterward.
+  // Full data backup — identity + conversations + Aeon/long-term memory + prefs +
+  // profiles + voice — in one versioned file. Encrypted key inside, no plaintext
+  // secret (same guarantee as the identity backup).
+  const backupAll = useCallback(async () => {
+    const bundle = await sable.exportBackup();
+    if (!bundle || bundle.keyCount === 0) return false;
+    const stamp = new Date().toISOString().slice(0, 10);
+    const blob = new Blob([JSON.stringify(bundle, null, 2)], { type: "application/json" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = `sable-full-backup-${stamp}.json`;
+    a.click();
+    URL.revokeObjectURL(url);
+    return true;
+  }, []);
+
+  // Restore from a backup file (fresh install only). Routes automatically: a full
+  // backup rehydrates everything (and reloads so all subsystems re-read the store);
+  // an identity-only backup re-seats just the owner record. Either way the owner
+  // must still verify with their credential afterward.
   const restoreIdentity = useCallback(
     async (raw: unknown) => {
+      if (raw && typeof raw === "object" && (raw as { format?: string }).format === "sable-full-backup") {
+        const res = await sable.importBackup(raw);
+        if (!res.ok) return false;
+        await refreshIdentity();
+        // Aeon snapshot + memory only rehydrate on a fresh SableCore — reload shortly.
+        setTimeout(() => window.location.reload(), 500);
+        return true;
+      }
       const ok = await sable.importIdentity(raw);
       await refreshIdentity();
       return ok;
@@ -980,6 +1007,7 @@ export function useSable() {
     lockOwner,
     recoverOwner,
     backupIdentity,
+    backupAll,
     restoreIdentity,
     refreshIdentity,
     pendingPermission,

@@ -72,6 +72,33 @@ import { IdentityManager, type IdentitySummary, type InitializeInput } from "./i
 
 export const SABLE_VERSION = "0.1.0";
 
+/**
+ * A full, versioned Sable data backup — the whole namespace in one envelope.
+ * The identity inside keeps its encrypted key (no plaintext secret), so the file
+ * is a keystore, not a credential.
+ */
+export interface SableBackup {
+  format: "sable-full-backup";
+  version: number;
+  exportedAt: string;
+  keyCount: number;
+  ownerFingerprint?: string;
+  data: Record<string, unknown>;
+}
+
+/** Structural guard for an imported full backup — rejects malformed/foreign JSON. */
+function isSableBackup(v: unknown): v is SableBackup {
+  if (!v || typeof v !== "object") return false;
+  const b = v as Partial<SableBackup>;
+  return (
+    b.format === "sable-full-backup" &&
+    typeof b.version === "number" &&
+    !!b.data &&
+    typeof b.data === "object" &&
+    !Array.isArray(b.data)
+  );
+}
+
 export interface SableCoreOptions {
   storage?: StorageAdapter;
   config?: Partial<SableConfig>;
@@ -113,6 +140,7 @@ export class SableCore {
   private readonly permissions: PermissionManager;
   private readonly providers = new ProviderRegistry();
   private readonly memory: MemorySystem;
+  private readonly storage: StorageAdapter;
   private readonly tools: ToolRegistry;
   private readonly agents = new AgentRegistry();
   private readonly context: ContextManager;
@@ -164,6 +192,7 @@ export class SableCore {
     this.config = resolveConfig(options.config, options.env ?? {});
 
     const storage = options.storage ?? new MemoryStorageAdapter();
+    this.storage = storage;
     this.netProvider = options.net;
     this.permissions = new PermissionManager(this.events, options.permissionBroker);
     this.memory = new MemorySystem(storage);
@@ -901,6 +930,74 @@ export class SableCore {
       this.refreshState();
     }
     return ok;
+  }
+
+  /**
+   * Full data backup: identity + conversations + long-term/Aeon memory + prefs +
+   * profiles + voice — everything under Sable's namespace, in one versioned
+   * envelope. Like {@link exportIdentity}, the private key inside stays encrypted;
+   * the backup carries NO plaintext secret. Machine-local ephemera (start-failure
+   * counters, window placement) live outside the namespace and are excluded, so a
+   * restore never drags one machine's quirks onto another.
+   */
+  async exportBackup(): Promise<SableBackup> {
+    const keys = await this.storage.keys();
+    const data: Record<string, unknown> = {};
+    for (const k of keys) {
+      const v = await this.storage.get(k);
+      if (v !== undefined) data[k] = v;
+    }
+    const fingerprint = (await this.identity.exportState() as { owner?: { fingerprint?: string } } | null)?.owner?.fingerprint;
+    return {
+      format: "sable-full-backup",
+      version: 1,
+      exportedAt: new Date().toISOString(),
+      keyCount: Object.keys(data).length,
+      ...(fingerprint ? { ownerFingerprint: fingerprint } : {}),
+      data,
+    };
+  }
+
+  /**
+   * Restore a full backup onto a FRESH install. Mirrors {@link importIdentity}'s
+   * safety rule: refused when an owner already exists here, so a live install is
+   * never silently overwritten. Writes every key, then re-seats the in-memory
+   * identity/profile state. Grants NO session — the owner still verifies with
+   * their credential afterward. Caller should reload the app so all subsystems
+   * re-read the restored store.
+   */
+  async importBackup(raw: unknown): Promise<{ ok: boolean; reason?: string }> {
+    if (!isSableBackup(raw)) return { ok: false, reason: "Not a valid Sable backup file." };
+    if (raw.version > 1) return { ok: false, reason: "This backup was made by a newer version of Sable." };
+    if (await this.identity.isInitialized()) {
+      return { ok: false, reason: "An owner already exists on this install. Restore only works on a fresh or reset install." };
+    }
+    try {
+      // Identity goes through importState so it is shape-validated AND the
+      // manager's cache is seated (a raw storage.set would leave the cache stale).
+      const idState = (raw.data as Record<string, unknown>)["identity:state"];
+      if (idState !== undefined) {
+        const idOk = await this.identity.importState(idState);
+        if (!idOk) return { ok: false, reason: "The identity inside this backup was rejected." };
+      }
+      for (const [k, v] of Object.entries(raw.data)) {
+        if (k === "identity:state") continue; // already restored via importState
+        await this.storage.set(k, v);
+      }
+    } catch (e) {
+      this.logger.error("sable.import_backup_failed", { error: String(e) });
+      return { ok: false, reason: "Failed to write the backup to storage." };
+    }
+    // Re-seat identity-derived in-memory state (profiles, bio) from the restored
+    // store. Full subsystem rehydration (Aeon snapshot, memory) happens when the
+    // caller reloads the app and a fresh SableCore re-runs init() over the store.
+    this.creatorName = await this.identity.creatorName();
+    if (this.creatorName) await this.profiles.syncOwner(this.creatorName);
+    await this.refreshActiveProfile();
+    this.publicBio = await this.getPublicBio();
+    this.refreshState();
+    this.logger.info("sable.backup_restored", { keys: Object.keys(raw.data).length });
+    return { ok: true };
   }
 
   // --- Profiles (multi-user) ---

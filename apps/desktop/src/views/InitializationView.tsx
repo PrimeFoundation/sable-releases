@@ -30,9 +30,9 @@ export function InitializationView({ onComplete, onRestore, onEnter }: Props) {
         setError("That file isn't a valid Sable identity backup, or an owner already exists on this device.");
         return;
       }
-      setRestoredName(raw?.owner?.displayName ?? "your identity");
+      setRestoredName(raw?.owner?.displayName ?? raw?.data?.["identity:state"]?.owner?.displayName ?? "your identity");
     } catch {
-      setError("Couldn't read that file. Choose the sable-identity-backup-*.json you saved.");
+      setError("Couldn't read that file. Choose the sable-identity-backup-*.json or sable-full-backup-*.json you saved.");
     } finally {
       setBusy(false);
     }

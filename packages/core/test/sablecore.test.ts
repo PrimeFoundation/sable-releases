@@ -38,6 +38,39 @@ describe("SableCore orchestration", () => {
     expect(messages[1]?.role).toBe("assistant");
   });
 
+  it("exports a full backup and restores it onto a fresh install", async () => {
+    // Owner + some data on machine A.
+    const a = fresh();
+    await a.init();
+    await a.initializeOwner({ displayName: "Marcus", credential: "correct-horse-battery" });
+    const conv = await a.createConversation();
+    await a.sendMessage(conv.id, "remember this");
+
+    const bundle = await a.exportBackup();
+    expect(bundle.format).toBe("sable-full-backup");
+    expect(bundle.keyCount).toBeGreaterThan(0);
+    expect(bundle.ownerFingerprint).toBeTruthy();
+    // The backup must NOT contain a plaintext private key — encrypted keystore only.
+    expect(JSON.stringify(bundle)).not.toMatch(/"privateKey"\s*:\s*"[0-9a-f]{16,}"/i);
+
+    // Fresh machine B restores it.
+    const b = fresh();
+    await b.init();
+    expect(await b.isInitialized()).toBe(false);
+    const res = await b.importBackup(bundle);
+    expect(res.ok).toBe(true);
+    expect(await b.isInitialized()).toBe(true);
+
+    // Restoring onto an install that already has an owner is refused.
+    const again = await b.importBackup(bundle);
+    expect(again.ok).toBe(false);
+    expect(again.reason).toMatch(/already exists/i);
+
+    // Junk is rejected structurally.
+    const junk = await fresh().importBackup({ format: "nope" });
+    expect(junk.ok).toBe(false);
+  });
+
   it("emits the expected event sequence for a turn", async () => {
     const sable = fresh();
     await sable.init();

@@ -25,6 +25,7 @@ interface Props {
   onVerifyOwner: (credential: string) => Promise<boolean>;
   onRecoverOwner: (recoveryCode: string, newCredential: string) => Promise<boolean>;
   onBackupIdentity: () => Promise<boolean>;
+  onBackupAll: () => Promise<boolean>;
   onLock: () => void;
   selfModEnabled: boolean | null;
   onToggleSelfMod: (on: boolean) => Promise<void>;
@@ -212,6 +213,7 @@ export function SystemView({
   onVerifyOwner,
   onRecoverOwner,
   onBackupIdentity,
+  onBackupAll,
   onLock,
   selfModEnabled,
   onToggleSelfMod,
@@ -250,7 +252,12 @@ export function SystemView({
   const verified = identity?.ownerVerified ?? false;
   const backup = async () => {
     const ok = await onBackupIdentity();
-    setBackupMsg(ok ? "Backup saved. Keep it somewhere safe — it restores ownership after a wipe or on a new machine." : "No identity to back up yet.");
+    setBackupMsg(ok ? "Identity backup saved. Keep it somewhere safe — it restores ownership after a wipe or on a new machine." : "No identity to back up yet.");
+    setTimeout(() => setBackupMsg(""), 6000);
+  };
+  const backupFull = async () => {
+    const ok = await onBackupAll();
+    setBackupMsg(ok ? "Full backup saved — identity, conversations, research, and settings. This transplants Sable to a new machine." : "Nothing to back up yet.");
     setTimeout(() => setBackupMsg(""), 6000);
   };
   const [bioDraft, setBioDraft] = useState(publicBio);
@@ -410,7 +417,15 @@ export function SystemView({
                 fresh install (or a new machine) re-seats you as owner, then you confirm with your
                 credential. This is your insurance that ownership can never be permanently lost.
               </p>
-              <button className="btn" onClick={backup}>Back up identity to file</button>
+              <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
+                <button className="btn" onClick={backup}>Back up identity to file</button>
+                <button className="btn" onClick={backupFull}>Full backup (identity + memory)</button>
+              </div>
+              <p className="help" style={{ marginTop: 8 }}>
+                The full backup also carries your conversations, Aeon's accumulated research, preferences,
+                and voice — everything needed to transplant Sable to a new machine. Restore it from the
+                initialization screen on a fresh install.
+              </p>
               {backupMsg && <div className="help" style={{ marginTop: 8, color: "var(--text)" }}>{backupMsg}</div>}
             </div>
           </div>
