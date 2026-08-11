@@ -293,6 +293,13 @@ export async function runCheck(check: string) {
   const script = CHECK_SCRIPTS[check];
   if (!script) throw new Error(`Unknown check: ${check}`);
   const root = repoRoot();
+  // In an INSTALLED build there is no source tree, so source checks (typecheck/
+  // test/build) don't apply. Report a clean SKIP (ok, not a failure) so the
+  // Sentinel keeps monitoring without spamming false "check failing" alarms. When
+  // a real repo IS present (dev), the checks run normally.
+  if (!fs.existsSync(path.join(root, "package.json")) || !fs.existsSync(path.join(root, "packages"))) {
+    return { check, ok: true, exitCode: 0, output: "skipped: no source tree in this build", timedOut: false, durationMs: 0 };
+  }
   const started = performance.now();
   // On Windows npm is a .cmd shim → must run through a shell. Pass the whole
   // command as one string with no args array (avoids Node's DEP0190). Safe

@@ -71,7 +71,7 @@ import type { MemoryEntry, ConversationHit } from "./memory/MemorySystem.js";
 import { conversationToMarkdown, buildDataExport, type DataExport } from "./infrastructure/export.js";
 import { IdentityManager, type IdentitySummary, type InitializeInput } from "./identity/IdentityManager.js";
 
-export const SABLE_VERSION = "0.2.3";
+export const SABLE_VERSION = "0.2.4";
 
 /**
  * A full, versioned Sable data backup — the whole namespace in one envelope.
@@ -525,25 +525,26 @@ export class SableCore {
       /* treat as not ready */
     }
     const vault = this.aeon?.vaultCounts();
-    return {
-      safeMode: this.safeMode,
-      subsystems: {
-        core: { status: this.didInit ? "healthy" : "starting" },
-        intelligence: { status: ready ? "ready" : "degraded", detail: provider.info.label },
-        embeddings: { status: this.embedder ? "ready" : "unavailable", detail: this.embedder ? undefined : "pull nomic-embed-text" },
-        memory: { status: "healthy" },
-        knowledgeVault: {
-          status: this.aeon ? "healthy" : "unavailable",
-          detail: vault ? `${vault.claims} claims · ${vault.sources} sources` : "no embedder",
-        },
-        aeon: {
-          status: this.researchScheduler ? (this.researchScheduler.isEnabled() ? "autonomous" : "idle") : "unavailable",
-          detail: this.aeon ? `${this.aeon.pendingMissions()} queued` : undefined,
-        },
-        forge: { status: this.forge ? "available" : "unavailable" },
-        sentinel: { status: this.sentinel ? "available" : "unavailable" },
+    const subsystems: Record<string, { status: string; detail?: string }> = {
+      core: { status: this.didInit ? "healthy" : "starting" },
+      intelligence: { status: ready ? "ready" : "degraded", detail: provider.info.label },
+      embeddings: { status: this.embedder ? "ready" : "unavailable", detail: this.embedder ? undefined : "pull nomic-embed-text" },
+      memory: { status: "healthy" },
+      knowledgeVault: {
+        status: this.aeon ? "healthy" : "unavailable",
+        detail: vault ? `${vault.claims} claims · ${vault.sources} sources` : "no embedder",
+      },
+      aeon: {
+        status: this.researchScheduler ? (this.researchScheduler.isEnabled() ? "autonomous" : "idle") : "unavailable",
+        detail: this.aeon ? `${this.aeon.pendingMissions()} queued` : undefined,
       },
     };
+    // Self-engineering (Forge/Sentinel) is a DEV capability — it needs the source
+    // repo. In an installed build it's intentionally absent, so we simply don't
+    // list it rather than flagging a red "unavailable" that reads as broken.
+    if (this.forge) subsystems.forge = { status: "available" };
+    if (this.sentinel) subsystems.sentinel = { status: "available" };
+    return { safeMode: this.safeMode, subsystems };
   }
 
   // --- Scheduled & recurring tasks ---
