@@ -66,6 +66,8 @@ export interface ResearchMission {
    * into a folder.
    */
   rootId?: string;
+  /** Set when this mission re-verifies an existing Vault claim (freshness, §11). */
+  verifiesClaimId?: string;
   createdAt: number;
   updatedAt: number;
 }

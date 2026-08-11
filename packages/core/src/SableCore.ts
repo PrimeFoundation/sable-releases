@@ -559,8 +559,8 @@ export class SableCore {
   listResearchReports() {
     return this.aeon?.listReports() ?? [];
   }
-  researchVaultCounts(): { sources: number; claims: number } {
-    return this.aeon?.vaultCounts() ?? { sources: 0, claims: 0 };
+  researchVaultCounts(): { sources: number; claims: number; contradictions: number } {
+    return this.aeon?.vaultCounts() ?? { sources: 0, claims: 0, contradictions: 0 };
   }
   private async persistAeon(): Promise<void> {
     if (this.aeon) await this.memory.remember("aeon:snapshot", this.aeon.snapshot());

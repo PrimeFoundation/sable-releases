@@ -282,8 +282,12 @@ sub-agents, self-development integration.
   follow-up missions auto-generated from reports' open questions (generation-
   capped + deduped), owner master switch. Knowledge-gap detection is the reactive
   half — deferred with the richer intelligence in P4.
-- **P4 — Knowledge intelligence:** contradiction detection, confidence
-  calibration, relationships, freshness + re-verification.
+- **P4 — Knowledge intelligence:** ✅ contradiction detection (model-free polarity
+  first pass → recorded Contradiction, both claims disputed), confidence
+  calibration (same-polarity near-duplicates corroborate: merge sources, raise
+  confidence), freshness horizons per class + re-verification (the scheduler
+  re-checks the stalest claim when the queue is dry — "new information comes out
+  every day"). Relationships/knowledge-graph deferred to P5.
 - **P5 — Deep research:** long-running investigations, specialized research
   sub-agents, literature review, advanced source analysis, knowledge graph.
 - **P6 — Evolutionary:** Aeon + Sable + Vault + the Forge close the loop — research

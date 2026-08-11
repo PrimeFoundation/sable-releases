@@ -1,6 +1,6 @@
 import { describe, it, expect } from "vitest";
 import type { EmbeddingProvider } from "../src/embeddings/EmbeddingProvider.js";
-import { KnowledgeVault, epistemicFor } from "../src/research/KnowledgeVault.js";
+import { KnowledgeVault, epistemicFor, isStale, FRESHNESS_HORIZON_MS } from "../src/research/KnowledgeVault.js";
 import { Aeon } from "../src/research/Aeon.js";
 import { parseSynthesis, classifySource, type ResearchNet, type ResearchModel } from "../src/research/ResearchRunner.js";
 import { defaultBudget } from "../src/research/Mission.js";
@@ -80,9 +80,60 @@ describe("KnowledgeVault", () => {
     const s = v.addSource({ title: "x", type: "primary" });
     await v.addClaim({ statement: "vector memory", sourceIds: [s.id] });
     const restored = new KnowledgeVault(bagEmbedder(), v.snapshot());
-    expect(restored.counts()).toEqual({ sources: 1, claims: 1 });
+    expect(restored.counts()).toEqual({ sources: 1, claims: 1, contradictions: 0 });
     const hits = await restored.query("vector", 1);
     expect(hits.length).toBe(1);
+  });
+});
+
+describe("KnowledgeVault Phase 4 — contradictions, calibration, freshness", () => {
+  // An embedder where identical/near-identical statements embed identically, so
+  // a claim and its negation are near-duplicates the reconciler will compare.
+  function idEmbedder(): EmbeddingProvider {
+    const key = (t: string) => t.toLowerCase().replace(/\bnot \b/g, "").replace(/[^a-z ]/g, "").replace(/\s+/g, " ").trim();
+    const vocab = ["the wasm memory is linear", "electric vehicles reduce emissions"];
+    return {
+      id: "id",
+      async embed(texts) {
+        return texts.map((t) => {
+          const k = key(t);
+          return vocab.map((v) => (k.includes(v) || v.includes(k) ? 1 : 0.001));
+        });
+      },
+    };
+  }
+
+  it("records a contradiction and marks both claims disputed on opposite polarity", async () => {
+    const v = new KnowledgeVault(idEmbedder());
+    const s = v.addSource({ title: "a", type: "journalism" });
+    const a = await v.addClaim({ statement: "The wasm memory is linear", sourceIds: [s.id] });
+    const b = await v.addClaim({ statement: "The wasm memory is not linear", sourceIds: [s.id] });
+    expect(v.getContradictions().length).toBe(1);
+    expect(v.getClaim(a.id)!.epistemic).toBe("disputed");
+    expect(v.getClaim(b.id)!.epistemic).toBe("disputed");
+    expect(v.counts().contradictions).toBe(1);
+  });
+
+  it("corroborates same-polarity near-duplicates: merges sources and raises confidence", async () => {
+    const v = new KnowledgeVault(idEmbedder());
+    const s1 = v.addSource({ title: "a", type: "journalism" }); // 0.6
+    const s2 = v.addSource({ title: "b", type: "official_docs" }); // 0.85
+    const first = await v.addClaim({ statement: "Electric vehicles reduce emissions", sourceIds: [s1.id] });
+    const before = v.getClaim(first.id)!.confidence;
+    await v.addClaim({ statement: "Electric vehicles reduce emissions", sourceIds: [s2.id] });
+    const after = v.getClaim(first.id)!;
+    expect(after.confidence).toBeGreaterThan(before); // calibrated up by corroboration
+    expect(after.sourceIds).toContain(s2.id); // sources merged
+    expect(v.getContradictions().length).toBe(0);
+  });
+
+  it("flags claims stale past their freshness horizon", () => {
+    const base = 1_000_000_000_000;
+    const claim = { freshness: "fast" as const, lastVerified: base } as never;
+    expect(isStale(claim, base + FRESHNESS_HORIZON_MS.fast - 1)).toBe(false);
+    expect(isStale(claim, base + FRESHNESS_HORIZON_MS.fast + 1)).toBe(true);
+    const stat = { freshness: "static" as const, lastVerified: base } as never;
+    expect(isStale(stat, base + 10 * FRESHNESS_HORIZON_MS.slow)).toBe(false);
   });
 });
 
@@ -294,5 +345,24 @@ describe("Aeon Phase 3 scheduler", () => {
     tickClock(200);
     await sched.tick(); // budget (maxPerWindow=2) exhausted → no-op
     expect(sched.status().runsInWindow).toBe(2);
+  });
+
+  it("re-verifies a stale claim when the follow-up queue is dry (Phase 4)", async () => {
+    const aeon = new Aeon({ embedder: bagEmbedder(), net: fakeNet(), model });
+    await aeon.dispatchAndRun({ objective: "o", question: "How does WebAssembly memory work?", depth: 1 });
+    // Drain every queued follow-up so the normal autonomous source is empty.
+    for (let i = 0; i < 20; i++) {
+      const m = aeon.nextAutonomousMission();
+      if (!m) break;
+      await aeon.run(m.id);
+    }
+    expect(aeon.nextAutonomousMission()).toBeUndefined();
+
+    // A clock far past every claim's freshness horizon makes them all stale.
+    const future = Date.now() + 100 * 24 * 3600 * 1000;
+    const sched = new ResearchScheduler({ aeon, isBusy: () => false, cooldownMs: 0, maxPerWindow: 99, windowMs: 1e9, now: () => future });
+    sched.setEnabled(true);
+    await sched.tick(); // queue dry → should enqueue + run a re-verification
+    expect(aeon.listMissions().some((m) => m.verifiesClaimId)).toBe(true);
   });
 });

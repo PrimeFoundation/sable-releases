@@ -24,6 +24,7 @@ export interface DispatchInput {
   constraints?: string;
   generation?: number;
   rootId?: string;
+  verifiesClaimId?: string;
 }
 
 /** Follow-up hops allowed from a seed, and how many per completed mission. */
@@ -93,6 +94,7 @@ export class Aeon {
       findingIds: [],
       contradictionIds: [],
       generation: input.generation ?? 0,
+      verifiesClaimId: input.verifiesClaimId,
       createdAt: now(),
       updatedAt: now(),
     };
@@ -123,6 +125,10 @@ export class Aeon {
       // only RUN when autonomous mode picks them up (or the owner does).
       this.generateFollowups(mission, result.report);
     }
+    // Phase 4: if this was a re-verification, mark the target claim re-checked so
+    // it isn't immediately re-picked (its truth was just reconciled by the new
+    // claims via the Vault's contradiction/corroboration pass).
+    if (mission.verifiesClaimId) this.vault.touchVerified(mission.verifiesClaimId);
     return result.report;
   }
 
@@ -140,6 +146,29 @@ export class Aeon {
    */
   nextAutonomousMission(): ResearchMission | undefined {
     return this.queue.nextRunnable();
+  }
+
+  /**
+   * Phase 4: when the follow-up queue is dry, keep knowledge honest by re-checking
+   * the stalest claim past its freshness horizon — "it never hurts to verify; new
+   * information comes out every day." Returns a queued re-verification mission, or
+   * undefined if nothing is stale (or one is already in flight).
+   */
+  enqueueReverification(atMs: number): ResearchMission | undefined {
+    const claim = this.vault.staleClaims(atMs)[0];
+    if (!claim) return undefined;
+    const already = this.queue
+      .list()
+      .some((m) => m.verifiesClaimId === claim.id && (m.status === "queued" || m.status === "researching"));
+    if (already) return undefined;
+    return this.dispatch({
+      objective: `Re-verify: ${claim.statement}`,
+      question: `Is this still accurate given current information: "${claim.statement}"? What do up-to-date sources say?`,
+      origin: "gap",
+      priority: 2,
+      depth: 1,
+      verifiesClaimId: claim.id,
+    });
   }
 
   /** Enqueue capped, deduped follow-up missions from a report (generation-limited). */
@@ -191,8 +220,11 @@ export class Aeon {
   listReports(): ResearchReport[] {
     return [...this.reports.values()].sort((a, b) => b.createdAt - a.createdAt);
   }
-  vaultCounts(): { sources: number; claims: number } {
+  vaultCounts(): { sources: number; claims: number; contradictions: number } {
     return this.vault.counts();
+  }
+  contradictions() {
+    return this.vault.getContradictions();
   }
   pendingMissions(): number {
     return this.queue.pending();

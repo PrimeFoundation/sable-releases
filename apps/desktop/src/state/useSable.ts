@@ -487,7 +487,7 @@ export function useSable() {
   const [researchOnline, setResearchOnline] = useState(false);
   const [researchMissions, setResearchMissions] = useState<ResearchMission[]>([]);
   const [researchReports, setResearchReports] = useState<ResearchReport[]>([]);
-  const [vaultCounts, setVaultCounts] = useState<{ sources: number; claims: number }>({ sources: 0, claims: 0 });
+  const [vaultCounts, setVaultCounts] = useState<{ sources: number; claims: number; contradictions: number }>({ sources: 0, claims: 0, contradictions: 0 });
   const [researchBusy, setResearchBusy] = useState(false);
   const [researchAutonomous, setResearchAutonomousState] = useState(false);
   const refreshResearch = useCallback(() => {

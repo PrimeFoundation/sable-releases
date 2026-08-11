@@ -77,6 +77,32 @@ export interface Claim {
   createdAt: number;
 }
 
+/** A recorded disagreement between two claims (directive §10). Never silently resolved. */
+export interface Contradiction {
+  id: string;
+  claimA: string;
+  claimB: string;
+  statementA: string;
+  statementB: string;
+  status: "unresolved" | "resolved";
+  detectedAt: number;
+}
+
+const DAY = 24 * 60 * 60 * 1000;
+/** How long a claim of each freshness class stays trusted before re-verification (directive §11). */
+export const FRESHNESS_HORIZON_MS: Record<FreshnessClass, number> = {
+  static: Number.POSITIVE_INFINITY,
+  slow: 180 * DAY,
+  moderate: 60 * DAY,
+  fast: 14 * DAY,
+  volatile: 2 * DAY,
+};
+
+/** A claim is due for re-verification once it's older than its freshness horizon. */
+export function isStale(claim: Claim, atMs: number): boolean {
+  return atMs - claim.lastVerified > FRESHNESS_HORIZON_MS[claim.freshness];
+}
+
 /** A claim returned from a query, with its resolved sources for provenance. */
 export interface VaultHit {
   claim: Claim;
@@ -87,6 +113,7 @@ export interface VaultHit {
 export interface VaultSnapshot {
   sources: Source[];
   claims: Claim[];
+  contradictions?: Contradiction[];
   index: StoredVector<{ claimId: string }>[];
 }
 
@@ -103,12 +130,14 @@ export function epistemicFor(confidence: number, disputed = false): Epistemic {
 export class KnowledgeVault {
   private readonly sources = new Map<string, Source>();
   private readonly claims = new Map<string, Claim>();
+  private readonly contradictions = new Map<string, Contradiction>();
   private readonly index: SemanticIndex<{ claimId: string }>;
 
   constructor(embedder: EmbeddingProvider, snapshot?: VaultSnapshot) {
     this.index = snapshot?.index ? SemanticIndex.restore(embedder, snapshot.index) : new SemanticIndex(embedder);
     for (const s of snapshot?.sources ?? []) this.sources.set(s.id, s);
     for (const c of snapshot?.claims ?? []) this.claims.set(c.id, c);
+    for (const c of snapshot?.contradictions ?? []) this.contradictions.set(c.id, c);
   }
 
   /** Register a source, scoring its authority from its type. */
@@ -159,10 +188,50 @@ export class KnowledgeVault {
     // won't be semantically queryable until re-indexed. Research still delivers.
     try {
       await this.index.add(claim.id, claim.statement, { claimId: claim.id });
+      await this.reconcile(claim);
     } catch {
-      /* claim retained un-indexed */
+      /* claim retained un-indexed / unreconciled */
     }
     return claim;
+  }
+
+  /**
+   * Reconcile a new claim against the closest existing one (directive §10, model-
+   * free first pass): near-duplicate + opposite polarity ⇒ a recorded
+   * CONTRADICTION (both marked disputed, confidence damped, never silently
+   * chosen); near-duplicate + same polarity ⇒ CORROBORATION (merge sources, nudge
+   * confidence up, refresh lastVerified — this is confidence calibration).
+   */
+  private async reconcile(claim: Claim): Promise<void> {
+    const hits = await this.index.search(claim.statement, 3, 0.82);
+    for (const h of hits) {
+      if (h.payload.claimId === claim.id) continue;
+      const other = this.claims.get(h.payload.claimId);
+      if (!other) continue;
+      if (polarityDiffers(claim.statement, other.statement)) {
+        const c: Contradiction = {
+          id: createId("ctr"),
+          claimA: claim.id,
+          claimB: other.id,
+          statementA: claim.statement,
+          statementB: other.statement,
+          status: "unresolved",
+          detectedAt: now(),
+        };
+        this.contradictions.set(c.id, c);
+        for (const cl of [claim, other]) {
+          cl.epistemic = "disputed";
+          cl.confidence = Math.min(cl.confidence, 0.5);
+        }
+      } else {
+        const merged = new Set([...other.sourceIds, ...claim.sourceIds]);
+        other.sourceIds = [...merged];
+        other.confidence = Math.min(0.99, other.confidence + 0.05);
+        other.epistemic = epistemicFor(other.confidence);
+        other.lastVerified = now();
+      }
+      break; // reconcile only against the single closest match
+    }
   }
 
   /** Confidence from cited sources: best source quality, nudged up by corroboration. */
@@ -201,12 +270,35 @@ export class KnowledgeVault {
   getClaim(id: string): Claim | undefined {
     return this.claims.get(id);
   }
-  counts(): { sources: number; claims: number } {
-    return { sources: this.sources.size, claims: this.claims.size };
+  getContradictions(): Contradiction[] {
+    return [...this.contradictions.values()];
+  }
+  /** Claims past their freshness horizon, stalest first — the re-verification queue. */
+  staleClaims(atMs: number): Claim[] {
+    return [...this.claims.values()].filter((c) => isStale(c, atMs)).sort((a, b) => a.lastVerified - b.lastVerified);
+  }
+  /** Mark a claim re-checked now (called after a re-verification mission runs). */
+  touchVerified(id: string): void {
+    const c = this.claims.get(id);
+    if (c) c.lastVerified = now();
+  }
+  counts(): { sources: number; claims: number; contradictions: number } {
+    return { sources: this.sources.size, claims: this.claims.size, contradictions: this.contradictions.size };
   }
   snapshot(): VaultSnapshot {
-    return { sources: [...this.sources.values()], claims: [...this.claims.values()], index: this.index.snapshot() };
+    return {
+      sources: [...this.sources.values()],
+      claims: [...this.claims.values()],
+      contradictions: [...this.contradictions.values()],
+      index: this.index.snapshot(),
+    };
   }
+}
+
+/** Cheap polarity check for the contradiction first pass — does one statement negate where the other affirms? */
+const NEGATION = /\b(not|no|never|none|isn't|aren't|wasn't|weren't|doesn't|don't|didn't|cannot|can't|won't|false|incorrect|untrue|fails?)\b/i;
+function polarityDiffers(a: string, b: string): boolean {
+  return NEGATION.test(a) !== NEGATION.test(b);
 }
 
 /** Autonomous research may not assert trusted/integrated belief (directive §21). */

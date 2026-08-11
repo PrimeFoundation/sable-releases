@@ -92,8 +92,10 @@ export class ResearchScheduler {
     if (nowMs - this.lastRunAt < this.cooldownMs) return; // duty-cycle
     this.prune();
     if (this.runs.length >= this.maxPerWindow) return; // budget exhausted
-    const mission = this.o.aeon.nextAutonomousMission();
-    if (!mission) return; // nothing valuable → sleep
+    // Prefer queued follow-ups; when the queue is dry, re-verify the stalest
+    // claim (Phase 4 freshness) rather than sitting idle. Nothing to do → sleep.
+    const mission = this.o.aeon.nextAutonomousMission() ?? this.o.aeon.enqueueReverification(nowMs);
+    if (!mission) return;
 
     this.running = true;
     this.lastRunAt = nowMs;

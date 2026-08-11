@@ -6,7 +6,7 @@ interface Props {
   online: boolean;
   missions: ResearchMission[];
   reports: ResearchReport[];
-  vault: { sources: number; claims: number };
+  vault: { sources: number; claims: number; contradictions: number };
   busy: boolean;
   autonomous: boolean;
   onSetAutonomous: (on: boolean) => Promise<void>;
@@ -66,6 +66,7 @@ export function ResearchView({ available, online, missions, reports, vault, busy
         <span className="title">Aeon</span>
         <span className="pill" title="Aeon's Knowledge Vault">
           {vault.claims} claims · {vault.sources} sources
+          {vault.contradictions > 0 ? ` · ${vault.contradictions} contradiction${vault.contradictions === 1 ? "" : "s"}` : ""}
         </span>
         {!online && <span className="pill" style={{ color: "var(--crimson-bright)" }}>offline — web research unavailable</span>}
       </header>
