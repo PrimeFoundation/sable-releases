@@ -70,6 +70,13 @@ export { SemanticIndex } from "./embeddings/SemanticIndex.js";
 export { OllamaEmbeddingProvider } from "./embeddings/OllamaEmbeddingProvider.js";
 export type { OllamaEmbeddingOptions, FetchLike } from "./embeddings/OllamaEmbeddingProvider.js";
 
+// RAG — ground answers in the user's own documents (same engine, doc payloads).
+export { chunkText } from "./rag/chunk.js";
+export type { Chunk, ChunkOptions } from "./rag/chunk.js";
+export { KnowledgeBase } from "./rag/KnowledgeBase.js";
+export type { ChunkRef, Passage } from "./rag/KnowledgeBase.js";
+export { SearchKnowledgeTool } from "./rag/tools.js";
+
 export { ToolRegistry } from "./tools/ToolRegistry.js";
 export { SystemStatusTool } from "./tools/SystemStatusTool.js";
 export { CurrentTimeTool, CalculatorTool, SaveNoteTool } from "./tools/builtins.js";

@@ -42,6 +42,9 @@ import {
 import type { ForgeProvider } from "./forge/Forge.js";
 import type { SelfModifyProvider } from "./forge/SelfModifier.js";
 import type { EmbeddingProvider } from "./embeddings/EmbeddingProvider.js";
+import { KnowledgeBase, type ChunkRef } from "./rag/KnowledgeBase.js";
+import { SearchKnowledgeTool } from "./rag/tools.js";
+import type { StoredVector } from "./embeddings/VectorStore.js";
 import { SelfModifyTool } from "./forge/selfModifyTool.js";
 import { Sentinel, type SentinelStatus, type DetectedIssue } from "./forge/Sentinel.js";
 import { AutoRepair } from "./forge/AutoRepair.js";
@@ -109,6 +112,8 @@ export class SableCore {
   private creatorName: string | undefined;
   private readonly selfModify?: SelfModifyProvider;
   private readonly forge?: ForgeProvider;
+  private embedder?: EmbeddingProvider;
+  private knowledge?: KnowledgeBase;
   private sentinel?: Sentinel;
   private autoRepair?: AutoRepair;
   private autoRepairEnabled = false;
@@ -128,7 +133,10 @@ export class SableCore {
     const storage = options.storage ?? new MemoryStorageAdapter();
     this.permissions = new PermissionManager(this.events, options.permissionBroker);
     this.memory = new MemorySystem(storage);
-    if (options.embedder) this.memory.setEmbedder(options.embedder);
+    if (options.embedder) {
+      this.embedder = options.embedder;
+      this.memory.setEmbedder(options.embedder);
+    }
     this.identity = new IdentityManager(storage, this.events, this.logger);
     this.profiles = new ProfileManager(storage, this.events);
     this.tools = new ToolRegistry(this.events, this.permissions);
@@ -256,6 +264,13 @@ export class SableCore {
     if (this.creatorName) await this.profiles.syncOwner(this.creatorName);
     await this.refreshActiveProfile();
     this.publicBio = await this.getPublicBio();
+    // Knowledge base (RAG): restore the indexed documents and expose the search
+    // tool. Only when an embedder is present (semantic index requires vectors).
+    if (this.embedder) {
+      const snapshot = (await this.memory.recall("kb:snapshot")) as StoredVector<ChunkRef>[] | undefined;
+      this.knowledge = new KnowledgeBase(this.embedder, snapshot);
+      this.tools.register(new SearchKnowledgeTool(this.knowledge));
+    }
     await this.autodetectProvider();
     // Resume continuous self-monitoring + full-auto repair if the owner had them on.
     this.autoRepairEnabled = await this.memory.getPref("autoRepairEnabled", false);
@@ -263,6 +278,32 @@ export class SableCore {
       this.startSentinel();
     }
     this.refreshState();
+  }
+
+  // --- Knowledge base (RAG) ---
+  /** True when documents can be ingested/searched (an embedder is configured). */
+  knowledgeAvailable(): boolean {
+    return this.knowledge !== undefined;
+  }
+  /** Ingest a document into the knowledge base; persisted. Returns chunk count. */
+  async ingestDocument(docId: string, text: string, meta?: { source?: string }): Promise<number> {
+    if (!this.knowledge) throw new Error("Knowledge base is unavailable (no embedder configured).");
+    const chunks = await this.knowledge.ingest(docId, text, meta);
+    await this.memory.remember("kb:snapshot", this.knowledge.snapshot());
+    this.logger.info("knowledge.ingested", { docId, chunks });
+    this.refreshState();
+    return chunks;
+  }
+  /** Remove a document from the knowledge base; persisted. */
+  async removeDocument(docId: string): Promise<number> {
+    if (!this.knowledge) return 0;
+    const removed = this.knowledge.removeDoc(docId);
+    await this.memory.remember("kb:snapshot", this.knowledge.snapshot());
+    this.refreshState();
+    return removed;
+  }
+  knowledgeDocs(): string[] {
+    return this.knowledge?.docIds() ?? [];
   }
 
   // --- The Sentinel: continuous self-monitoring ---

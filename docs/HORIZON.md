@@ -80,7 +80,7 @@ Status legend: ✅ done · ◐ partial · ▶ next · ○ planned
 60. ○ Opportunity identification
 
 ## G · Knowledge & retrieval
-61. ○ Local document ingestion + RAG
+61. ◐ Local RAG — chunk + KnowledgeBase + search_knowledge tool, persisted (UI next)
 62. ◐ Web search with citations
 63. ○ Personal knowledge base
 64. ○ Fact-checking / source verification
