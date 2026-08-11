@@ -10,6 +10,9 @@ out/
 release/
 build/
 *.tsbuildinfo
+# ...but the desktop packaging resources (app icon + its generator) ARE source.
+!apps/desktop/build/
+!apps/desktop/build/**
 
 # Environment & secrets — NEVER commit these
 .env
