@@ -33,7 +33,7 @@ export interface OrchestratorDeps {
 export class Orchestrator {
   constructor(private readonly d: OrchestratorDeps) {}
 
-  async runTurn(conversationId: string, text: string, signal?: AbortSignal): Promise<Message> {
+  async runTurn(conversationId: string, text: string, signal?: AbortSignal, images?: string[]): Promise<Message> {
     const traceId = createId("trace");
     const label = text.replace(/\s+/g, " ").trim().slice(0, 60) || "Task";
     const task = this.d.tasks.create(label, traceId);
@@ -50,6 +50,16 @@ export class Orchestrator {
 
     try {
       const request = await this.d.context.build(conversationId, traceId);
+      // Attach any images to the current user turn so a multimodal model can see
+      // them (e.g. a screenshot). The last user message is this turn's message.
+      if (images?.length) {
+        for (let i = request.messages.length - 1; i >= 0; i--) {
+          if (request.messages[i]!.role === "user") {
+            request.messages[i] = { ...request.messages[i]!, images };
+            break;
+          }
+        }
+      }
       this.d.events.emit("MEMORY_RETRIEVED", { count: request.messages.length }, traceId);
 
       // Pull in any relevant skills/personas and inject their instructions.

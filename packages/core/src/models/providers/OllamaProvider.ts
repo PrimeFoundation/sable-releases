@@ -48,10 +48,16 @@ export class OllamaProvider implements ModelProvider {
     return this.model;
   }
 
-  /** Probe the Ollama server and confirm the configured model is installed. */
+  /** Probe the Ollama server and confirm the configured model is installed.
+   *  Bounded by a timeout so a busy Ollama (e.g. pulling a model) can never hang
+   *  startup — the caller treats a timeout as "not ready" and moves on. */
   async checkHealth(signal?: AbortSignal): Promise<{ up: boolean; hasModel: boolean; models: string[] }> {
+    const ctrl = new AbortController();
+    const timer = setTimeout(() => ctrl.abort(), 4000);
+    const onAbort = () => ctrl.abort();
+    signal?.addEventListener("abort", onAbort);
     try {
-      const res = await fetch(`${this.endpoint}/api/tags`, { signal });
+      const res = await fetch(`${this.endpoint}/api/tags`, { signal: ctrl.signal });
       if (!res.ok) {
         this.lastHealthy = false;
         return { up: false, hasModel: false, models: [] };
@@ -64,6 +70,9 @@ export class OllamaProvider implements ModelProvider {
     } catch {
       this.lastHealthy = false;
       return { up: false, hasModel: false, models: [] };
+    } finally {
+      clearTimeout(timer);
+      signal?.removeEventListener("abort", onAbort);
     }
   }
 

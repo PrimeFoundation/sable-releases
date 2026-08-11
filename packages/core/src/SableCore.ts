@@ -264,18 +264,32 @@ export class SableCore {
     if (this.creatorName) await this.profiles.syncOwner(this.creatorName);
     await this.refreshActiveProfile();
     this.publicBio = await this.getPublicBio();
-    // Knowledge base (RAG): restore the indexed documents and expose the search
-    // tool. Only when an embedder is present (semantic index requires vectors).
-    if (this.embedder) {
-      const snapshot = (await this.memory.recall("kb:snapshot")) as StoredVector<ChunkRef>[] | undefined;
-      this.knowledge = new KnowledgeBase(this.embedder, snapshot);
-      this.tools.register(new SearchKnowledgeTool(this.knowledge));
+    // Everything below is optional-at-startup: no probe, index restore, or
+    // monitor resume may ever block or fail the app becoming ready. Each is
+    // isolated so a slow Ollama or a bad snapshot degrades a feature, not launch.
+    try {
+      // Knowledge base (RAG): restore indexed docs + expose the search tool.
+      if (this.embedder) {
+        const snapshot = (await this.memory.recall("kb:snapshot")) as StoredVector<ChunkRef>[] | undefined;
+        this.knowledge = new KnowledgeBase(this.embedder, snapshot);
+        this.tools.register(new SearchKnowledgeTool(this.knowledge));
+      }
+    } catch (e) {
+      this.logger.warn("sable.kb_restore_failed", { error: String(e) });
     }
-    await this.autodetectProvider();
-    // Resume continuous self-monitoring + full-auto repair if the owner had them on.
-    this.autoRepairEnabled = await this.memory.getPref("autoRepairEnabled", false);
-    if (this.sentinel && (await this.memory.getPref("sentinelEnabled", false))) {
-      this.startSentinel();
+    try {
+      await this.autodetectProvider();
+    } catch (e) {
+      this.logger.warn("sable.autodetect_failed", { error: String(e) });
+    }
+    try {
+      // Resume continuous self-monitoring + full-auto repair if the owner had them on.
+      this.autoRepairEnabled = await this.memory.getPref("autoRepairEnabled", false);
+      if (this.sentinel && (await this.memory.getPref("sentinelEnabled", false))) {
+        this.startSentinel();
+      }
+    } catch (e) {
+      this.logger.warn("sable.sentinel_resume_failed", { error: String(e) });
     }
     this.refreshState();
   }
@@ -588,12 +602,17 @@ export class SableCore {
   }
 
   /** Send a user message and get Sable's reply. Never throws to the caller. */
-  async sendMessage(conversationId: string, text: string, signal?: AbortSignal): Promise<Message> {
+  async sendMessage(
+    conversationId: string,
+    text: string,
+    signal?: AbortSignal,
+    images?: string[],
+  ): Promise<Message> {
     // Owner admin commands are handled in-core and never reach the model.
     const admin = parseAdminCommand(text);
     if (admin.isAdmin) return this.handleAdmin(conversationId, text, admin);
 
-    const reply = await this.orchestrator.runTurn(conversationId, text, signal);
+    const reply = await this.orchestrator.runTurn(conversationId, text, signal, images);
     this.refreshState();
     // Learn from the exchange (scoped to the active profile) without blocking.
     if (this.learnEnabled && !reply.metadata?.error) {
