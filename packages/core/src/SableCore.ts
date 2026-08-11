@@ -21,6 +21,7 @@ import { ProfileManager, OWNER_PROFILE_ID, type Profile } from "./profiles/Profi
 import { Role } from "./identity/IdentityManager.js";
 import type { ActiveProfileInfo } from "./context/ContextManager.js";
 import { MemoryStorageAdapter, type StorageAdapter } from "./infrastructure/storage/StorageAdapter.js";
+import { runMigrations, SCHEMA_VERSION, type MigrationResult } from "./infrastructure/storage/migrations.js";
 import { ToolRegistry } from "./tools/ToolRegistry.js";
 import { SystemStatusTool } from "./tools/SystemStatusTool.js";
 import { CurrentTimeTool, CalculatorTool, SaveNoteTool } from "./tools/builtins.js";
@@ -141,6 +142,7 @@ export class SableCore {
   private readonly providers = new ProviderRegistry();
   private readonly memory: MemorySystem;
   private readonly storage: StorageAdapter;
+  private schemaState: MigrationResult = { from: SCHEMA_VERSION, to: SCHEMA_VERSION, applied: [], ahead: false };
   private readonly tools: ToolRegistry;
   private readonly agents = new AgentRegistry();
   private readonly context: ContextManager;
@@ -362,7 +364,21 @@ export class SableCore {
     // scheduler bound to a discarded Aeon while the UI reads a newer one).
     if (this.didInit) return;
     this.didInit = true;
-    this.logger.info("sable.startup", { version: SABLE_VERSION, provider: this.config.provider });
+    this.logger.info("sable.startup", { version: SABLE_VERSION, schema: SCHEMA_VERSION, provider: this.config.provider });
+    // Data-schema migrations run FIRST, before any subsystem reads the store, so
+    // everyone sees data in the current shape. Fail-closed: a throwing migration
+    // leaves the recorded version untouched and is retried next launch rather than
+    // committing a half-migration. A store written by a newer app is left as-is.
+    try {
+      this.schemaState = await runMigrations(this.storage, (lvl, msg, meta) => this.logger[lvl](msg, meta));
+      if (this.schemaState.ahead) {
+        this.logger.warn("sable.data_from_newer_version", { stored: this.schemaState.from, supported: SCHEMA_VERSION });
+      }
+    } catch (e) {
+      // Do not block launch on a migration failure — degrade, log, and keep the
+      // old data intact. The owner can retry (or restore a backup).
+      this.logger.error("sable.migration_failed", { error: String(e) });
+    }
     // Load the established creator (if initialized) so the persona knows its
     // provenance. Never hard-coded — comes from the encrypted identity store.
     this.creatorName = await this.identity.creatorName();
@@ -887,6 +903,21 @@ export class SableCore {
   // ---- Identity & ownership (see docs/OWNERSHIP.md) ----
   isInitialized(): Promise<boolean> {
     return this.identity.isInitialized();
+  }
+
+  /**
+   * Version surface for the update system: the app (code) version and the on-disk
+   * data-schema version are independent lines. `dataAheadOfApp` flags the danger
+   * case — a store written by a newer app than this binary — which the host uses
+   * to refuse a data-losing downgrade.
+   */
+  versionInfo(): { app: string; schema: number; schemaApplied: number[]; dataAheadOfApp: boolean } {
+    return {
+      app: SABLE_VERSION,
+      schema: SCHEMA_VERSION,
+      schemaApplied: this.schemaState.applied,
+      dataAheadOfApp: this.schemaState.ahead,
+    };
   }
   async initializeOwner(input: InitializeInput): Promise<{ recoveryCode: string }> {
     const result = await this.identity.initialize(input);

@@ -72,6 +72,7 @@
       "uninstallerIcon": "build/icon.ico",
       "uninstallDisplayName": "Sable",
       "deleteAppDataOnUninstall": false
-    }
+    },
+    "publish": null
   }
 }

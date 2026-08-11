@@ -38,6 +38,17 @@ describe("SableCore orchestration", () => {
     expect(messages[1]?.role).toBe("assistant");
   });
 
+  it("runs data-schema migrations on init and stamps the version", async () => {
+    const storage = new MemoryStorageAdapter();
+    const sable = new SableCore({ storage, logSinks: [], autoDetectProvider: false });
+    await sable.init();
+    const v = sable.versionInfo();
+    expect(v.schema).toBeGreaterThanOrEqual(1);
+    expect(v.dataAheadOfApp).toBe(false);
+    // The runner stamped the store so the next launch is a no-op.
+    expect(await storage.get("meta:schemaVersion")).toBe(v.schema);
+  });
+
   it("exports a full backup and restores it onto a fresh install", async () => {
     // Owner + some data on machine A.
     const a = fresh();

@@ -2,7 +2,9 @@
 export * from "@sable/shared";
 
 export { SableCore, SABLE_VERSION } from "./SableCore.js";
-export type { SableCoreOptions } from "./SableCore.js";
+export type { SableCoreOptions, SableBackup } from "./SableCore.js";
+export { runMigrations, SCHEMA_VERSION, SCHEMA_VERSION_KEY, MIGRATIONS } from "./infrastructure/storage/migrations.js";
+export type { Migration, MigrationResult } from "./infrastructure/storage/migrations.js";
 
 export { EventBus } from "./events/EventBus.js";
 export type { EventHandler } from "./events/EventBus.js";

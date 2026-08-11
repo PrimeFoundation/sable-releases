@@ -9,6 +9,7 @@ import { storeGet, storeSet, storeDelete, storeKeys, storePath } from "./store.j
 import { ttsStatus, synthesize } from "./tts.js";
 import { extractPdf } from "./pdf.js";
 import { log, logFilePath, lastLoggedError, closeLog } from "./log.js";
+import { updateStatus, checkForUpdates } from "./update.js";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 
@@ -25,6 +26,37 @@ try {
   console.error("[sable] could not pin userData path", e);
 }
 if (process.platform === "win32") app.setAppUserModelId("ai.sable.desktop");
+
+// --- App/data separation guarantee (update architecture) ---
+// The cardinal rule of updatable software: application files (which an update
+// REPLACES wholesale) and user data (which must SURVIVE every update) live in
+// completely separate trees. The installer writes program files under the install
+// dir; all user data — identity, Vault, memory, backups, config, logs — lives in
+// userData (pinned above to %APPDATA%/@sable/desktop). This computes and verifies
+// that separation so a botched update can never land data inside the install dir
+// where the next update would wipe it.
+function dataIsolation(): {
+  isolated: boolean;
+  userData: string;
+  installDir: string;
+  reason?: string;
+} {
+  const userData = path.resolve(app.getPath("userData"));
+  // The install/app tree an update replaces: packaged → the dir holding the exe
+  // (and asar under resources); dev → the app source root. Any of these being an
+  // ancestor of userData would be unsafe.
+  const installDir = app.isPackaged ? path.dirname(app.getPath("exe")) : path.resolve(app.getAppPath());
+  const roots = [installDir];
+  if (app.isPackaged) roots.push(path.resolve(process.resourcesPath));
+  const ud = userData.toLowerCase();
+  const nested = roots.find((r) => {
+    const base = r.toLowerCase().replace(/[\\/]+$/, "") + path.sep;
+    return ud === r.toLowerCase() || ud.startsWith(base);
+  });
+  return nested
+    ? { isolated: false, userData, installDir, reason: `user data lives inside the install tree (${nested})` }
+    : { isolated: true, userData, installDir };
+}
 
 // Single-instance: clicking Sable again focuses the existing window instead of
 // spawning a duplicate app + duplicate services (Stage 17).
@@ -240,7 +272,20 @@ ipcMain.handle("sable:diagnostics", () => ({
   safeMode: SAFE_MODE,
   startedAt: startedAt,
   uptimeMs: Date.now() - startedAt,
+  dataIsolation: dataIsolation(),
+  update: updateStatus(),
 }));
+
+// --- Update surface (foundation; inert by default) ---
+// Read-only status for the About/Diagnostics screen — always safe to call.
+ipcMain.handle("sable:updateStatus", () => updateStatus());
+// Manual, owner-gated update CHECK. Read-only: reports availability, never
+// downloads or applies. Owner authentication is enforced in the renderer/core
+// before this is invoked; the feature switch + signature check gate it further.
+ipcMain.handle("sable:checkForUpdates", async () => {
+  log("INFO", "manual update check requested");
+  return await checkForUpdates();
+});
 
 // The renderer calls this once it reaches a healthy READY state, clearing the
 // start-failure counter so the NEXT launch is a normal (not safe-mode) start.
@@ -346,6 +391,12 @@ app.on("second-instance", () => {
 
 app.whenReady().then(() => {
   log("INFO", "app ready", { version: app.getVersion(), packaged: app.isPackaged, mode: DEV_SERVER_URL ? "dev" : "prod" });
+  // Verify the app/data separation invariant every launch. This should always be
+  // isolated (userData is pinned outside the install tree); if it ever isn't, that
+  // is a serious data-safety defect an update could turn into data loss — log loud.
+  const iso = dataIsolation();
+  if (iso.isolated) log("INFO", "data isolation OK", { userData: iso.userData, installDir: iso.installDir });
+  else log("ERROR", "DATA ISOLATION VIOLATED", { reason: iso.reason, userData: iso.userData, installDir: iso.installDir });
   // Least privilege: only grant the permissions Sable actually needs (mic for
   // voice); deny everything else the renderer might request.
   session.defaultSession.setPermissionRequestHandler((_wc, permission, cb) => {

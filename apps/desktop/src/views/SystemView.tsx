@@ -43,6 +43,8 @@ interface Props {
   onExportData: () => Promise<void>;
   health: { subsystems: Record<string, { status: string; detail?: string }>; safeMode: boolean };
   onExportDiagnostics: () => Promise<void>;
+  software: { app: string; schema: number; dataAheadOfApp: boolean; update?: Record<string, unknown> };
+  onCheckUpdates: () => Promise<Record<string, unknown> | undefined>;
   voiceEngine: PiperStatus | null;
   voiceSpeaker: number;
   onSetVoiceSpeaker: (n: number) => void;
@@ -231,6 +233,8 @@ export function SystemView({
   onExportData,
   health,
   onExportDiagnostics,
+  software,
+  onCheckUpdates,
   voiceEngine,
   voiceSpeaker,
   onSetVoiceSpeaker,
@@ -259,6 +263,24 @@ export function SystemView({
     const ok = await onBackupAll();
     setBackupMsg(ok ? "Full backup saved — identity, conversations, research, and settings. This transplants Sable to a new machine." : "Nothing to back up yet.");
     setTimeout(() => setBackupMsg(""), 6000);
+  };
+  const updateEnabled = software.update?.enabled === true;
+  const updateState = String(software.update?.state ?? (updateEnabled ? "idle" : "disabled"));
+  const [updateChecking, setUpdateChecking] = useState(false);
+  const [updateMsg, setUpdateMsg] = useState("");
+  const checkUpdates = async () => {
+    setUpdateChecking(true);
+    setUpdateMsg("");
+    try {
+      const s = await onCheckUpdates();
+      const state = String(s?.state ?? "disabled");
+      if (state === "available") setUpdateMsg(`Update available: ${String(s?.availableVersion ?? "")}. Review and apply is owner-approved (not automatic).`);
+      else if (state === "up-to-date") setUpdateMsg("You're on the latest version.");
+      else if (state === "disabled") setUpdateMsg("Updates are turned off. They stay off until you enable them and a signed release feed is configured.");
+      else if (state === "error") setUpdateMsg(`Update check failed: ${String(s?.lastError ?? "unknown error")}.`);
+    } finally {
+      setUpdateChecking(false);
+    }
   };
   const [bioDraft, setBioDraft] = useState(publicBio);
   const [bioSaved, setBioSaved] = useState(false);
@@ -543,6 +565,35 @@ export function SystemView({
           <button className="btn" style={{ marginTop: 10 }} onClick={() => void onExportDiagnostics()}>
             Export diagnostics (JSON)
           </button>
+
+          <div style={{ marginTop: 18, paddingTop: 14, borderTop: "1px solid var(--line-2)" }}>
+            <div className="switch-title" style={{ marginBottom: 6 }}>Software &amp; updates</div>
+            <div className="health-grid" style={{ marginBottom: 8 }}>
+              <div className="health-row">
+                <span className="dot ok" /><span className="health-name">App version</span>
+                <span className="health-status mono">{software.app || "—"}</span>
+              </div>
+              <div className="health-row">
+                <span className="dot ok" /><span className="health-name">Data schema</span>
+                <span className="health-status mono">v{software.schema}</span>
+                {software.dataAheadOfApp && <span className="health-detail">data written by a newer app</span>}
+              </div>
+              <div className="health-row">
+                <span className={`dot ${updateState === "available" ? "warn" : "ok"}`} />
+                <span className="health-name">Updates</span>
+                <span className="health-status mono">{updateState}</span>
+                {updateEnabled ? null : <span className="health-detail">off — manual, owner-approved only</span>}
+              </div>
+            </div>
+            <button className="btn" onClick={checkUpdates} disabled={updateChecking}>
+              {updateChecking ? "Checking…" : "Check for updates"}
+            </button>
+            {updateMsg && <div className="help" style={{ marginTop: 8 }}>{updateMsg}</div>}
+            <p className="help" style={{ marginTop: 8 }}>
+              Updates are disabled by default. When enabled, Sable only ever applies signed releases you
+              approve — your data (identity, memory, research, backups) is never touched by an update.
+            </p>
+          </div>
 
           <VoicePanel
             engine={voiceEngine}

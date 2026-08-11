@@ -204,6 +204,8 @@ export function App() {
             onRecoverOwner={s.recoverOwner}
             onBackupIdentity={s.backupIdentity}
             onBackupAll={s.backupAll}
+            software={s.software}
+            onCheckUpdates={s.checkUpdates}
             onLock={s.lockOwner}
             selfModEnabled={s.selfModEnabled}
             onToggleSelfMod={s.toggleSelfMod}

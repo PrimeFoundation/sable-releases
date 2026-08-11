@@ -272,9 +272,32 @@ export function useSable() {
     setStatus(await sable.systemStatus());
     setHealth(sable.healthSnapshot());
   }, []);
+  // Software/version + update foundation (all inert by default). versionInfo is
+  // the code+data version pair; update is the read-only shell status.
+  const [software, setSoftware] = useState<{
+    app: string;
+    schema: number;
+    dataAheadOfApp: boolean;
+    update?: Record<string, unknown>;
+  }>({ app: "", schema: 0, dataAheadOfApp: false });
+
+  const refreshSoftware = useCallback(async () => {
+    const v = sable.versionInfo();
+    const update = await window.sableNative?.updateStatus?.();
+    setSoftware({ app: v.app, schema: v.schema, dataAheadOfApp: v.dataAheadOfApp, update });
+  }, []);
+
+  // Manual, read-only update check. Inert unless the owner has enabled updates and
+  // a signed feed is configured; otherwise it simply reports "disabled".
+  const checkUpdates = useCallback(async () => {
+    const status = await window.sableNative?.checkForUpdates?.();
+    if (status) setSoftware((s) => ({ ...s, update: status }));
+    return status;
+  }, []);
+
   const exportDiagnostics = useCallback(async () => {
     const shell = (await window.sableNative?.diagnostics?.()) ?? {};
-    const data = { generatedAt: new Date().toISOString(), shell, core: sable.healthSnapshot() };
+    const data = { generatedAt: new Date().toISOString(), shell, version: sable.versionInfo(), core: sable.healthSnapshot() };
     const blob = new Blob([JSON.stringify(data, null, 2)], { type: "application/json" });
     const url = URL.createObjectURL(blob);
     const a = document.createElement("a");
@@ -942,6 +965,7 @@ export function useSable() {
       await refreshMemories();
       refreshKnowledge();
       refreshResearch();
+      void refreshSoftware();
       setNative((await nativeInfo()) as NativeInfo | undefined);
       setReady(true);
       // Reached a healthy READY state — clear the safe-mode start-failure counter.
@@ -1009,6 +1033,8 @@ export function useSable() {
     backupIdentity,
     backupAll,
     restoreIdentity,
+    software,
+    checkUpdates,
     refreshIdentity,
     pendingPermission,
     resolvePermission,

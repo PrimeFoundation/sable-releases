@@ -51,6 +51,10 @@ export interface SableNative {
   diagnostics(): Promise<Record<string, unknown>>;
   /** Called once the app reaches a healthy state — clears the safe-mode counter. */
   markHealthy(): Promise<boolean>;
+  /** Update system status (read-only). Inert by default — see electron/update.ts. */
+  updateStatus(): Promise<Record<string, unknown>>;
+  /** Manual, owner-gated, read-only update check. Never downloads or applies. */
+  checkForUpdates(): Promise<Record<string, unknown>>;
   /**
    * Persistent, origin-independent key/value store (owner identity + durable
    * state). Backed by a file in the OS user-data dir, so it survives dev port
@@ -104,6 +108,8 @@ const api: SableNative = {
   readPdf: (base64) => ipcRenderer.invoke("pdf:extract", base64),
   diagnostics: () => ipcRenderer.invoke("sable:diagnostics"),
   markHealthy: () => ipcRenderer.invoke("sable:markHealthy"),
+  updateStatus: () => ipcRenderer.invoke("sable:updateStatus"),
+  checkForUpdates: () => ipcRenderer.invoke("sable:checkForUpdates"),
   store: {
     get: (key) => ipcRenderer.invoke("store:get", key),
     set: (key, value) => ipcRenderer.invoke("store:set", key, value),
