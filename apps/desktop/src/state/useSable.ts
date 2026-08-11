@@ -236,6 +236,33 @@ export function useSable() {
     [refreshIdentity],
   );
 
+  // Download an encrypted identity backup so ownership can be restored after a
+  // wipe or on a new machine. The file carries NO plaintext secret.
+  const backupIdentity = useCallback(async () => {
+    const state = await sable.exportIdentity();
+    if (!state) return false;
+    const stamp = new Date().toISOString().slice(0, 10);
+    const blob = new Blob([JSON.stringify(state, null, 2)], { type: "application/json" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = `sable-identity-backup-${stamp}.json`;
+    a.click();
+    URL.revokeObjectURL(url);
+    return true;
+  }, []);
+
+  // Restore ownership from a backup file (fresh install only). Re-seats the
+  // owner record; the owner must still verify with their credential afterward.
+  const restoreIdentity = useCallback(
+    async (raw: unknown) => {
+      const ok = await sable.importIdentity(raw);
+      await refreshIdentity();
+      return ok;
+    },
+    [refreshIdentity],
+  );
+
   const resolvePermission = useCallback((granted: boolean) => {
     setPendingPermission((p) => {
       p?.resolve(granted);
@@ -596,6 +623,8 @@ export function useSable() {
     verifyOwner,
     lockOwner,
     recoverOwner,
+    backupIdentity,
+    restoreIdentity,
     refreshIdentity,
     pendingPermission,
     resolvePermission,

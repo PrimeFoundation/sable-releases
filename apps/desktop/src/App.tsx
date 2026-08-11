@@ -96,7 +96,13 @@ export function App() {
       </div>
     );
   } else if (showCeremony) {
-    content = <InitializationView onComplete={s.completeInit} onEnter={() => setShowCeremony(false)} />;
+    content = (
+      <InitializationView
+        onComplete={s.completeInit}
+        onRestore={s.restoreIdentity}
+        onEnter={() => setShowCeremony(false)}
+      />
+    );
   } else {
     content = (
     <div className="shell">
@@ -166,6 +172,7 @@ export function App() {
             onConfigure={s.configureProvider}
             onVerifyOwner={s.verifyOwner}
             onRecoverOwner={s.recoverOwner}
+            onBackupIdentity={s.backupIdentity}
             onLock={s.lockOwner}
             selfModEnabled={s.selfModEnabled}
             onToggleSelfMod={s.toggleSelfMod}

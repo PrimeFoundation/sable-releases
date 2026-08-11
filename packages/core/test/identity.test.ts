@@ -80,6 +80,41 @@ describe("IdentityManager", () => {
     expect(await m.verifyOwner("new-pass-123")).toBe(true);
   });
 
+  it("backs up and restores ownership onto a fresh install", async () => {
+    // Establish on the first "install", export the encrypted backup.
+    const src = mgr();
+    const { recoveryCode } = await src.initialize({ displayName: "Marcus", credential: "owner-pass-1" });
+    const backup = await src.exportState();
+    expect(backup).toBeTruthy();
+    // The backup must carry NO plaintext credential/recovery code.
+    const serialized = JSON.stringify(backup);
+    expect(serialized).not.toContain("owner-pass-1");
+    expect(serialized).not.toContain(recoveryCode);
+
+    // A brand-new install restores from the backup, then must still authenticate.
+    const dest = mgr();
+    expect(await dest.isInitialized()).toBe(false);
+    expect(await dest.importState(backup)).toBe(true);
+    expect(await dest.isInitialized()).toBe(true);
+    expect(dest.ownerAuthenticated()).toBe(false); // restore grants no session
+    expect((await dest.summary()).owner?.displayName).toBe("Marcus");
+    expect(await dest.verifyOwner("owner-pass-1")).toBe(true); // original credential still works
+  });
+
+  it("refuses to import over a live owner and rejects malformed backups", async () => {
+    const m = mgr();
+    await m.initialize({ displayName: "Marcus", credential: "owner-pass-1" });
+    const other = await mgr().exportState(); // never initialized → null
+    expect(other).toBe(null);
+    expect(await m.importState({ nonsense: true })).toBe(false); // malformed
+    // A valid-looking backup from elsewhere is refused because an owner exists here.
+    const fresh = mgr();
+    await fresh.initialize({ displayName: "Nova", credential: "nova-pass-1" });
+    const novaBackup = await fresh.exportState();
+    expect(await m.importState(novaBackup)).toBe(false);
+    expect((await m.summary()).owner?.displayName).toBe("Marcus"); // unchanged
+  });
+
   it("transfers ownership only with the current credential, preserving the creator", async () => {
     const m = mgr();
     await m.initialize({ displayName: "Marcus", credential: "owner-pass-1" });

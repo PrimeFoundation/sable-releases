@@ -258,6 +258,34 @@ export class IdentityManager {
     return { recoveryCode };
   }
 
+  /**
+   * Export the full identity record so the owner can back it up to a file. The
+   * private key inside stays AES-GCM encrypted under the credential AND the
+   * recovery code — the backup carries NO plaintext secret, exactly like a
+   * password-manager or crypto-wallet keystore export. Whoever holds the file
+   * still needs the credential or recovery code to wield owner power.
+   */
+  async exportState(): Promise<IdentityState | null> {
+    return await this.load();
+  }
+
+  /**
+   * Restore ownership from a backup on a fresh (or wiped) install. This is the
+   * disaster-recovery counterpart to {@link exportState}: it re-seats the owner
+   * record but grants NO session — the owner must still verify with their
+   * credential (or recover with their code) to act. To avoid silently hijacking
+   * a live owner, import is refused when an owner already exists here.
+   */
+  async importState(raw: unknown): Promise<boolean> {
+    if (await this.isInitialized()) return false;
+    if (!isIdentityState(raw)) return false;
+    await this.save(raw);
+    this.endSession(); // restored, but not authenticated — verification still required
+    this.logger.info("identity.imported", { fingerprint: raw.owner.fingerprint });
+    this.events.emit("STATE_CHANGED", { identity: "imported" });
+    return true;
+  }
+
   async summary(): Promise<IdentitySummary> {
     const state = await this.load();
     if (!state) return { initialized: false, ownerVerified: false, ownerKeyProtected: false };
@@ -304,4 +332,20 @@ export class IdentityManager {
     this.cache = state;
     await this.storage.set(STATE_KEY, state);
   }
+}
+
+/** Structural guard for an imported identity backup — rejects malformed/foreign JSON. */
+function isIdentityState(v: unknown): v is IdentityState {
+  if (!v || typeof v !== "object") return false;
+  const s = v as Partial<IdentityState>;
+  const enc = (e: unknown): boolean =>
+    !!e && typeof e === "object" && typeof (e as Encrypted).iv === "string" && typeof (e as Encrypted).ciphertext === "string";
+  return (
+    s.version === 1 &&
+    !!s.creator && typeof s.creator.creatorId === "string" && typeof s.creator.displayName === "string" &&
+    !!s.owner && typeof s.owner.ownerId === "string" && !!s.owner.publicJwk && typeof s.owner.fingerprint === "string" &&
+    Array.isArray(s.devices) &&
+    !!s.auth && !!s.auth.kdf && enc(s.auth.encPrivateKey) &&
+    !!s.recovery && !!s.recovery.kdf && enc(s.recovery.encPrivateKey) && typeof s.recovery.codeHash === "string"
+  );
 }

@@ -9,6 +9,12 @@ const alias = {
 };
 
 export default defineConfig({
+  // Pin the dev server to a fixed port. The renderer's origin (http://localhost:5173)
+  // is the storage key for the owner's identity — localStorage is per-origin. If the
+  // port drifts (5173 → 5174 → … when a stale process holds the port), the origin
+  // changes and the app "forgets" the owner. strictPort makes Vite fail loudly on a
+  // busy port instead of silently drifting, so ownership persists across relaunches.
+  server: { port: 5173, strictPort: true },
   resolve: {
     alias,
     // The renderer is sandboxed (no Node). Force browser resolution so deps like

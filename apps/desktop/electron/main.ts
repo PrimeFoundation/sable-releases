@@ -5,6 +5,7 @@ import os from "node:os";
 import { fetchUrl, webSearch } from "./net.js";
 import * as forge from "./forge.js";
 import * as selfmod from "./selfmod.js";
+import { storeGet, storeSet, storeDelete, storeKeys, storePath } from "./store.js";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 
@@ -75,6 +76,15 @@ ipcMain.handle("sable:appInfo", () => ({
   platform: `${os.type()} ${os.release()}`,
   arch: process.arch,
 }));
+
+// Persistent, origin-independent key/value store (owner identity + all durable
+// state). Lives in a file the main process owns, so it survives dev port drift
+// and the dev→packaged origin change. This is what makes ownership "built in."
+ipcMain.handle("store:get", (_e, key: string) => storeGet(key));
+ipcMain.handle("store:set", (_e, key: string, value: unknown) => storeSet(key, value));
+ipcMain.handle("store:delete", (_e, key: string) => storeDelete(key));
+ipcMain.handle("store:keys", (_e, prefix?: string) => storeKeys(prefix));
+ipcMain.handle("store:path", () => storePath());
 
 // Privileged network access (main process only; renderer stays sandboxed).
 // The tool layer gates each of these behind the EXTERNAL_ACTION permission.

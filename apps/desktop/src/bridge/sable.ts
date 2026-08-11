@@ -12,7 +12,7 @@ import {
   type SelfModResult,
   OllamaEmbeddingProvider,
 } from "@sable/core";
-import { LocalStorageAdapter } from "./LocalStorageAdapter";
+import { PersistentStorageAdapter } from "./PersistentStorageAdapter";
 import { bundledSkills } from "../skills";
 import type { SableNative } from "../../electron/preload";
 
@@ -78,7 +78,11 @@ const selfModify: SelfModifyProvider | undefined =
  * main over IPC instead of `new SableCore(...)`. No component changes.
  */
 export const sable = new SableCore({
-  storage: new LocalStorageAdapter(),
+  // Owner identity + all durable state live in the main-process file store
+  // (origin-independent), not per-origin localStorage. This is what makes
+  // ownership survive port drift and dev→packaged transitions. Legacy
+  // localStorage data is migrated in on first run.
+  storage: new PersistentStorageAdapter(),
   // Secrets are NOT injected in the renderer. Real providers configured at
   // runtime via Settings keep their key in memory only.
   env: {},

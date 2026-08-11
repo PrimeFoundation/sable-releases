@@ -640,6 +640,22 @@ export class SableCore {
   transferOwnership(currentCredential: string, next: InitializeInput) {
     return this.identity.transferOwnership(currentCredential, next);
   }
+  /** Encrypted identity backup for the owner to save to a file (no plaintext secret). */
+  exportIdentity(): Promise<unknown> {
+    return this.identity.exportState();
+  }
+  /** Restore ownership from a backup on a fresh install; re-seats records + refreshes profiles. */
+  async importIdentity(raw: unknown): Promise<boolean> {
+    const ok = await this.identity.importState(raw);
+    if (ok) {
+      this.creatorName = await this.identity.creatorName();
+      if (this.creatorName) await this.profiles.syncOwner(this.creatorName);
+      await this.refreshActiveProfile();
+      this.publicBio = await this.getPublicBio();
+      this.refreshState();
+    }
+    return ok;
+  }
 
   // --- Profiles (multi-user) ---
   listProfiles(): Promise<Profile[]> {

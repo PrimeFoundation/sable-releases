@@ -36,6 +36,18 @@ export interface SableNative {
   closeWindow(): void;
   /** Capture the primary screen as raw base64 PNG (for a vision model). */
   captureScreen(): Promise<string | null>;
+  /**
+   * Persistent, origin-independent key/value store (owner identity + durable
+   * state). Backed by a file in the OS user-data dir, so it survives dev port
+   * drift and the dev→packaged origin change. Values must be JSON-serializable.
+   */
+  store: {
+    get<T>(key: string): Promise<T | null>;
+    set(key: string, value: unknown): Promise<void>;
+    delete(key: string): Promise<void>;
+    keys(prefix?: string): Promise<string[]>;
+    path(): Promise<string>;
+  };
   forge: {
     projectMap(): Promise<unknown>;
     search(query: string, opts?: { glob?: string; limit?: number }): Promise<unknown>;
@@ -70,6 +82,13 @@ const api: SableNative = {
   toggleMaximize: () => ipcRenderer.send("win:maximize"),
   closeWindow: () => ipcRenderer.send("win:close"),
   captureScreen: () => ipcRenderer.invoke("vision:captureScreen"),
+  store: {
+    get: (key) => ipcRenderer.invoke("store:get", key),
+    set: (key, value) => ipcRenderer.invoke("store:set", key, value),
+    delete: (key) => ipcRenderer.invoke("store:delete", key),
+    keys: (prefix) => ipcRenderer.invoke("store:keys", prefix),
+    path: () => ipcRenderer.invoke("store:path"),
+  },
   forge: {
     projectMap: () => ipcRenderer.invoke("forge:projectMap"),
     search: (query, opts) => ipcRenderer.invoke("forge:search", query, opts),

@@ -23,6 +23,7 @@ interface Props {
   onConfigure: (id: ProviderId, apiKey: string, model?: string) => void;
   onVerifyOwner: (credential: string) => Promise<boolean>;
   onRecoverOwner: (recoveryCode: string, newCredential: string) => Promise<boolean>;
+  onBackupIdentity: () => Promise<boolean>;
   onLock: () => void;
   selfModEnabled: boolean | null;
   onToggleSelfMod: (on: boolean) => Promise<void>;
@@ -86,6 +87,7 @@ export function SystemView({
   onConfigure,
   onVerifyOwner,
   onRecoverOwner,
+  onBackupIdentity,
   onLock,
   selfModEnabled,
   onToggleSelfMod,
@@ -111,7 +113,13 @@ export function SystemView({
 
   const [cred, setCred] = useState("");
   const [authMsg, setAuthMsg] = useState("");
+  const [backupMsg, setBackupMsg] = useState("");
   const verified = identity?.ownerVerified ?? false;
+  const backup = async () => {
+    const ok = await onBackupIdentity();
+    setBackupMsg(ok ? "Backup saved. Keep it somewhere safe — it restores ownership after a wipe or on a new machine." : "No identity to back up yet.");
+    setTimeout(() => setBackupMsg(""), 6000);
+  };
   const [bioDraft, setBioDraft] = useState(publicBio);
   const [bioSaved, setBioSaved] = useState(false);
   const saveBio = async () => {
@@ -261,6 +269,17 @@ export function SystemView({
                 )}
               </div>
             )}
+
+            <div style={{ marginTop: 16, paddingTop: 14, borderTop: "1px solid var(--line-2)" }}>
+              <div className="switch-title" style={{ marginBottom: 6 }}>Ownership backup</div>
+              <p className="help" style={{ marginBottom: 10 }}>
+                Save an encrypted identity backup. It carries no plaintext secret — restoring it on a
+                fresh install (or a new machine) re-seats you as owner, then you confirm with your
+                credential. This is your insurance that ownership can never be permanently lost.
+              </p>
+              <button className="btn" onClick={backup}>Back up identity to file</button>
+              {backupMsg && <div className="help" style={{ marginTop: 8, color: "var(--text)" }}>{backupMsg}</div>}
+            </div>
           </div>
 
           <div className="group-label">Intelligence</div>
