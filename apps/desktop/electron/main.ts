@@ -10,6 +10,7 @@ import { ttsStatus, synthesize } from "./tts.js";
 import { extractPdf } from "./pdf.js";
 import { log, logFilePath, lastLoggedError, closeLog } from "./log.js";
 import { updateStatus, checkForUpdates } from "./update.js";
+import { initDiscord, stopDiscord, discordStatus } from "./discord.js";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 
@@ -286,6 +287,8 @@ ipcMain.handle("sable:checkForUpdates", async () => {
   log("INFO", "manual update check requested");
   return await checkForUpdates();
 });
+// Discord integration status (read-only; never exposes the token).
+ipcMain.handle("sable:discordStatus", () => discordStatus());
 
 // The renderer calls this once it reaches a healthy READY state, clearing the
 // start-failure counter so the NEXT launch is a normal (not safe-mode) start.
@@ -404,6 +407,9 @@ app.whenReady().then(() => {
     cb(p === "media" || p === "microphone" || p === "audioCapture");
   });
   createWindow();
+  // Discord integration — inert unless the owner has dropped a config in userData.
+  // Never blocks startup; failures degrade to "disconnected".
+  void initDiscord();
 });
 
 app.on("window-all-closed", () => {
@@ -417,5 +423,6 @@ app.on("activate", () => {
 // Clean shutdown (Stage 18): flush the log on the way out.
 app.on("before-quit", () => {
   log("INFO", "app quitting");
+  stopDiscord();
   closeLog();
 });

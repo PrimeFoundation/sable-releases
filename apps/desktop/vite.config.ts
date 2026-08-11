@@ -27,9 +27,15 @@ export default defineConfig({
     electron({
       main: {
         entry: "electron/main.ts",
-        // pdfjs-dist is loaded from node_modules at runtime (not bundled) — its
-        // legacy build runs in the Node main process for PDF text extraction.
-        vite: { build: { outDir: "dist-electron", rollupOptions: { external: ["electron", /^pdfjs-dist/] } } },
+        // pdfjs-dist + the Discord libs are loaded from node_modules at runtime
+        // (not bundled) — they run in the Node main process. discord.js/discord-rpc
+        // are dynamically imported only when the owner has configured Discord.
+        vite: {
+          build: {
+            outDir: "dist-electron",
+            rollupOptions: { external: ["electron", /^pdfjs-dist/, /^discord\.js/, /^@discordjs\//, /^@xhayper\//] },
+          },
+        },
       },
       preload: {
         input: "electron/preload.ts",

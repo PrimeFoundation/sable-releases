@@ -615,6 +615,39 @@ export function useSable() {
     },
     [refreshResearch],
   );
+  // --- Discord bridge: forward allowlisted events to the notifier, and answer the
+  // owner-gated slash commands from the core (which lives here in the renderer). ---
+  useEffect(() => {
+    const d = window.sableNative?.discord;
+    if (!d) return;
+    const ALLOW = new Set([
+      "RESEARCH_COMPLETED", "SELF_MOD_APPLIED", "SELF_MOD_REVERTED", "DEPLOY_APPLIED",
+      "DEPLOY_ROLLED_BACK", "SENTINEL_ISSUE", "AUTO_REPAIR_DONE", "ERROR",
+    ]);
+    const off = sable.events.onAny((e) => {
+      if (ALLOW.has(e.type)) d.notify(e.type, (e.payload ?? {}) as Record<string, unknown>);
+    });
+    const offCmd = d.onCommand(async (command, arg) => {
+      if (command === "status") {
+        const s = await sable.systemStatus();
+        const model = s.model.demo ? "Demo/Mock" : s.model.label ?? "—";
+        return `**Sable** · ${s.core.state.toUpperCase()}\nModel: ${model}${s.model.model ? ` (${s.model.model})` : ""}\nMemory: ${s.memory.facts} learned · Tools: ${s.tools.registered} · Agents: ${s.agents.registered}\nUptime: ${Math.floor((s.system.uptimeMs ?? 0) / 60000)}m`;
+      }
+      if (command === "research") {
+        const q = (arg || "").trim();
+        if (!q) return "Give me something to research.";
+        // Fire-and-forget — the RESEARCH_COMPLETED notification delivers the result.
+        void dispatchResearch({ objective: q, question: q });
+        return `🔎 Research dispatched: ${q}`;
+      }
+      return "Unknown command.";
+    });
+    return () => {
+      off();
+      offCmd();
+    };
+  }, [dispatchResearch]);
+
   const proposeImprovement = useCallback(
     async (capability: string) => {
       setResearchBusy(true);

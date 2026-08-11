@@ -55,6 +55,15 @@ export interface SableNative {
   updateStatus(): Promise<Record<string, unknown>>;
   /** Manual, owner-gated, read-only update check. Never downloads or applies. */
   checkForUpdates(): Promise<Record<string, unknown>>;
+  /** Discord integration (inert until the owner configures it). */
+  discord: {
+    /** Read-only connection status — never exposes the token. */
+    status(): Promise<Record<string, unknown>>;
+    /** Forward an allowlisted Sable event to the Discord notifier (main process). */
+    notify(type: string, payload: Record<string, unknown>): void;
+    /** Register the handler that answers owner-gated slash commands. Returns an unsubscribe. */
+    onCommand(handler: (command: string, arg: string) => Promise<string> | string): () => void;
+  };
   /**
    * Persistent, origin-independent key/value store (owner identity + durable
    * state). Backed by a file in the OS user-data dir, so it survives dev port
@@ -110,6 +119,19 @@ const api: SableNative = {
   markHealthy: () => ipcRenderer.invoke("sable:markHealthy"),
   updateStatus: () => ipcRenderer.invoke("sable:updateStatus"),
   checkForUpdates: () => ipcRenderer.invoke("sable:checkForUpdates"),
+  discord: {
+    status: () => ipcRenderer.invoke("sable:discordStatus"),
+    notify: (type, payload) => ipcRenderer.send("discord:notify", { type, payload }),
+    onCommand: (handler) => {
+      const listener = (_e: unknown, req: { id: string; command: string; arg: string }) => {
+        Promise.resolve(handler(req.command, req.arg))
+          .then((text) => ipcRenderer.send(`discord:commandResult:${req.id}`, text))
+          .catch(() => ipcRenderer.send(`discord:commandResult:${req.id}`, "Command failed."));
+      };
+      ipcRenderer.on("discord:command", listener);
+      return () => ipcRenderer.removeListener("discord:command", listener);
+    },
+  },
   store: {
     get: (key) => ipcRenderer.invoke("store:get", key),
     set: (key, value) => ipcRenderer.invoke("store:set", key, value),
