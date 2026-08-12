@@ -793,10 +793,10 @@ textarea {
   border: 1px solid var(--line-2);
   background: linear-gradient(180deg, var(--panel-2), var(--panel));
   border-radius: var(--r-lg);
-  padding: 12px 14px;
+  padding: 7px 8px 7px 14px;
   display: flex;
   align-items: flex-end;
-  gap: 10px;
+  gap: 8px;
   transition: border-color 0.16s, box-shadow 0.16s;
 }
 .composer:focus-within {
@@ -824,8 +824,8 @@ textarea {
   gap: 6px;
 }
 .cbtn {
-  width: 36px;
-  height: 36px;
+  width: 32px;
+  height: 32px;
   border-radius: var(--r-sm);
   display: grid;
   place-items: center;
@@ -892,7 +892,7 @@ textarea {
   flex-direction: column;
 }
 .turn {
-  padding: 22px 0;
+  padding: 16px 0;
   border-top: 1px solid var(--line);
   animation: fade 0.3s var(--ease);
 }

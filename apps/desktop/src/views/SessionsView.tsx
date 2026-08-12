@@ -41,10 +41,10 @@ export function SessionsView({ conversations, onOpen, onNew, onDelete, onSearch 
   return (
     <>
       <header className="work-head">
-        <span className="crumb">Sessions</span>
-        <span className="title">All Sessions</span>
+        <span className="crumb">Chats</span>
+        <span className="title">Your Chats</span>
         <button className="btn" style={{ marginLeft: "auto", padding: "7px 13px" }} onClick={onNew}>
-          + New Session
+          + New Chat
         </button>
       </header>
       <div className="work-body">
@@ -74,7 +74,7 @@ export function SessionsView({ conversations, onOpen, onNew, onDelete, onSearch 
             )
           ) : (
             <>
-              {conversations.length === 0 && <div className="empty-state">No sessions yet.</div>}
+              {conversations.length === 0 && <div className="empty-state">No chats yet — start one with “New Chat”.</div>}
               <div className="grid">
                 {conversations.map((c) => (
                   <div className="card" key={c.id} style={{ cursor: "pointer" }} onClick={() => onOpen(c.id)}>
