@@ -202,6 +202,7 @@ export class SableCore {
   private autoRepair?: AutoRepair;
   private readonly regressionMemory = new RegressionMemory();
   private autoRepairEnabled = false;
+  private warmModelEnabled = false;
   private repairing = false;
   private sentinelTimer?: ReturnType<typeof setInterval>;
   /** How often the Sentinel attempts the next check (busy checks skip a tick). */
@@ -662,6 +663,9 @@ export class SableCore {
       if (!this.safeMode && this.sentinel && (await this.memory.getPref("sentinelEnabled", false))) {
         this.startSentinel();
       }
+      // Optional strong-model warm-up (off by default; for when the owner has a capable GPU).
+      this.warmModelEnabled = await this.memory.getPref("warmModelEnabled", false);
+      if (this.warmModelEnabled && !this.safeMode) void this.warmStrongModel();
     } catch (e) {
       this.logger.warn("sable.sentinel_resume_failed", { error: String(e) });
     }
@@ -714,6 +718,10 @@ export class SableCore {
       aeon: {
         status: this.researchScheduler ? (this.researchScheduler.isEnabled() ? "autonomous" : "idle") : "unavailable",
         detail: this.aeon ? `${this.aeon.pendingMissions()} queued` : undefined,
+      },
+      modelWarmup: {
+        status: this.warmModelEnabled ? "on" : "off",
+        detail: "Preload the strong model at startup so the first complex turn skips the cold-load. Costs GPU memory — turn on when you have a capable GPU. Toggle in Systems or ask Sable to enable model warm-up.",
       },
     };
     // Self-engineering (Forge/Sentinel) is a DEV capability — it needs the source
@@ -1284,6 +1292,35 @@ export class SableCore {
   }
 
   /**
+   * Strong-model warm-up. Off by default — preloading the heavier "strong" model on startup
+   * costs GPU memory whether or not a complex request comes, so it's meant for when the owner
+   * has a capable GPU. When on, the strong model is loaded once at startup (and kept warm via
+   * keep_alive), so even the FIRST complex turn skips the multi-GB cold-load. The owner can
+   * flip this anytime (it's surfaced in Systems). Persisted.
+   */
+  async setModelWarmup(on: boolean): Promise<void> {
+    this.warmModelEnabled = on;
+    await this.memory.setPref("warmModelEnabled", on);
+    this.events.emit("STATE_CHANGED", { modelWarmup: on });
+    if (on) void this.warmStrongModel();
+  }
+  isModelWarmupEnabled(): boolean {
+    return this.warmModelEnabled;
+  }
+  /** Preload the strong model into memory with a minimal request (kept warm by keep_alive). */
+  private async warmStrongModel(): Promise<void> {
+    try {
+      const provider = this.providers.active();
+      const model = provider.preferredModel?.("strong");
+      if (!model || !provider.isReady()) return;
+      await provider.complete({ messages: [{ role: "user", content: "ok" }], model, maxTokens: 1 });
+      this.logger.info("sable.model_warmed", { model });
+    } catch (e) {
+      this.logger.warn("sable.model_warm_failed", { error: String(e) });
+    }
+  }
+
+  /**
    * Model-driven fix generation for a detected regression. Reads the implicated
    * source (source files first, not the test), asks the active model for the
    * corrected full file content(s) as JSON, and returns them as edits. Defensive:
@@ -1636,6 +1673,24 @@ export class SableCore {
     return { reset: true, rest: t.slice(m[0].length).trim() };
   }
 
+  /** Detect the owner asking to flip the strong-model warm-up by voice/chat. */
+  private detectModelWarmupCommand(text: string): "on" | "off" | null {
+    const t = text.trim().toLowerCase();
+    if (!/\b(model\s*)?(warm[\s-]?up|warm the (strong )?model|pre[\s-]?load(ing)? (the )?(strong )?model)\b/.test(t)) return null;
+    if (/\b(on|enable|activate|turn on|start|use)\b/.test(t)) return "on";
+    if (/\b(off|disable|deactivate|turn off|stop)\b/.test(t)) return "off";
+    return null;
+  }
+
+  /** A canned assistant reply that bypasses the model (for in-core commands). */
+  private async cannedReply(conversationId: string, userText: string, replyText: string): Promise<Message> {
+    await this.memory.append({ id: createId("msg"), conversationId, role: "user", content: userText, createdAt: now() });
+    const assistant: Message = { id: createId("msg"), conversationId, role: "assistant", content: replyText, createdAt: now(), metadata: { agent: "admin" } };
+    await this.memory.append(assistant);
+    this.refreshState();
+    return assistant;
+  }
+
   /** Explicit hard reset of a conversation's working context (for a UI "new topic" button).
    *  Anchors on the last existing message's id so the former thread is dropped cleanly. */
   async startNewTopic(conversationId: string): Promise<void> {
@@ -1653,6 +1708,21 @@ export class SableCore {
     // Owner admin commands are handled in-core and never reach the model.
     const admin = parseAdminCommand(text);
     if (admin.isAdmin) return this.handleAdmin(conversationId, text, admin);
+
+    // Owner can flip the strong-model warm-up just by asking (voice or chat).
+    if (this.activeProfile.isOwner) {
+      const warm = this.detectModelWarmupCommand(text);
+      if (warm !== null) {
+        await this.setModelWarmup(warm === "on");
+        return this.cannedReply(
+          conversationId,
+          text,
+          warm === "on"
+            ? "Model warm-up is on — I'll preload the strong model at startup so even the first complex turn skips the cold-load. It uses more GPU memory, so switch it off if things get tight. It's noted in Systems."
+            : "Model warm-up is off. The strong model loads on demand, so the first complex turn each session waits on it. You can turn it back on anytime.",
+        );
+      }
+    }
 
     // Conversational focus commands (voice + text). "New topic" hard-resets the working
     // context so the former thread — and any stale aside like a blocked-research mention —
