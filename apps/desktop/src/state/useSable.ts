@@ -1255,6 +1255,26 @@ export function useSable() {
   // Boot.
   useEffect(() => {
     let disposed = false;
+    // Coalesce activity/terminal updates so a burst of research events is one render.
+    const activityBuf: { current: ActivityItem[] } = { current: [] };
+    const terminalBuf: { current: TerminalLine[] } = { current: [] };
+    let flushTimer: ReturnType<typeof setTimeout> | null = null;
+    const flush = () => {
+      flushTimer = null;
+      if (activityBuf.current.length) {
+        const items = activityBuf.current;
+        activityBuf.current = [];
+        setActivity((prev) => [...items.reverse(), ...prev].slice(0, 60));
+      }
+      if (terminalBuf.current.length) {
+        const lines = terminalBuf.current;
+        terminalBuf.current = [];
+        setTerminalLog((prev) => [...prev, ...lines].slice(-600));
+      }
+    };
+    const scheduleFlush = () => {
+      if (!flushTimer) flushTimer = setTimeout(flush, 220);
+    };
     const off = sable.events.onAny((e) => {
       // Drive the live streaming bubble; keep high-frequency deltas out of the
       // activity log so the stream stays readable.
@@ -1276,26 +1296,12 @@ export function useSable() {
         setToasts((t) => [...t, { id, ...toast }].slice(-4));
         setTimeout(() => setToasts((t) => t.filter((x) => x.id !== id)), 6000);
       }
-      setActivity((prev) => {
-        const item: ActivityItem = {
-          id: ++activityCounter,
-          type: e.type,
-          time: e.timestamp,
-          label: describe(e),
-        };
-        return [item, ...prev].slice(0, 60);
-      });
-      // Developer terminal: a fuller, chronological record (owner-only view).
-      setTerminalLog((prev) => {
-        const line: TerminalLine = {
-          id: ++terminalCounter,
-          time: e.timestamp,
-          type: e.type,
-          level: terminalLevel(e.type),
-          detail: terminalDetail(e),
-        };
-        return [...prev, line].slice(-600);
-      });
+      // Buffer activity + terminal instead of setState-per-event. Under continuous
+      // research (many events/second) a per-event render was a re-render storm — the
+      // real cause of general UI lag. A throttled flush (below) coalesces them.
+      activityBuf.current.push({ id: ++activityCounter, type: e.type, time: e.timestamp, label: describe(e) });
+      terminalBuf.current.push({ id: ++terminalCounter, time: e.timestamp, type: e.type, level: terminalLevel(e.type), detail: terminalDetail(e) });
+      scheduleFlush();
       if (e.type === "STATE_CHANGED" || e.type === "MEMORY_STORED" || e.type.startsWith("TOOL"))
         void refreshStatus();
       if (e.type === "MEMORY_STORED") void refreshMemories();
@@ -1364,6 +1370,7 @@ export function useSable() {
     return () => {
       disposed = true;
       off();
+      if (flushTimer) clearTimeout(flushTimer);
       clearInterval(tick);
       clearInterval(researchTick);
     };

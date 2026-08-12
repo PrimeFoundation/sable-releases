@@ -274,13 +274,10 @@ export class KnowledgeVault {
     for (const claim of this.claims.values()) {
       // Yield periodically so a large Vault's rebuild (thousands of embed+search calls)
       // doesn't freeze the UI thread it currently shares — it stays responsive, just busy.
-      if (++processed % 40 === 0) await new Promise((r) => setTimeout(r, 0));
-      let hits;
-      try {
-        hits = await this.index.search(claim.statement, 6, 0.6);
-      } catch {
-        continue; // embedder unavailable — leave this claim un-linked
-      }
+      if (++processed % 200 === 0) await new Promise((r) => setTimeout(r, 0));
+      // Use the claim's ALREADY-stored vector — no re-embedding. Pure in-memory cosine,
+      // so rebuilding thousands of edges is fast and never re-hits the embedder.
+      const hits = this.index.searchById(claim.id, 6, 0.6);
       for (const h of hits) {
         if (h.payload.claimId === claim.id || !this.claims.has(h.payload.claimId)) continue;
         const other = this.claims.get(h.payload.claimId)!;
@@ -477,12 +474,8 @@ export class KnowledgeVault {
     const targets = [...this.claims.values()].filter((c) => !linked.has(c.id)).slice(0, limit);
     let added = 0;
     for (const c of targets) {
-      let hits;
-      try {
-        hits = await this.index.search(c.statement, 6, 0.6);
-      } catch {
-        continue; // embedder unavailable — skip this one
-      }
+      // Reuse the stored vector (no re-embed) — fast, embedder-free.
+      const hits = this.index.searchById(c.id, 6, 0.6);
       for (const h of hits) {
         if (h.payload.claimId === c.id || !this.claims.has(h.payload.claimId)) continue;
         const other = this.claims.get(h.payload.claimId)!;
@@ -498,6 +491,12 @@ export class KnowledgeVault {
    *  down) — those can't be found as neighbors, so the graph stays sparse until re-indexed. */
   indexStale(): boolean {
     return this.index.size() < this.claims.size;
+  }
+
+  /** True when the graph clearly needs a repair: the index is out of sync with the
+   *  claims, OR there are plenty of claims but no edges at all (the "0 links" state). */
+  graphNeedsRepair(): boolean {
+    return this.indexStale() || (this.claims.size >= 8 && this.relationships.size === 0);
   }
 
   /**

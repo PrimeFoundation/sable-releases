@@ -1107,6 +1107,10 @@ export class Aeon {
   repairGraph(): Promise<{ indexed: number; links: number }> {
     return this.vault.repairGraph();
   }
+  /** True when the knowledge graph is out of sync and should be repaired (0 links, etc.). */
+  graphNeedsRepair(): boolean {
+    return this.vault.graphNeedsRepair();
+  }
   pendingMissions(): number {
     return this.queue.pending();
   }

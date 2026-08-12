@@ -576,19 +576,21 @@ export class SableCore {
         const autoOn = !this.safeMode && (await this.memory.recall("research:autonomous")) === true;
         this.researchScheduler.setEnabled(autoOn);
         this.researchTimer = setInterval(() => void this.researchScheduler?.tick(), 10_000);
-        // Backfill graph edges for knowledge accumulated before edges existed
-        // (relationships otherwise only form as new claims land). One-time, in the
+        // Self-heal the knowledge graph on startup. Prior versions only rebuilt EDGES,
+        // but a Vault whose semantic index is stale/empty (claims added before indexing,
+        // or the index lost) rebuilds 0 edges — the real cause of "thousands of claims,
+        // 0 links". repairGraph() RE-INDEXES first, then rebuilds edges. One-time, in the
         // background so it never blocks startup; persist + refresh when done.
-        const c = this.aeon.vaultCounts();
-        if (c.claims > 1 && c.links === 0) {
+        if (this.aeon.graphNeedsRepair()) {
+          this.logger.info("aeon.graph_repair_start", this.aeon.vaultCounts());
           void this.aeon
-            .rebuildGraph()
-            .then((n) => {
-              this.logger.info("aeon.graph_backfilled", { edges: n });
+            .repairGraph()
+            .then((r) => {
+              this.logger.info("aeon.graph_repaired", { indexed: r.indexed, links: r.links });
               void this.persistAeon();
               this.refreshState();
             })
-            .catch((e) => this.logger.warn("aeon.graph_backfill_failed", { error: String(e) }));
+            .catch((e) => this.logger.warn("aeon.graph_repair_failed", { error: String(e) }));
         }
       }
     } catch (e) {

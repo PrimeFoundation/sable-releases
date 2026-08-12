@@ -48,3 +48,8 @@ Durable record of everything Marcus reported. Status: ✅ fixed · 🔧 in progr
 33. ⏳ Aeon posts research at the bottom of the screen (toast). Keep ALL Aeon/research inside the Research tab — suppress research toasts entirely.
 34. ⏳ Dedicated Aeon section in Sable (beyond the Research tab).
 35. ⏳ Accelerate Sentinel's partners (self-testing) to catch these regressions.
+
+## 0.3.5 — stability pass
+- ✅ (#28 root cause) Vault 0-LINKS FIXED: startup auto-repair called rebuildGraph (edges only) on a STALE/EMPTY index → 0 edges. Now uses repairGraph() (RE-INDEX then rebuild), gated on graphNeedsRepair(). His 4182 claims will build links on next launch.
+- ✅ (#29 perf) Edge rebuild is now pure in-memory (searchById reuses stored vectors — no re-embedding thousands of claims). Repair is fast, no Ollama flood.
+- ✅ (#22/#29 perf) Activity/terminal updates are BATCHED (220ms) instead of setState-per-event — kills the re-render storm from continuous research (a real lag source).

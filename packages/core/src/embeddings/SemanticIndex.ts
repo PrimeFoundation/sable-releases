@@ -56,6 +56,17 @@ export class SemanticIndex<T = unknown> {
     return this.store.search(q, topK, minScore);
   }
 
+  /**
+   * Search using an already-indexed item's stored vector — NO re-embedding. Purely
+   * in-memory cosine, so rebuilding thousands of graph edges is fast and never hits
+   * the embedder. Returns [] if the id isn't indexed.
+   */
+  searchById(id: string, topK = 6, minScore = -Infinity): VectorHit<T>[] {
+    const item = this.store.get(id);
+    if (!item) return [];
+    return this.store.search(item.vector, topK + 1, minScore).filter((h) => h.id !== id).slice(0, topK);
+  }
+
   /** Snapshot for persistence — pairs with `SemanticIndex.restore`. */
   snapshot(): StoredVector<T>[] {
     return this.store.toJSON();
