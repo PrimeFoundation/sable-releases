@@ -605,6 +605,7 @@ export function useSable() {
   const [researchInterests, setResearchInterestsState] = useState<string[]>([]);
   const [researchGraph, setResearchGraph] = useState<{ nodes: { id: string; statement: string; epistemic: string; confidence: number; freshness?: string; evidence?: string; sources?: { title: string; url?: string; type?: string }[] }[]; edges: { from: string; to: string; kind: "related" | "corroborates" | "contradicts" }[] }>({ nodes: [], edges: [] });
   const [researchMind, setResearchMind] = useState<MindState>({ understandings: [], hypotheses: [], insights: [], trustedClaimIds: [], history: [] });
+  const [revisionNotices, setRevisionNotices] = useState<{ id: string; kind: "claim" | "understanding"; statement: string; at: number }[]>([]);
   const setResearchInterests = useCallback(
     async (list: string[]) => {
       await sable.setResearchInterests(list);
@@ -631,6 +632,7 @@ export function useSable() {
       trustedClaimIds: sable.trustedKnowledge().map((c) => c.id),
       history: sable.selfHistory("aeon"),
     });
+    setRevisionNotices(sable.pendingRevisionNotices());
     const st = sable.autonomousResearchStatus();
     setResearchAutonomousState(st?.enabled ?? false);
     setResearchStatus(st ? { enabled: st.enabled, pending: st.pending, runsInWindow: st.runsInWindow, maxPerWindow: st.maxPerWindow } : null);
@@ -679,6 +681,10 @@ export function useSable() {
     },
     [refreshResearch],
   );
+  const dismissRevisionNotice = useCallback((id: string) => {
+    sable.dismissRevisionNotice(id);
+    setRevisionNotices(sable.pendingRevisionNotices());
+  }, []);
   const dispatchResearch = useCallback(
     async (input: { objective: string; question: string; depth?: number }) => {
       setResearchBusy(true);
@@ -1120,7 +1126,9 @@ export function useSable() {
     researchInterests,
     researchGraph,
     researchMind,
+    revisionNotices,
     promoteUnderstanding,
+    dismissRevisionNotice,
     repairKnowledgeGraph,
     setResearchInterests,
     researchProposals,

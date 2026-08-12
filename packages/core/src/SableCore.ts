@@ -181,6 +181,8 @@ export class SableCore {
   private aeon?: Aeon;
   private knowledgeRouter?: KnowledgeRouter;
   private knowledgeRefs?: KnowledgeReferenceStore;
+  /** Aeon revised knowledge Sable had relied on — notices to surface to the owner. */
+  private revisionNotices: { id: string; kind: "claim" | "understanding"; statement: string; at: number }[] = [];
   private didInit = false;
   private readonly safeMode: boolean;
   private researchScheduler?: ResearchScheduler;
@@ -532,7 +534,15 @@ export class SableCore {
         this.events.on("RESEARCH_PROPOSAL", () => this.schedulePersistAeon());
         // Persist the Vault + missions after research activity — DEBOUNCED, so a
         // week of autonomous runs doesn't hammer the disk with full snapshots.
-        this.events.on("RESEARCH_COMPLETED", () => this.schedulePersistAeon());
+        this.events.on("RESEARCH_COMPLETED", () => {
+          this.schedulePersistAeon();
+          // Research changed the Vault — check whether it revised anything Sable relied on.
+          try {
+            this.scanForRevisions();
+          } catch {
+            /* never let a background scan disturb the app */
+          }
+        });
         this.events.on("RESEARCH_MISSION_CREATED", () => this.schedulePersistAeon());
 
         // Autonomous research loop (Phase 3): runs Aeon behind Sable, on idle,
@@ -1063,6 +1073,41 @@ export class SableCore {
   /** Referenced knowledge Aeon has REVISED since Sable last relied on it — worth re-surfacing. */
   staleKnowledge(): { kind: "claim" | "understanding"; id: string; statement: string }[] {
     return (this.knowledgeRefs?.staleRefs() ?? []).map((s) => ({ kind: s.kind, id: s.id, statement: s.statement }));
+  }
+
+  /**
+   * Phase C — proactive re-surfacing. When Aeon revises knowledge Sable had relied on, she
+   * NOTICES: each newly-revised reference becomes a one-time notice (and a self-history
+   * moment), then is acknowledged so it won't fire again until Aeon revises it anew. New
+   * answers are already current (recall reads live); this is about telling the owner that
+   * something she said earlier has since changed. Called when research changes the Vault.
+   */
+  private scanForRevisions(): void {
+    if (!this.knowledgeRefs) return;
+    const known = new Set(this.revisionNotices.map((n) => `${n.kind}:${n.id}`));
+    for (const s of this.knowledgeRefs.staleRefs()) {
+      const key = `${s.kind}:${s.id}`;
+      if (!known.has(key)) {
+        this.revisionNotices.push({ id: s.id, kind: s.kind, statement: s.statement, at: Date.now() });
+        this.history.record("sable", "notable", `Aeon revised something I'd relied on — I should mention it: "${s.statement.slice(0, 90)}".`);
+      }
+      this.knowledgeRefs.acknowledge(s.kind, s.id); // seen — don't re-flag until revised again
+    }
+    if (this.revisionNotices.length > 50) this.revisionNotices = this.revisionNotices.slice(-50);
+    if (known.size !== this.revisionNotices.length) {
+      void this.persistHistory();
+      this.refreshState();
+    }
+  }
+
+  /** Pending "Aeon updated something you relied on" notices, newest first. */
+  pendingRevisionNotices(): { id: string; kind: "claim" | "understanding"; statement: string; at: number }[] {
+    return [...this.revisionNotices].sort((a, b) => b.at - a.at);
+  }
+  /** Dismiss a revision notice once the owner has seen it. */
+  dismissRevisionNotice(id: string): void {
+    this.revisionNotices = this.revisionNotices.filter((n) => n.id !== id);
+    this.refreshState();
   }
   /** Coalesce frequent autonomous-research persists into one write per window. */
   private schedulePersistAeon(): void {

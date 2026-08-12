@@ -209,6 +209,8 @@ export function App() {
             interests={s.researchInterests}
             graph={s.researchGraph}
             mind={s.researchMind}
+            revisionNotices={s.revisionNotices}
+            onDismissRevision={s.dismissRevisionNotice}
             onPromoteUnderstanding={s.promoteUnderstanding}
             onRepairGraph={s.repairKnowledgeGraph}
             onSetInterests={s.setResearchInterests}

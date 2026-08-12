@@ -77,6 +77,14 @@ export class KnowledgeReferenceStore {
     return { ...item, kind, id, stale: ref ? ref.seenVersion < item.version : false };
   }
 
+  /** Mark a revision as SEEN — bump the reference's seenVersion to the live version, so a
+   *  revision Sable has already noticed/surfaced isn't flagged as stale again. */
+  acknowledge(kind: KnowledgeRef["kind"], id: string): void {
+    const ref = this.refs.get(key(kind, id));
+    const item = this.resolveItem(kind, id);
+    if (ref && item) ref.seenVersion = item.version;
+  }
+
   /** References Aeon has REVISED since Sable last saw them — candidates to re-surface. */
   staleRefs(): { kind: KnowledgeRef["kind"]; id: string; statement: string; seenVersion: number; version: number }[] {
     const out: { kind: KnowledgeRef["kind"]; id: string; statement: string; seenVersion: number; version: number }[] = [];

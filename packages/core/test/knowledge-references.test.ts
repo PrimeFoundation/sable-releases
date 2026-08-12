@@ -37,6 +37,20 @@ describe("KnowledgeReferenceStore — pointers into Aeon, not copies", () => {
     expect(store.staleRefs().map((s) => s.id)).toContain("c1");
   });
 
+  it("acknowledge() clears staleness until Aeon revises it AGAIN (fires once per revision)", () => {
+    const { resolver, claims } = fakeResolver();
+    claims.set("c1", { statement: "v1", confidence: 0.7, version: 1, verifiedAt: 1 });
+    const store = new KnowledgeReferenceStore(resolver);
+    store.remember("claim", "c1"); // saw v1
+    claims.set("c1", { statement: "v2", confidence: 0.8, version: 2, verifiedAt: 2 }); // Aeon revises
+    expect(store.recall("claim", "c1")!.stale).toBe(true);
+    store.acknowledge("claim", "c1"); // Sable surfaced the revision
+    expect(store.recall("claim", "c1")!.stale).toBe(false);
+    expect(store.staleRefs()).toHaveLength(0);
+    claims.set("c1", { statement: "v3", confidence: 0.9, version: 3, verifiedAt: 3 }); // revised again
+    expect(store.recall("claim", "c1")!.stale).toBe(true); // flags anew
+  });
+
   it("drops a dangling reference when Aeon has forgotten the item", () => {
     const { resolver, claims } = fakeResolver();
     claims.set("c1", { statement: "here", confidence: 0.6, version: 1, verifiedAt: 1 });

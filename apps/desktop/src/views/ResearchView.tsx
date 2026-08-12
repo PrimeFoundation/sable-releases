@@ -53,6 +53,8 @@ interface Props {
   interests: string[];
   graph: { nodes: { id: string; statement: string; epistemic: string; confidence: number; freshness?: string; evidence?: string; sources?: { title: string; url?: string; type?: string }[] }[]; edges: { from: string; to: string; kind: "related" | "corroborates" | "contradicts" }[] };
   mind: { focus?: Focus; understandings: Understanding[]; hypotheses: Hypothesis[]; insights: Insight[]; trustedClaimIds: string[]; history: SelfEvent[] };
+  revisionNotices: { id: string; kind: "claim" | "understanding"; statement: string; at: number }[];
+  onDismissRevision: (id: string) => void;
   onPromoteUnderstanding: (id: string, trust: boolean) => void;
   onRepairGraph: () => Promise<{ indexed: number; links: number }>;
   onSetInterests: (list: string[]) => Promise<void>;
@@ -76,7 +78,7 @@ const STATUS_COLOR: Record<string, string> = {
  * intelligence. Phase 1 runs a dispatched mission immediately and shows the
  * cited report; autonomous background research arrives in a later phase.
  */
-export function ResearchView({ available, online, missions, reports, vault, busy, autonomous, active, status, proposals, flow, contradictions, interests, graph, mind, onPromoteUnderstanding, onRepairGraph, onSetInterests, onSetAutonomous, onDispatch, onPropose, onProposalStatus }: Props) {
+export function ResearchView({ available, online, missions, reports, vault, busy, autonomous, active, status, proposals, flow, contradictions, interests, graph, mind, revisionNotices, onDismissRevision, onPromoteUnderstanding, onRepairGraph, onSetInterests, onSetAutonomous, onDispatch, onPropose, onProposalStatus }: Props) {
   const trustedSet = new Set(mind.trustedClaimIds);
   const isTrusted = (u: Understanding) => u.claimIds.length > 0 && u.claimIds.every((id) => trustedSet.has(id));
   const [repairing, setRepairing] = useState(false);
@@ -150,6 +152,27 @@ export function ResearchView({ available, online, missions, reports, vault, busy
       </header>
 
       <div className="research-body">
+        {revisionNotices.length > 0 && (
+          <div style={{ marginBottom: 12, border: "1px solid var(--hud-accent)", borderRadius: "var(--r)", background: "var(--panel)", padding: "8px 12px" }}>
+            <div style={{ fontSize: 12, color: "var(--hud-accent)", fontWeight: 600, marginBottom: 6 }}>
+              Aeon revised {revisionNotices.length} thing{revisionNotices.length === 1 ? "" : "s"} Sable had relied on
+            </div>
+            <div style={{ display: "flex", flexDirection: "column", gap: 6, maxHeight: 150, overflowY: "auto" }}>
+              {revisionNotices.slice(0, 20).map((n) => (
+                <div key={n.id} style={{ display: "flex", gap: 8, alignItems: "start", fontSize: 12 }}>
+                  <span style={{ flex: 1, color: "var(--text-dim)" }}>{n.statement.length > 160 ? `${n.statement.slice(0, 160)}…` : n.statement}</span>
+                  <button
+                    onClick={() => onDismissRevision(n.id)}
+                    title="Dismiss — Sable has noted the update."
+                    style={{ flex: "none", cursor: "pointer", background: "none", border: "none", color: "var(--text-mute)", fontSize: 14, lineHeight: 1, padding: 0 }}
+                  >
+                    ×
+                  </button>
+                </div>
+              ))}
+            </div>
+          </div>
+        )}
         <p className="help" style={{ maxWidth: 620, marginBottom: 12 }}>
           Aeon is Sable's brother research intelligence. Dispatch a mission and it investigates across web
           sources, synthesizes cited findings, and stores them in the Knowledge Vault with provenance and a
