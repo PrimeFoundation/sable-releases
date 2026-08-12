@@ -132,6 +132,8 @@ const CONSOLIDATION_TIMEOUT_MS = 90_000;
 const HYPOTHESIS_TIMEOUT_MS = 60_000;
 /** Prior belief in a fresh hypothesis: genuinely uncertain, evidence will move it. */
 const HYPOTHESIS_PRIOR = 0.5;
+/** An understanding below this confidence is "shaky" — worth studying deeper (metacognition). */
+const UNDERSTANDING_GAP_MAX = 0.5;
 /** Attention dynamics — how a train of thought holds and fades. */
 const FOCUS_CAP = 5; // ceiling on how strongly one thread can hold attention
 const FOCUS_BOOST = 2; // reinforcement when Aeon acts on the focused topic
@@ -178,6 +180,7 @@ export class Aeon {
   private readonly seededInterests = new Set<string>();
   private readonly seededCuriosity = new Set<string>();
   private readonly seededContradictions = new Set<string>();
+  private readonly seededGaps = new Set<string>();
   private readonly understandings = new Map<string, Understanding>();
   private consolidationIdx = 0;
   private readonly hypotheses = new Map<string, Hypothesis>();
@@ -853,6 +856,29 @@ export class Aeon {
       question: q,
       origin: "aeon",
       priority: 6,
+      depth: 4,
+    });
+  }
+
+  /**
+   * A drive to know his WEAK SPOTS better (metacognition). Finds his lowest-confidence
+   * understanding and, if it's genuinely shaky (below UNDERSTANDING_GAP_MAX), dispatches
+   * research to deepen that topic so the next consolidation can firm it up. This is a mind
+   * noticing where its own grasp is thin and choosing to study it — not just chasing new
+   * facts. Deduped per topic; returns undefined when every understanding is already solid.
+   */
+  enqueueUnderstandingGap(): ResearchMission | undefined {
+    const weak = this.listUnderstandings()
+      .filter((u) => u.confidence < UNDERSTANDING_GAP_MAX && !this.seededGaps.has(normQuestion(u.topic)))
+      .sort((a, b) => a.confidence - b.confidence)[0];
+    if (!weak) return undefined;
+    this.seededGaps.add(normQuestion(weak.topic));
+    this.noteFocus(weak.topic); // shoring up a shaky grasp pulls his attention there
+    return this.dispatch({
+      objective: `Strengthen a shaky understanding: ${weak.topic}`,
+      question: `Deepen and firm up the understanding of ${weak.topic}: the underlying mechanisms, the strongest current evidence, and what remains genuinely uncertain.`,
+      origin: "aeon",
+      priority: 4,
       depth: 4,
     });
   }

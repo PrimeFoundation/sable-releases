@@ -183,6 +183,7 @@ export class ResearchScheduler {
         this.o.aeon.nextAutonomousMission() ??
         this.o.aeon.enqueueContradictionResolution() ?? // a drive: resolve his own confusion first
         this.o.aeon.enqueueFocusFollowup() ?? // stay on the current train of thought
+        this.o.aeon.enqueueUnderstandingGap() ?? // shore up what he understands poorly
         this.o.aeon.enqueueReverification(nowMs) ??
         this.o.aeon.enqueueFromInterest();
       if (!mission) {

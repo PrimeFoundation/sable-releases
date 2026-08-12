@@ -87,6 +87,7 @@ describe("Research scheduler — a hung mission never freezes the loop (watchdog
         nextAutonomousMission: () => ({ id: `m${runCalls}`, question: "q" }),
         enqueueContradictionResolution: () => undefined,
         enqueueFocusFollowup: () => undefined,
+        enqueueUnderstandingGap: () => undefined,
         enqueueReverification: () => undefined,
         enqueueFromInterest: () => undefined,
         enqueueCuriosity: async () => undefined,
