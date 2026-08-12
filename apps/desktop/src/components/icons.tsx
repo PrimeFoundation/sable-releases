@@ -42,7 +42,9 @@ type IconName =
   | "research"
   | "plan"
   | "create"
-  | "execute";
+  | "execute"
+  | "notes"
+  | "bell";
 
 const P: Record<IconName, JSX.Element> = {
   plus: <path d="M12 5v14M5 12h14" />,
@@ -91,6 +93,8 @@ const P: Record<IconName, JSX.Element> = {
   plan: <path d="M5 4h14v16H5zM9 4v16M5 9h4M5 14h4" />,
   create: <path d="M12 5v14M5 12h14" />,
   execute: <path d="M7 5l11 7-11 7z" />,
+  notes: <path d="M6 3h9l3 3v15H6zM14 3v4h4M9 12h6M9 16h6" />,
+  bell: <path d="M6 9a6 6 0 0112 0c0 5 2 6 2 6H4s2-1 2-6M10.5 20a1.6 1.6 0 003 0" />,
 };
 
 export function Icon({ name, size = 16 }: { name: IconName; size?: number }) {

@@ -22,10 +22,17 @@ import { SkillsView } from "./views/SkillsView";
 import { SystemView } from "./views/SystemView";
 import { TerminalView } from "./views/TerminalView";
 import { ResearchView } from "./views/ResearchView";
+import { PatchNotesView, patchNotesUnread as computePatchUnread } from "./views/PatchNotesView";
 
 export function App() {
   const s = useSable();
   const [view, setView] = useState<View>("home");
+  const [patchNotesUnread, setPatchNotesUnread] = useState(computePatchUnread());
+  useEffect(() => {
+    const on = () => setPatchNotesUnread(computePatchUnread());
+    window.addEventListener("sable:patchNotesSeen", on);
+    return () => window.removeEventListener("sable:patchNotesSeen", on);
+  }, []);
   const [showCeremony, setShowCeremony] = useState(false);
   const [profilesOpen, setProfilesOpen] = useState(false);
   const [paletteOpen, setPaletteOpen] = useState(false);
@@ -146,14 +153,9 @@ export function App() {
         activeRole={s.activeProfile?.isOwner ? "Owner" : "User"}
         onOpenProfiles={() => setProfilesOpen(true)}
         status={s.status}
-        conversations={s.conversations}
-        activeId={s.activeId}
-        counts={{ tools: s.tools.length, agents: s.agents.length, skills: s.skills.length }}
         isOwner={s.activeProfile?.isOwner ?? false}
+        patchNotesUnread={patchNotesUnread}
         onNavigate={navigate}
-        onNewSession={newSession}
-        onOpenSession={openSession}
-        onDeleteSession={s.deleteConversation}
         eyesActive={s.eyesState.cameraActive}
         eyesMode={s.eyesState.mode}
         onEyesOff={() => s.setEyesMode("off")}
@@ -224,6 +226,7 @@ export function App() {
           />
         )}
         {view === "tasks" && <TasksView tasks={s.tasks} />}
+        {view === "patchnotes" && <PatchNotesView />}
         {view === "agents" && <AgentsView agents={s.agents} />}
         {view === "tools" && <ToolsView tools={s.tools} />}
         {view === "skills" && <SkillsView skills={s.skills} />}
