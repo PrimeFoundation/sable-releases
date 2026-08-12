@@ -48,6 +48,9 @@ interface Props {
   onNewSession: () => void;
   onOpenSession: (id: string) => void;
   onDeleteSession: (id: string) => void;
+  eyesActive: boolean;
+  eyesMode: string;
+  onEyesOff: () => void;
 }
 
 export function LeftNav({
@@ -64,6 +67,9 @@ export function LeftNav({
   onNewSession,
   onOpenSession,
   onDeleteSession,
+  eyesActive,
+  eyesMode,
+  onEyesOff,
 }: Props) {
   const state = status?.core.state ?? "demo";
   const stateDot = state === "connected" ? "ok" : state === "offline" ? "err" : "warn";
@@ -140,6 +146,31 @@ export function LeftNav({
           </div>
         ))}
       </div>
+
+      {/* Persistent Eyes control — obvious and always visible. Red when the camera
+          is live; one click turns it off. When off, opens Eyes settings. */}
+      <button
+        onClick={eyesActive ? onEyesOff : () => onNavigate("system")}
+        title={eyesActive ? `Camera on (${eyesMode}) — click to turn Sable's eyes off` : "Sable's eyes are off — click for Eyes settings"}
+        style={{
+          display: "flex",
+          alignItems: "center",
+          gap: 8,
+          margin: "0 8px 6px",
+          padding: "7px 10px",
+          borderRadius: "var(--r)",
+          border: `1px solid ${eyesActive ? "var(--crimson)" : "var(--line)"}`,
+          background: eyesActive ? "rgba(220,38,38,0.12)" : "transparent",
+          color: eyesActive ? "var(--crimson-bright)" : "var(--text-dim)",
+          font: "inherit",
+          fontSize: 12,
+          cursor: "pointer",
+          width: "calc(100% - 16px)",
+        }}
+      >
+        <span className={`dot ${eyesActive ? "err live" : "idle"}`} />
+        {eyesActive ? `Eyes on · ${eyesMode}` : "Eyes off"}
+      </button>
 
       <div className="nav-foot" ref={footRef} style={{ position: "relative" }}>
         {menuOpen && (

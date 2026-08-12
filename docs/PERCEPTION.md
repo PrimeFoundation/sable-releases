@@ -137,6 +137,35 @@ with true hard-off + indicators + hotkey, PerformanceGovernor, settings. Cues fe
 ("what am I holding / read this label"), frame freshness/quality gating (ask for a clearer view
 rather than guess), full debug timeline. Tests 12 (visual claims), multimodal fusion cases.
 
+## Implementation status (built)
+
+All three phases are implemented, integrated into the voice loop + Settings, and tested.
+
+- **Phase 1 — hearing** (`packages/core/src/perception/*`, `apps/desktop/src/voice/perception/*`):
+  PerceptionEngine + AttentionScorer + TurnStateMachine + SocialPolicy; YAMNet sound-events
+  (MediaPipe, bundled local); transcripts + sound-events routed through the engine; asides
+  slip in at Supertonic clause boundaries; never-hear-self. Settings → Perception.
+- **Phase 2 — eyes**: MediaPipe FaceLandmarker + GestureRecognizer (bundled local); 5 eyes
+  modes with a TRUE hard-off (device released, models unloaded, buffers cleared); performance
+  governor; Ctrl/Cmd+Shift+E hard-off; a persistent Eyes indicator in the left nav (red when
+  live, one click to off) AND Settings → Eyes & Devices; mic/camera/output device selection;
+  output routing via setSinkId; headset auto-switch (coded, off by default).
+- **Phase 3 — foveal**: detectVisualQuestion + assessFrameQuality (core); FovealVision
+  (Florence-2 via transformers.js, lazy, dormant otherwise); `look()` respects the eyes mode
+  (`off` declines; `on_demand` opens briefly then releases); wired into send() for
+  "what am I holding" / "read this label", asking for a clearer view on a poor frame.
+- **Debug timeline**: the developer Terminal streams structured `PERCEIVE`/`VOICE` lines
+  (attention level + reason, turn state, sound-event labels, VAD/ASR status, governor notices).
+  No raw audio or frames are retained.
+- **Tests**: 47 perception tests (audio turn-taking, vision cues + eyes modes, foveal gating).
+
+**Live-validation pending (owner, needs mic/camera/ears)**: real sneeze→"Bless you", stop→yield,
+gesture thresholds (nod/shake heuristics), camera-light-off on hard-off, and the first visual
+question (downloads Florence-2 ~1 GB once) / first voice fallback (downloads Kokoro once).
+Deliberately still baseline: true AEC is browser echo-cancellation (playback-reference upgrade
+later); heavier multimodal fusion (correlating a heard + seen sneeze in one window) is wired in
+the engine but not yet driven from the renderer.
+
 ## 9. Conflicts / risks flagged
 
 - **No doctrine conflict** — the privacy/hard-off/no-biometrics stance *is* Sable's existing

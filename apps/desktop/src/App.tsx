@@ -154,6 +154,9 @@ export function App() {
         onNewSession={newSession}
         onOpenSession={openSession}
         onDeleteSession={s.deleteConversation}
+        eyesActive={s.eyesState.cameraActive}
+        eyesMode={s.eyesState.mode}
+        onEyesOff={() => s.setEyesMode("off")}
       />
 
       <main className="work">
