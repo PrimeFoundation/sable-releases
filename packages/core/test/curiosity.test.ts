@@ -95,6 +95,7 @@ describe("Research scheduler — a hung mission never freezes the loop (watchdog
         consolidate: async () => undefined,
         forget: () => ({ faded: 0, forgotten: 0 }),
         findAssociation: async () => undefined,
+        studyInternally: async () => {},
         tickFocus: () => {},
         pendingMissions: () => 1,
       };

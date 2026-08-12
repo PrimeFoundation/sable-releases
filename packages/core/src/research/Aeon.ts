@@ -183,6 +183,7 @@ export class Aeon {
   private readonly seededGaps = new Set<string>();
   private readonly understandings = new Map<string, Understanding>();
   private consolidationIdx = 0;
+  private studyIdx = 0;
   private readonly hypotheses = new Map<string, Hypothesis>();
   private readonly seededHypotheses = new Set<string>();
   /** missionId → hypothesisId: which test mission resolves which conjecture. */
@@ -549,6 +550,80 @@ export class Aeon {
     const protectedIds = new Set<string>();
     for (const u of this.understandings.values()) for (const id of u.claimIds) protectedIds.add(id);
     return this.vault.forget({ atMs, protectedIds });
+  }
+
+  /**
+   * SELF-QUIZ (active recall) — a budget-FREE way to learn what he already has more
+   * accurately, for when the web-research budget is spent. He tests himself on a topic
+   * using ONLY his own facts, judges how completely they answer it, and CALIBRATES the
+   * topic's understanding toward what recall actually revealed — honest self-assessment,
+   * not new data. A low score leaves the understanding "shaky", so when the web budget
+   * returns the understanding-gap drive naturally studies it. No network. Returns the
+   * quiz outcome, or undefined when there isn't enough to quiz.
+   */
+  async selfQuiz(): Promise<{ topic: string; completeness: number; gap?: string } | undefined> {
+    const model = this.opts.model;
+    if (!model) return undefined;
+    const topic =
+      this.listUnderstandings().sort((a, b) => a.confidence - b.confidence)[0]?.topic ??
+      (this.interests.length ? this.interests[this.studyIdx % this.interests.length] : undefined);
+    if (!topic) return undefined;
+    const hits = await this.vault.query(topic, 12);
+    if (hits.length < MIN_CLAIMS_FOR_UNDERSTANDING) return undefined;
+    const facts = hits.map((h, i) => `[${i + 1}] ${h.claim.statement}`).join("\n");
+    const prompt =
+      "You are Aeon, STUDYING by active recall — testing yourself on what you already know, using ONLY the FACTS " +
+      "below and no outside knowledge. Pose one probing question about the TOPIC, answer it from the facts, then " +
+      "judge how COMPLETELY the facts actually answer it. Reply on ONE line, exactly:\n" +
+      "COMPLETENESS: <0..1> | GAP: <the single most important thing the facts do NOT establish, or the word none>\n\n" +
+      `TOPIC: ${topic}\n\nFACTS:\n${facts}`;
+    let out = "";
+    try {
+      out = await Promise.race([
+        model.synthesize(prompt),
+        new Promise<never>((_, reject) => setTimeout(() => reject(new Error("self-quiz timeout")), CONSOLIDATION_TIMEOUT_MS)),
+      ]);
+    } catch {
+      return undefined;
+    }
+    const completeness = Number(out.match(/COMPLETENESS:\s*(0?\.\d+|1(?:\.0+)?|0|1)/i)?.[1]);
+    if (!Number.isFinite(completeness)) return undefined;
+    const gapRaw = (out.match(/GAP:\s*(.+)/i)?.[1] ?? "").trim().replace(/\s+/g, " ");
+    const gap = gapRaw && !/^none\b/i.test(gapRaw) ? gapRaw : undefined;
+    // Calibrate the topic's understanding toward what recall revealed (a gentle blend).
+    const u = this.understandings.get(normQuestion(topic));
+    if (u) {
+      u.confidence = Math.max(0.05, Math.min(0.99, u.confidence * 0.7 + completeness * 0.3));
+      u.updatedAt = now();
+    }
+    this.opts.events?.emit("RESEARCH_FINDING", { selfQuiz: true, topic, completeness: Math.round(completeness * 100) / 100 });
+    return { topic, completeness, gap };
+  }
+
+  /** Incremental graph repair (budget-free) — wire up claims that have no edges yet. */
+  linkUnlinkedClaims(limit = 25): Promise<number> {
+    return this.vault.linkUnlinked(limit);
+  }
+
+  /**
+   * INTERNAL STUDY — everything Aeon can do WITHOUT the web, for when the research budget
+   * is spent (or any idle beat): he studies what he already has instead of going quiet.
+   * Rotates one bounded, network-free act per call — consolidate (distill), self-quiz
+   * (active recall + calibration), and strengthen the knowledge graph. Never throws.
+   */
+  async studyInternally(): Promise<void> {
+    const acts: Array<() => Promise<unknown>> = [
+      () => this.consolidate(),
+      () => this.selfQuiz(),
+      () => this.linkUnlinkedClaims(25),
+    ];
+    const act = acts[this.studyIdx % acts.length]!;
+    this.studyIdx++;
+    try {
+      await act();
+    } catch {
+      /* internal study must never disturb the app */
+    }
   }
 
   /**

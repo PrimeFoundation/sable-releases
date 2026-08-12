@@ -118,7 +118,22 @@ export class ResearchScheduler {
     const nowMs = this.now();
     if (nowMs - this.lastRunAt < this.cooldownMs) return; // duty-cycle
     this.prune();
-    if (this.runs.length >= this.maxPerWindow) return; // budget exhausted
+    if (this.runs.length >= this.maxPerWindow) {
+      // WEB-research budget is spent for this window — but don't go idle. The budget only
+      // limits network research; consolidating, self-quizzing, and strengthening the graph
+      // need no web. So Aeon STUDIES what he already has instead of doing nothing. Honors
+      // the cooldown (lastRunAt) but never consumes the window budget.
+      this.running = true;
+      this.lastRunAt = nowMs;
+      try {
+        await this.o.aeon.studyInternally();
+      } catch {
+        /* internal study must never disturb the app */
+      } finally {
+        this.running = false;
+      }
+      return;
+    }
 
     // Claim the slot BEFORE any async work (curiosity generation is a model call),
     // so a concurrent tick can't double-dispatch.

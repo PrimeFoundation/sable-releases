@@ -423,6 +423,51 @@ export class KnowledgeVault {
   relationshipCount(): number {
     return this.relationships.size;
   }
+
+  /**
+   * INCREMENTAL graph repair — link a bounded batch of claims that currently have NO
+   * edges to their nearest neighbors. Unlike rebuildRelationships (which clears and
+   * recomputes everything in one O(claims) pass), this fixes the graph a little at a
+   * time, so it's safe to run on every idle beat even with a large Vault. No web — pure
+   * local embedding search. Returns how many edges it added.
+   */
+  async linkUnlinked(limit = 25): Promise<number> {
+    const linked = new Set<string>();
+    for (const r of this.relationships.values()) {
+      linked.add(r.from);
+      linked.add(r.to);
+    }
+    const targets = [...this.claims.values()].filter((c) => !linked.has(c.id)).slice(0, limit);
+    let added = 0;
+    for (const c of targets) {
+      let hits;
+      try {
+        hits = await this.index.search(c.statement, 6, 0.6);
+      } catch {
+        continue; // embedder unavailable — skip this one
+      }
+      for (const h of hits) {
+        if (h.payload.claimId === c.id || !this.claims.has(h.payload.claimId)) continue;
+        const other = this.claims.get(h.payload.claimId)!;
+        const before = this.relationships.size;
+        this.addEdge(c.id, other.id, h.score >= 0.82 ? (polarityDiffers(c.statement, other.statement) ? "contradicts" : "corroborates") : "related");
+        if (this.relationships.size > before) added++;
+      }
+    }
+    return added;
+  }
+
+  /** How many claims currently have no graph edges — the graph's blind spots. */
+  unlinkedClaimCount(): number {
+    const linked = new Set<string>();
+    for (const r of this.relationships.values()) {
+      linked.add(r.from);
+      linked.add(r.to);
+    }
+    let n = 0;
+    for (const c of this.claims.values()) if (!linked.has(c.id)) n++;
+    return n;
+  }
   /**
    * A bounded subgraph for visualization: the most-connected claims (by edge
    * degree) and the edges among them. Keeps the explorer legible on a large Vault.
