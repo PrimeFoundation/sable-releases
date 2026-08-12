@@ -76,6 +76,13 @@ export interface Claim {
   lastVerified: number;
   missionId?: string;
   createdAt: number;
+  /**
+   * Monotonic revision counter — bumped every time the claim changes (re-verified,
+   * confidence recalibrated, tier graduated, faded, or reconciled). Lets anything holding
+   * a REFERENCE to this claim (e.g. Sable) detect a revision with a single integer compare,
+   * without copying the claim. Absent on claims from before versioning → treated as 1.
+   */
+  version: number;
 }
 
 /** A recorded disagreement between two claims (directive §10). Never silently resolved. */
@@ -165,7 +172,10 @@ export class KnowledgeVault {
     this.index = snapshot?.index ? SemanticIndex.restore(embedder, snapshot.index) : new SemanticIndex(embedder);
     this.reranker = reranker;
     for (const s of snapshot?.sources ?? []) this.sources.set(s.id, s);
-    for (const c of snapshot?.claims ?? []) this.claims.set(c.id, c);
+    for (const c of snapshot?.claims ?? []) {
+      if (c.version === undefined) c.version = 1; // backfill pre-versioning claims
+      this.claims.set(c.id, c);
+    }
     for (const c of snapshot?.contradictions ?? []) this.contradictions.set(c.id, c);
     for (const r of snapshot?.relationships ?? []) this.relationships.set(r.id, r);
   }
@@ -216,6 +226,7 @@ export class KnowledgeVault {
       lastVerified: now(),
       missionId: input.missionId,
       createdAt: now(),
+      version: 1,
     };
     this.claims.set(claim.id, claim);
     // Semantic indexing is best-effort: if the embedder is down/unpulled, keep
@@ -307,6 +318,7 @@ export class KnowledgeVault {
         for (const cl of [claim, other]) {
           cl.epistemic = "disputed";
           cl.confidence = Math.min(cl.confidence, 0.5);
+          this.revise(cl);
         }
       } else {
         const merged = new Set([...other.sourceIds, ...claim.sourceIds]);
@@ -314,6 +326,7 @@ export class KnowledgeVault {
         other.confidence = Math.min(0.99, other.confidence + 0.05);
         other.epistemic = epistemicFor(other.confidence);
         other.lastVerified = now();
+        this.revise(other);
         this.addEdge(claim.id, other.id, "corroborates");
       }
       break; // reconcile only against the single closest match
@@ -381,6 +394,25 @@ export class KnowledgeVault {
   getClaim(id: string): Claim | undefined {
     return this.claims.get(id);
   }
+  /** Record a revision — bump the version so reference-holders can detect the change. */
+  private revise(c: Claim): void {
+    c.version = (c.version ?? 1) + 1;
+  }
+
+  /** Resolve a claim to its live, provenance-bearing form — what a reference-holder reads. */
+  resolveClaim(id: string): { statement: string; confidence: number; version: number; verifiedAt: number; tier: BeliefTier; epistemic: Epistemic; sources: { title: string; url?: string; type?: string }[] } | undefined {
+    const c = this.claims.get(id);
+    if (!c) return undefined;
+    return {
+      statement: c.statement,
+      confidence: c.confidence,
+      version: c.version ?? 1,
+      verifiedAt: c.lastVerified,
+      tier: c.tier,
+      epistemic: c.epistemic,
+      sources: c.sourceIds.map((sid) => this.sources.get(sid)).filter((s): s is Source => !!s).map((s) => ({ title: s.title, url: s.url, type: s.type })),
+    };
+  }
   /**
    * Set a claim's belief TIER — the graduation lever (directive §21). Autonomous research
    * is capped at "validated" (see clampTier); this is how the OWNER elevates vetted
@@ -391,6 +423,7 @@ export class KnowledgeVault {
     const c = this.claims.get(id);
     if (!c) return undefined;
     c.tier = tier;
+    this.revise(c);
     return c;
   }
   /** Claims at or above a given belief tier — e.g. everything the owner has trusted. */
@@ -549,7 +582,10 @@ export class KnowledgeVault {
   /** Mark a claim re-checked now (called after a re-verification mission runs). */
   touchVerified(id: string): void {
     const c = this.claims.get(id);
-    if (c) c.lastVerified = now();
+    if (c) {
+      c.lastVerified = now();
+      this.revise(c);
+    }
   }
 
   /**
@@ -592,6 +628,7 @@ export class KnowledgeVault {
       if (claim.confidence >= FADE_CONF_MAX) continue; // strong claims are kept
       claim.confidence = Math.max(0, claim.confidence * FADE_FACTOR);
       claim.epistemic = epistemicFor(claim.confidence, claim.epistemic === "disputed");
+      this.revise(claim);
       faded++;
       if (claim.confidence < PRUNE_FLOOR && !connected.has(claim.id)) prunable.push(claim.id);
     }
