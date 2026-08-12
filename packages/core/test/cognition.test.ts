@@ -5,10 +5,10 @@ describe("cognitive rhythm invariants", () => {
   const { cadence, minClaims } = COGNITION;
 
   it("keeps the deliberate cadence ordering (a deep thinker, not a fact-hoarder)", () => {
-    // Lower number = more frequent. He asks most, forgets least.
+    // Lower number = more frequent. He takes small study breaks most, forgets least.
+    expect(cadence.study).toBeLessThan(cadence.curiosity);
     expect(cadence.curiosity).toBeLessThan(cadence.associate);
-    expect(cadence.associate).toBeLessThan(cadence.consolidate);
-    expect(cadence.consolidate).toBeLessThan(cadence.hypothesize);
+    expect(cadence.associate).toBeLessThan(cadence.hypothesize);
     expect(cadence.hypothesize).toBeLessThan(cadence.forget);
   });
 

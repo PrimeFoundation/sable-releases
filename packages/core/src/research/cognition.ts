@@ -10,11 +10,13 @@
  * The cadence ordering is deliberate and expresses what kind of mind he is — a deep
  * thinker, not a fact-hoarder (per the owner's intent):
  *
- *   curiosity (4)  →  associate (7)  →  consolidate (8)  →  hypothesize (10)  →  forget (12)
- *   ── most frequent ────────────────────────────────────────────── least frequent ──
+ *   study (3)  →  curiosity (4)  →  associate (7)  →  hypothesize (10)  →  forget (12)
+ *   ── most frequent ─────────────────────────────────────────── least frequent ──
  *
- * He asks questions most often, then looks for connections, then distills what he has,
- * then dares a conjecture, and only occasionally lets go of noise. The minClaims gates
+ * He takes a small STUDY break most often — consolidating, self-quizzing, and wiring the
+ * graph from what he ALREADY has, no web needed — so he keeps learning even mid-research
+ * (not only when the web budget is spent). Then he asks questions, looks for connections,
+ * dares a conjecture, and occasionally lets go of noise. The minClaims gates
  * ensure the higher-order acts (association, hypothesis) wait until there's real breadth
  * to work with — so they emerge naturally as a session matures rather than firing on an
  * empty mind. They are reached by ACCUMULATION over a real session, not by density; a
@@ -27,9 +29,9 @@
 export const COGNITION = {
   /** How often each reflective act is attempted, in autonomous runs (lower = more often). */
   cadence: {
+    study: 3, // a small, budget-free study break (consolidate / self-quiz / wire the graph)
     curiosity: 4,
     associate: 7,
-    consolidate: 8,
     hypothesize: 10,
     forget: 12,
   },

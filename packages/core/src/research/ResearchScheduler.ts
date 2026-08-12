@@ -48,12 +48,13 @@ const DEFAULTS = { cooldownMs: 15_000, maxPerWindow: 30, windowMs: 3_600_000 };
 const MISSION_TIMEOUT_MS = 15 * 60_000;
 
 // The reflective-act cadences (every Nth autonomous run) come from the single cognitive-
-// rhythm config, so the whole pace tunes in one place: curiosity (ask), associate
-// (connect), consolidate (distill), hypothesize (conjecture), forget (prune noise).
+// rhythm config, so the whole pace tunes in one place: study (a small budget-free break —
+// consolidate/self-quiz/wire the graph), curiosity (ask), associate (connect), hypothesize
+// (conjecture), forget (prune noise).
 const {
+  study: STUDY_EVERY,
   curiosity: CURIOSITY_EVERY,
   associate: ASSOCIATE_EVERY,
-  consolidate: CONSOLIDATE_EVERY,
   hypothesize: HYPOTHESIZE_EVERY,
   forget: FORGET_EVERY,
 } = COGNITION.cadence;
@@ -62,7 +63,7 @@ export class ResearchScheduler {
   private enabled = false;
   private lastRunAt = 0;
   private runsSinceCuriosity = 0;
-  private runsSinceConsolidate = 0;
+  private runsSinceStudy = 0;
   private runsSinceHypothesis = 0;
   private runsSinceForget = 0;
   private runsSinceAssociate = 0;
@@ -150,12 +151,13 @@ export class ResearchScheduler {
           /* ignore */
         }
       }
-      // Consolidation ("sleep"): less often, distill accumulated claims on a topic
-      // into a connected understanding. Produces no mission — it deepens knowledge.
-      if (this.runsSinceConsolidate >= CONSOLIDATE_EVERY) {
-        this.runsSinceConsolidate = 0;
+      // Study break: a small, budget-FREE pass on what he already has — consolidate,
+      // self-quiz, or wire the graph (rotated inside studyInternally). Runs regularly
+      // DURING research, not only when the web budget is spent, so he keeps learning.
+      if (this.runsSinceStudy >= STUDY_EVERY) {
+        this.runsSinceStudy = 0;
         try {
-          await this.o.aeon.consolidate();
+          await this.o.aeon.studyInternally();
         } catch {
           /* ignore */
         }
@@ -211,7 +213,7 @@ export class ResearchScheduler {
       if (!mission) return;
 
       this.runsSinceCuriosity++;
-      this.runsSinceConsolidate++;
+      this.runsSinceStudy++;
       this.runsSinceHypothesis++;
       this.runsSinceForget++;
       this.runsSinceAssociate++;
