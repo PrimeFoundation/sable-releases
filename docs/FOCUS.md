@@ -8,6 +8,26 @@ Legend: 🔴 high · 🟡 medium · 🟢 nice-to-have · ⏸ blocked/needs-owner
 
 ---
 
+## 0. Owner ideas & active backlog (newest on top)
+
+- 🔴 **Move SableCore off the renderer thread.** It runs in the renderer today, so
+  autonomous research (embedding searches over 1000s of claims, graph work) competes
+  with the UI → scroll jank. Throttling + bounded panels (done) removed the acute
+  jank, but the real fix is running the core in the main process or a worker behind
+  IPC. Biggest remaining perf lever.
+- 🟡 **Sable's own memory of what Aeon tells her** (owner idea). A caching layer: when
+  Aeon hands Sable knowledge, she stores a copy she can recall directly, sparing his
+  budget and freeing him. Hazard = staleness + provenance (Aeon revises/re-verifies;
+  a naive cache drifts and could drop his confidence/sources). **Blocked on owner
+  answers** (staleness policy, provenance, relation to her existing learned-facts
+  memory) — do not build until clarified, per owner's "don't tweak too far" note.
+- 🟢 **Raise the research budget as Aeon proves reliable; eventually Sable relies on
+  Aeon instead of a hard budget** (owner, "someday").
+- ✅ **Study breaks** — budget-free study now runs regularly during research (78de8ee-ish).
+- ✅ **"0 understandings" fix** — consolidation is now self-directed (78de8ee).
+- ✅ **Graph 0-links repair** — re-index + rebuild, one-click + self-healing (ca7da16).
+- ✅ **Scroll perf + mind "terminals"** — throttled refresh, bounded scroll cards (dd9b860).
+
 ## 1. Strategic focus (where the product goes)
 
 ### 🔴 Make the mind VISIBLE
