@@ -34,6 +34,25 @@ let audio: HTMLAudioElement | null = null;
 let objectUrl: string | null = null;
 // Monotonic token: bumping it invalidates any in-flight stream (stop/new speak).
 let streamToken = 0;
+// A brief social aside ("Bless you.") to slip in at the next clause boundary while
+// Sable is mid-utterance — set by the perception layer, consumed by the stream loop.
+let pendingAside: string | null = null;
+let currentVoice: VoiceParams = {};
+
+/**
+ * Queue a short social aside to be spoken at the next safe clause boundary of the
+ * current utterance (finish the clause → say the aside → resume). If Sable isn't
+ * speaking, it's spoken immediately as its own short line.
+ */
+export function queueAside(text: string): void {
+  const t = text.trim();
+  if (!t) return;
+  if (isPiperSpeaking() || audio) {
+    pendingAside = t; // slip in at the next boundary
+  } else {
+    piperSpeak(t, currentVoice); // nothing playing — say it now
+  }
+}
 
 export async function refreshPiperStatus(): Promise<PiperStatus | null> {
   const tts = window.sableNative?.tts;
@@ -126,6 +145,7 @@ export function piperSpeak(
   if (!tts) return opts.onFail?.();
   stopPiper();
   const token = ++streamToken;
+  currentVoice = { voice: opts.voice, speed: opts.speed };
   const chunks = clauseChunks(text);
   if (chunks.length === 0) return opts.onEnd?.();
 
@@ -153,6 +173,18 @@ export function piperSpeak(
       }
       firstStarted = true;
       await playWav(res.wav, token);
+      // Safe boundary reached: if a social aside was queued (e.g. "Bless you."),
+      // speak it here — after the current clause — then resume the remaining chunks.
+      if (token === streamToken && pendingAside) {
+        const aside = pendingAside;
+        pendingAside = null;
+        try {
+          const ar = await synth(aside);
+          if (token === streamToken && ar?.ok && ar.wav) await playWav(ar.wav, token);
+        } catch {
+          /* aside is best-effort — never let it break the main utterance */
+        }
+      }
     }
     if (token === streamToken) opts.onEnd?.();
   })();
@@ -166,6 +198,7 @@ export function resumePiper(): void {
 }
 export function stopPiper(): void {
   streamToken++; // invalidate any in-flight stream
+  pendingAside = null; // a yield/stop cancels any queued aside
   if (audio) {
     audio.onended = null;
     audio.onerror = null;

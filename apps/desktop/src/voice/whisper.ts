@@ -112,6 +112,8 @@ export async function startWhisperConversation(
   onSpeechAbort?: () => void,
   /** Every transcription result, accepted or not — for the developer terminal. */
   onHeard?: (text: string, accepted: boolean) => void,
+  /** Raw mic frames (mono) for the perception layer's sound-event classifier. */
+  onFrame?: (frame: Float32Array, sampleRate: number, speaking: boolean) => void,
 ): Promise<Conversation | null> {
   if (!isWhisperSupported()) {
     onError?.("This environment has no microphone API (navigator.mediaDevices).");
@@ -243,6 +245,9 @@ export async function startWhisperConversation(
   proc.onaudioprocess = (e) => {
     if (!active || suspended) return; // NOT gated on transcription — keep capturing
     const input = e.inputBuffer.getChannelData(0);
+    // Tap for the perception layer (YAMNet sound-events) — a copy, since the buffer
+    // is reused. Runs regardless of the VAD gate so a quiet sneeze still registers.
+    if (onFrame) onFrame(new Float32Array(input), rate, speaking);
     let sum = 0;
     for (let i = 0; i < input.length; i++) sum += input[i]! * input[i]!;
     const rms = Math.sqrt(sum / input.length);

@@ -4,6 +4,7 @@ import type { NativeInfo, SelfModEvent } from "../state/useSable";
 import { KnowledgePanel } from "../components/KnowledgePanel";
 import type { PiperStatus } from "../voice/piper";
 import { DEFAULT_PROFILES, type Persona, type VoiceProfile } from "../voice/profiles";
+import type { PerceptionConfig } from "@sable/core";
 
 const PROVIDERS: { id: ProviderId; label: string; note: string }[] = [
   { id: "ollama", label: "Local · Ollama (recommended)", note: "Private on-device model. No key, no cost, fully offline." },
@@ -53,6 +54,64 @@ interface Props {
   voiceDiag: string;
   wakeWord: boolean;
   onSetWakeWord: (on: boolean) => void;
+  perceptionConfig: PerceptionConfig;
+  onSetPerceptionConfig: (patch: Partial<PerceptionConfig>) => void;
+}
+
+/**
+ * Perception — how socially reactive Sable's hearing is. She always hears you; this
+ * tunes what she reacts to (a sneeze → "Bless you"), how readily she yields the turn,
+ * and what she stays quiet about. Her own audio and background noise are ignored by
+ * construction; these are the human-facing dials on top of that.
+ */
+function PerceptionPanel({
+  cfg,
+  onSet,
+}: {
+  cfg: PerceptionConfig;
+  onSet: (patch: Partial<PerceptionConfig>) => void;
+}) {
+  const seg = <K extends keyof PerceptionConfig>(key: K, opts: PerceptionConfig[K][]) => (
+    <div style={{ display: "flex", gap: 6 }}>
+      {opts.map((o) => (
+        <button
+          key={String(o)}
+          className={`btn${cfg[key] === o ? " primary" : ""}`}
+          style={{ flex: 1, textTransform: "capitalize" }}
+          onClick={() => onSet({ [key]: o } as Partial<PerceptionConfig>)}
+        >
+          {String(o)}
+        </button>
+      ))}
+    </div>
+  );
+  return (
+    <>
+      <div className="group-label">Perception</div>
+      <p className="help" style={{ maxWidth: 560, marginBottom: 10 }}>
+        Sable listens to converse, not to surveil. She ignores her own voice and background noise;
+        these dials set how she reacts to <i>you</i>.
+      </p>
+      <div style={{ maxWidth: 560 }}>
+        <div className="switch-title" style={{ margin: "10px 0 4px" }}>Reactivity</div>
+        <p className="help" style={{ margin: "0 0 6px" }}>How readily she offers small conversational asides.</p>
+        {seg("reactivity", ["quiet", "natural", "expressive"])}
+
+        <div className="switch-title" style={{ margin: "14px 0 4px" }}>Care</div>
+        <p className="help" style={{ margin: "0 0 6px" }}>Warmth of a wellbeing check-in when something sounds rough.</p>
+        {seg("care", ["reserved", "warm", "attentive"])}
+
+        <label className="init-check" style={{ marginTop: 16 }}>
+          <input type="checkbox" checked={cfg.eventReactions.sneeze !== false} onChange={(e) => onSet({ eventReactions: { ...cfg.eventReactions, sneeze: e.target.checked } })} />
+          <span><b>Acknowledge sneezes</b> — a light “Bless you” after her current sentence.</span>
+        </label>
+        <label className="init-check" style={{ marginTop: 8 }}>
+          <input type="checkbox" checked={cfg.wellbeingCheckins} onChange={(e) => onSet({ wellbeingCheckins: e.target.checked })} />
+          <span><b>Wellbeing check-ins</b> — one gentle, non-alarmist “You okay?” after repeated coughing.</span>
+        </label>
+      </div>
+    </>
+  );
 }
 
 /** One labelled slider that commits + auditions on release. */
@@ -324,6 +383,8 @@ export function SystemView({
   voiceDiag,
   wakeWord,
   onSetWakeWord,
+  perceptionConfig,
+  onSetPerceptionConfig,
 }: Props) {
   const current = (status?.model.provider ?? "mock") as ProviderId;
   const [provider, setProvider] = useState<ProviderId>(current);
@@ -686,6 +747,8 @@ export function SystemView({
             wakeWord={wakeWord}
             onSetWakeWord={onSetWakeWord}
           />
+
+          <PerceptionPanel cfg={perceptionConfig} onSet={onSetPerceptionConfig} />
 
           <div className="group-label">Your Data</div>
           <p className="help" style={{ maxWidth: 520, marginBottom: 10 }}>

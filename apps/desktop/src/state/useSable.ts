@@ -87,8 +87,10 @@ export interface SelfModEvent {
   at: number;
 }
 import { sable, nativeInfo } from "../bridge/sable";
-import { speak, stopSpeaking, pauseSpeaking, resumeSpeaking, isTTSAvailable, type Conversation as VoiceLoop } from "../voice/speech";
+import { speak, stopSpeaking, pauseSpeaking, resumeSpeaking, isTTSAvailable, queueAside, type Conversation as VoiceLoop } from "../voice/speech";
 import { loadProfiles, saveProfile, type Persona, type VoiceProfile } from "../voice/profiles";
+import { PerceptionController } from "../voice/perception/controller";
+import { DEFAULT_PERCEPTION_CONFIG, type PerceptionConfig } from "@sable/core";
 import { refreshPiperStatus, type PiperStatus } from "../voice/piper";
 import { startWhisperConversation, isWhisperSupported, type STTStatus } from "../voice/whisper";
 
@@ -267,6 +269,48 @@ export function useSable() {
         }
       })
       .catch((e) => setVoiceDiag(`Synthesis call failed: ${e instanceof Error ? e.message : String(e)}`));
+  }, []);
+
+  // --- Perception (socially-intelligent turn-taking) ---
+  const [perceptionConfig, setPerceptionConfigState] = useState<PerceptionConfig>(() => {
+    try {
+      const raw = localStorage.getItem("sable:perception");
+      if (raw) return { ...DEFAULT_PERCEPTION_CONFIG, ...(JSON.parse(raw) as Partial<PerceptionConfig>) };
+    } catch {
+      /* defaults */
+    }
+    return DEFAULT_PERCEPTION_CONFIG;
+  });
+  const perceptionRef = useRef<PerceptionController | null>(null);
+  if (!perceptionRef.current) {
+    perceptionRef.current = new PerceptionController(
+      {
+        // A social aside ("Bless you.") slips in at the next clause boundary.
+        onAside: (text) => {
+          queueAside(text);
+          pushTerminal("info", "VOICE", `aside: ${text}`);
+        },
+        isSpeaking: () => speakingRef.current,
+        onDebug: (line) => pushTerminal("info", "PERCEIVE", line),
+      },
+      perceptionConfig,
+    );
+  }
+  const setPerceptionConfig = useCallback((patch: Partial<PerceptionConfig>) => {
+    setPerceptionConfigState((prev) => {
+      const next = { ...prev, ...patch };
+      perceptionRef.current?.setConfig(next);
+      try {
+        localStorage.setItem("sable:perception", JSON.stringify(next));
+      } catch {
+        /* best effort */
+      }
+      return next;
+    });
+  }, []);
+  // Load the local sound-event classifier (YAMNet) once, lazily.
+  useEffect(() => {
+    void perceptionRef.current?.loadSoundEvents();
   }, []);
 
   // Track the owner's first name for Sable's spoken greeting (avoids stale closure).
@@ -875,12 +919,14 @@ export function useSable() {
       if (reply && voiceRef.current && !reply.metadata?.error) {
         setSpeaking(true);
         convRef.current?.setSpeaking(true);
+        perceptionRef.current?.sableSpeaking(true); // enter sable_speaking turn-state
         let done = false;
         const finishSpeaking = () => {
           if (done) return;
           done = true;
           setSpeaking(false);
           convRef.current?.setSpeaking(false); // lowers the mic gate back to normal
+          perceptionRef.current?.sableSpeaking(false);
         };
         // Watchdog: guarantee the mic gate is lowered even if the audio 'ended'
         // event is missed — otherwise voice input silently goes dead until reload
@@ -932,10 +978,24 @@ export function useSable() {
             }
             toSend = m[1]!.trim();
           }
+          // Route through the perception engine: it decides whether this yields the
+          // turn (real interruption / new question) or is a backchannel to ignore.
+          const dec = perceptionRef.current?.onTranscript(toSend);
           if (speakingRef.current) {
+            if (dec && !dec.yield) {
+              // A backchannel ("yeah", "right") — Sable keeps the floor, nothing sent.
+              pushTerminal("info", "VOICE", `backchannel (kept floor): ${toSend}`);
+              return;
+            }
+            // A real interruption — stop speaking and take the words as a new turn.
             stopSpeaking();
             setSpeaking(false);
             convRef.current?.setSpeaking(false);
+            perceptionRef.current?.sableSpeaking(false);
+          } else if (dec && !dec.send) {
+            // Not speaking, but a bare backchannel isn't a turn worth answering.
+            pushTerminal("info", "VOICE", `backchannel (ignored): ${toSend}`);
+            return;
           }
           // Don't silently drop speech that arrives mid-turn — tell the terminal.
           if (sendingRef.current) {
@@ -960,6 +1020,8 @@ export function useSable() {
         },
         // Every transcription result, accepted or not — visible in the terminal.
         (heard, accepted) => pushTerminal(accepted ? "info" : "warn", "VOICE", `heard${accepted ? "" : " (ignored)"}: ${heard}`),
+        // Raw mic frames → the perception layer's local sound-event classifier.
+        (frame, sr) => perceptionRef.current?.feedFrame(frame, sr),
       ).then((c) => {
         if (cancelled) {
           c?.stop();
@@ -1196,6 +1258,8 @@ export function useSable() {
     setWakeWord,
     voiceProfiles,
     setVoiceProfile,
+    perceptionConfig,
+    setPerceptionConfig,
     previewVoice,
     voiceDiag,
     newConversation,

@@ -265,6 +265,8 @@ export function App() {
             voiceDiag={s.voiceDiag}
             wakeWord={s.wakeWord}
             onSetWakeWord={s.setWakeWord}
+            perceptionConfig={s.perceptionConfig}
+            onSetPerceptionConfig={s.setPerceptionConfig}
           />
         )}
         </ErrorBoundary>
