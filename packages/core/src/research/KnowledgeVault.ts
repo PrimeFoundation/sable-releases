@@ -270,7 +270,11 @@ export class KnowledgeVault {
    */
   async rebuildRelationships(): Promise<number> {
     this.relationships.clear();
+    let processed = 0;
     for (const claim of this.claims.values()) {
+      // Yield periodically so a large Vault's rebuild (thousands of embed+search calls)
+      // doesn't freeze the UI thread it currently shares — it stays responsive, just busy.
+      if (++processed % 40 === 0) await new Promise((r) => setTimeout(r, 0));
       let hits;
       try {
         hits = await this.index.search(claim.statement, 6, 0.6);
@@ -505,7 +509,19 @@ export class KnowledgeVault {
   async reindex(): Promise<number> {
     const claims = [...this.claims.values()];
     this.index.clear();
-    await this.index.addMany(claims.map((c) => ({ id: c.id, text: c.statement, payload: { claimId: c.id } })));
+    // Re-embed in BATCHES, not one giant call — a large Vault (thousands of claims) sent to
+    // the embedder in a single request chokes/times out, which silently aborted the whole
+    // repair and left the index empty (the real cause of a Vault stuck at 0 links). Each
+    // batch is isolated so one flaky embed can't lose the rest.
+    const BATCH = 100;
+    for (let i = 0; i < claims.length; i += BATCH) {
+      const chunk = claims.slice(i, i + BATCH);
+      try {
+        await this.index.addMany(chunk.map((c) => ({ id: c.id, text: c.statement, payload: { claimId: c.id } })));
+      } catch {
+        /* skip this batch; keep going so a transient embed failure doesn't abort the reindex */
+      }
+    }
     return this.index.size();
   }
 
