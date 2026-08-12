@@ -114,6 +114,8 @@ export async function startWhisperConversation(
   onHeard?: (text: string, accepted: boolean) => void,
   /** Raw mic frames (mono) for the perception layer's sound-event classifier. */
   onFrame?: (frame: Float32Array, sampleRate: number, speaking: boolean) => void,
+  /** Audio constraints (selected mic + AEC/NS); defaults to system mic with AEC. */
+  audioConstraints?: MediaTrackConstraints,
 ): Promise<Conversation | null> {
   if (!isWhisperSupported()) {
     onError?.("This environment has no microphone API (navigator.mediaDevices).");
@@ -124,7 +126,7 @@ export async function startWhisperConversation(
   // Mic first — cheapest to fail, clearest error.
   let stream: MediaStream;
   try {
-    stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true } });
+    stream = await navigator.mediaDevices.getUserMedia({ audio: audioConstraints ?? { echoCancellation: true, noiseSuppression: true } });
   } catch (e) {
     const msg = e instanceof Error ? `${e.name}: ${e.message}` : String(e);
     // eslint-disable-next-line no-console

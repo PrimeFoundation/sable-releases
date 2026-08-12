@@ -5,6 +5,7 @@ import {
   type AudioClass,
   type PerceptionConfig,
   type PerceptionDecision,
+  type VisionEventKind,
 } from "@sable/core";
 import { MediapipeSoundEvents, type SoundEventProvider } from "./SoundEventProvider";
 
@@ -30,6 +31,8 @@ interface ControllerHooks {
   onAside: (text: string) => void;
   /** True while Sable is speaking (so we can mark her own audio / gate reactions). */
   isSpeaking: () => boolean;
+  /** A raised hand / stop gesture: pause at the boundary and offer the floor. */
+  onOfferFloor?: () => void;
   /** Optional debug sink for the perception timeline. */
   onDebug?: (line: string) => void;
 }
@@ -128,6 +131,16 @@ export class PerceptionController {
     });
     this.debug(d, `sound:${ev.kind} ${(ev.confidence * 100) | 0}%`);
     if (d.directive === "insert_aside" && d.aside) this.hooks.onAside(d.aside.suggestion);
+  }
+
+  /** Route a peripheral-vision cue through the engine (Phase 2). */
+  observeVisionEvent(kind: VisionEventKind, confidence: number): void {
+    const d = this.engine.observeVision({ kind, confidence, ts: this.nowFn() });
+    // Only log cues that actually resolve to an action — presence/quality spam stays quiet.
+    if (d.directive !== "continue" || d.aside) this.debug(d, `saw:${kind}`);
+    if (d.directive === "clarify" && d.aside) this.hooks.onAside(d.aside.suggestion);
+    else if (d.directive === "pause_at_boundary") this.hooks.onOfferFloor?.();
+    else if (d.directive === "insert_aside" && d.aside) this.hooks.onAside(d.aside.suggestion);
   }
 
   private flatten(need: number): Float32Array {

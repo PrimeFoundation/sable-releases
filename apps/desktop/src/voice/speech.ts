@@ -17,7 +17,7 @@ import {
   refreshPiperStatus,
 } from "./piper";
 
-export { piperStatus, queueAside } from "./piper";
+export { piperStatus, queueAside, setAudioOutput } from "./piper";
 export type { PiperStatus } from "./piper";
 
 // Probe the local neural voice once at startup so the first `speak()` can use it.

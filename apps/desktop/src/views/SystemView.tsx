@@ -4,7 +4,9 @@ import type { NativeInfo, SelfModEvent } from "../state/useSable";
 import { KnowledgePanel } from "../components/KnowledgePanel";
 import type { PiperStatus } from "../voice/piper";
 import { DEFAULT_PROFILES, type Persona, type VoiceProfile } from "../voice/profiles";
-import type { PerceptionConfig } from "@sable/core";
+import type { PerceptionConfig, EyesMode } from "@sable/core";
+import type { EyesState } from "../voice/perception/EyesController";
+import type { DeviceLists, DeviceSelection } from "../voice/perception/DeviceManager";
 
 const PROVIDERS: { id: ProviderId; label: string; note: string }[] = [
   { id: "ollama", label: "Local · Ollama (recommended)", note: "Private on-device model. No key, no cost, fully offline." },
@@ -56,6 +58,98 @@ interface Props {
   onSetWakeWord: (on: boolean) => void;
   perceptionConfig: PerceptionConfig;
   onSetPerceptionConfig: (patch: Partial<PerceptionConfig>) => void;
+  eyesState: EyesState;
+  onSetEyesMode: (mode: EyesMode) => void;
+  deviceLists: DeviceLists;
+  deviceSel: DeviceSelection;
+  onSetDevice: (patch: Partial<DeviceSelection>) => void;
+}
+
+const EYES_MODES: { mode: EyesMode; label: string; hint: string }[] = [
+  { mode: "off", label: "Off", hint: "Hard-off. Camera released, nothing seen or stored." },
+  { mode: "on_demand", label: "On demand", hint: "Off until you ask a visual question." },
+  { mode: "passive", label: "Passive", hint: "Low-rate presence + gesture awareness." },
+  { mode: "conversation", label: "Conversation", hint: "Adaptive awareness while you talk." },
+  { mode: "active", label: "Active", hint: "Full awareness for a visual task." },
+];
+
+/**
+ * Eyes & devices. The camera is opt-in and privacy-first: "off" is a true hard-off,
+ * "active" shows a clear indicator, and Sable never identifies people, infers
+ * emotion, or records. Device selectors pick the mic, camera, and audio output.
+ */
+function EyesDevicesPanel({
+  eyes,
+  onSetMode,
+  lists,
+  sel,
+  onSetDevice,
+}: {
+  eyes: EyesState;
+  onSetMode: (m: EyesMode) => void;
+  lists: DeviceLists;
+  sel: DeviceSelection;
+  onSetDevice: (patch: Partial<DeviceSelection>) => void;
+}) {
+  const picker = (
+    label: string,
+    devices: MediaDeviceInfo[],
+    value: string,
+    onPick: (id: string) => void,
+    fallback: string,
+  ) => (
+    <label style={{ display: "block", marginTop: 10 }}>
+      <div className="switch-title" style={{ marginBottom: 4 }}>{label}</div>
+      <select
+        value={value}
+        onChange={(e) => onPick(e.target.value)}
+        style={{ width: "100%", maxWidth: 360, padding: "7px 9px", borderRadius: "var(--r)", background: "var(--panel-2)", border: "1px solid var(--line-2)", color: "var(--text)" }}
+      >
+        <option value="">{fallback}</option>
+        {devices.map((d) => (
+          <option key={d.deviceId} value={d.deviceId}>{d.label || `${label} ${d.deviceId.slice(0, 6)}`}</option>
+        ))}
+      </select>
+    </label>
+  );
+  return (
+    <>
+      <div className="group-label">Eyes &amp; Devices</div>
+      <div className="kv" style={{ maxWidth: 560 }}>
+        <span className="k">Camera</span>
+        <span className="v">
+          <span className={`dot ${eyes.cameraActive ? "err" : "idle"}`} />{" "}
+          {eyes.cameraActive ? `ON — ${eyes.mode}${eyes.detail ? ` · ${eyes.detail}` : ""}` : "Sable's eyes are off"}
+        </span>
+      </div>
+      <div style={{ display: "flex", gap: 6, flexWrap: "wrap", maxWidth: 560, marginTop: 10 }}>
+        {EYES_MODES.map((m) => (
+          <button
+            key={m.mode}
+            className={`btn${eyes.mode === m.mode ? " primary" : ""}`}
+            title={m.hint}
+            onClick={() => onSetMode(m.mode)}
+          >
+            {m.label}
+          </button>
+        ))}
+      </div>
+      <p className="help" style={{ maxWidth: 560, marginTop: 6 }}>
+        {EYES_MODES.find((m) => m.mode === eyes.mode)?.hint} Local only — no recording, no face recognition,
+        no emotion or identity inference.
+      </p>
+
+      <div style={{ maxWidth: 560, marginTop: 8 }}>
+        {picker("Microphone", lists.mics, sel.micId, (id) => onSetDevice({ micId: id }), "System default")}
+        {picker("Camera", lists.cameras, sel.cameraId, (id) => onSetDevice({ cameraId: id }), "System default")}
+        {picker("Audio output", lists.outputs, sel.outputId, (id) => onSetDevice({ outputId: id }), "System default")}
+        <label className="init-check" style={{ marginTop: 12 }}>
+          <input type="checkbox" checked={sel.autoSwitchOutput} onChange={(e) => onSetDevice({ autoSwitchOutput: e.target.checked })} />
+          <span><b>Auto-switch output</b> — when a headset is unplugged, move to external speakers. Off by default.</span>
+        </label>
+      </div>
+    </>
+  );
 }
 
 /**
@@ -385,6 +479,11 @@ export function SystemView({
   onSetWakeWord,
   perceptionConfig,
   onSetPerceptionConfig,
+  eyesState,
+  onSetEyesMode,
+  deviceLists,
+  deviceSel,
+  onSetDevice,
 }: Props) {
   const current = (status?.model.provider ?? "mock") as ProviderId;
   const [provider, setProvider] = useState<ProviderId>(current);
@@ -749,6 +848,14 @@ export function SystemView({
           />
 
           <PerceptionPanel cfg={perceptionConfig} onSet={onSetPerceptionConfig} />
+
+          <EyesDevicesPanel
+            eyes={eyesState}
+            onSetMode={onSetEyesMode}
+            lists={deviceLists}
+            sel={deviceSel}
+            onSetDevice={onSetDevice}
+          />
 
           <div className="group-label">Your Data</div>
           <p className="help" style={{ maxWidth: 520, marginBottom: 10 }}>

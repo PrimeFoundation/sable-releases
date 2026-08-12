@@ -38,6 +38,24 @@ let streamToken = 0;
 // Sable is mid-utterance — set by the perception layer, consumed by the stream loop.
 let pendingAside: string | null = null;
 let currentVoice: VoiceParams = {};
+// Selected audio-output device (speaker/headset). "" = system default.
+let outputSinkId = "";
+
+/** Route Sable's spoken audio to a specific output device (e.g. external speakers). */
+export function setAudioOutput(deviceId: string): void {
+  outputSinkId = deviceId || "";
+}
+
+async function applySink(el: HTMLAudioElement): Promise<void> {
+  const withSink = el as HTMLAudioElement & { setSinkId?: (id: string) => Promise<void> };
+  if (outputSinkId && typeof withSink.setSinkId === "function") {
+    try {
+      await withSink.setSinkId(outputSinkId);
+    } catch {
+      /* device gone — fall back to default silently */
+    }
+  }
+}
 
 /**
  * Queue a short social aside to be spoken at the next safe clause boundary of the
@@ -127,7 +145,7 @@ function playWav(base64: string, token: number): Promise<void> {
     };
     el.onended = finish;
     el.onerror = finish;
-    el.play().catch(() => finish());
+    void applySink(el).finally(() => el.play().catch(() => finish()));
   });
 }
 

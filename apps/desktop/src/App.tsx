@@ -267,6 +267,11 @@ export function App() {
             onSetWakeWord={s.setWakeWord}
             perceptionConfig={s.perceptionConfig}
             onSetPerceptionConfig={s.setPerceptionConfig}
+            eyesState={s.eyesState}
+            onSetEyesMode={s.setEyesMode}
+            deviceLists={s.deviceLists}
+            deviceSel={s.deviceSel}
+            onSetDevice={s.setDevice}
           />
         )}
         </ErrorBoundary>

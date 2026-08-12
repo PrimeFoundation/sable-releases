@@ -87,10 +87,12 @@ export interface SelfModEvent {
   at: number;
 }
 import { sable, nativeInfo } from "../bridge/sable";
-import { speak, stopSpeaking, pauseSpeaking, resumeSpeaking, isTTSAvailable, queueAside, type Conversation as VoiceLoop } from "../voice/speech";
+import { speak, stopSpeaking, pauseSpeaking, resumeSpeaking, isTTSAvailable, queueAside, setAudioOutput, type Conversation as VoiceLoop } from "../voice/speech";
 import { loadProfiles, saveProfile, type Persona, type VoiceProfile } from "../voice/profiles";
 import { PerceptionController } from "../voice/perception/controller";
-import { DEFAULT_PERCEPTION_CONFIG, type PerceptionConfig } from "@sable/core";
+import { DeviceManager, type DeviceLists } from "../voice/perception/DeviceManager";
+import { EyesController, type EyesState } from "../voice/perception/EyesController";
+import { DEFAULT_PERCEPTION_CONFIG, type PerceptionConfig, type EyesMode } from "@sable/core";
 import { refreshPiperStatus, type PiperStatus } from "../voice/piper";
 import { startWhisperConversation, isWhisperSupported, type STTStatus } from "../voice/whisper";
 
@@ -291,6 +293,16 @@ export function useSable() {
           pushTerminal("info", "VOICE", `aside: ${text}`);
         },
         isSpeaking: () => speakingRef.current,
+        // A raised hand: pause at the boundary and offer the floor; resume if the
+        // owner doesn't actually speak within a short window (pause-then-confirm).
+        onOfferFloor: () => {
+          if (!speakingRef.current) return;
+          pauseSpeaking();
+          pushTerminal("info", "PERCEIVE", "raised hand — offering the floor");
+          setTimeout(() => {
+            if (speakingRef.current) resumeSpeaking();
+          }, 3500);
+        },
         onDebug: (line) => pushTerminal("info", "PERCEIVE", line),
       },
       perceptionConfig,
@@ -311,6 +323,54 @@ export function useSable() {
   // Load the local sound-event classifier (YAMNet) once, lazily.
   useEffect(() => {
     void perceptionRef.current?.loadSoundEvents();
+  }, []);
+
+  // --- Devices (mic / camera / output) + eyes (camera) ---
+  const deviceManagerRef = useRef<DeviceManager | null>(null);
+  if (!deviceManagerRef.current) {
+    deviceManagerRef.current = new DeviceManager();
+    setAudioOutput(deviceManagerRef.current.selection().outputId);
+  }
+  const [deviceLists, setDeviceLists] = useState<DeviceLists>({ mics: [], cameras: [], outputs: [] });
+  const [deviceSel, setDeviceSel] = useState(() => deviceManagerRef.current!.selection());
+  const [eyesState, setEyesState] = useState<EyesState>({ mode: "off", cameraActive: false });
+  const eyesRef = useRef<EyesController | null>(null);
+  if (!eyesRef.current) {
+    eyesRef.current = new EyesController(perceptionRef.current!, deviceManagerRef.current, setEyesState);
+  }
+  useEffect(() => {
+    const dm = deviceManagerRef.current!;
+    void dm.enumerate().then(setDeviceLists);
+    dm.watch((lists) => {
+      setDeviceLists(lists);
+      setDeviceSel(dm.selection()); // auto-switch may have changed the output
+      setAudioOutput(dm.selection().outputId);
+    });
+    return () => dm.stop();
+  }, []);
+  const setDevice = useCallback((patch: Partial<ReturnType<DeviceManager["selection"]>>) => {
+    const dm = deviceManagerRef.current!;
+    const next = dm.set(patch);
+    setDeviceSel(next);
+    if (patch.outputId !== undefined) setAudioOutput(next.outputId);
+    // A mic/camera change re-applies on the next capture start; nudge the user.
+    if (patch.micId !== undefined) pushTerminal("info", "VOICE", "microphone changed — restart voice to apply");
+  }, []);
+  const setEyesMode = useCallback((mode: EyesMode) => {
+    void eyesRef.current?.setMode(mode);
+  }, []);
+  useEffect(() => () => eyesRef.current?.dispose(), []);
+  // Immediate hard-off hotkey (Ctrl/Cmd+Shift+E) — kill the camera from anywhere.
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if ((e.ctrlKey || e.metaKey) && e.shiftKey && (e.key === "E" || e.key === "e")) {
+        e.preventDefault();
+        void eyesRef.current?.setMode("off");
+        pushTerminal("warn", "PERCEIVE", "eyes hard-off (hotkey)");
+      }
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
   }, []);
 
   // Track the owner's first name for Sable's spoken greeting (avoids stale closure).
@@ -1022,6 +1082,8 @@ export function useSable() {
         (heard, accepted) => pushTerminal(accepted ? "info" : "warn", "VOICE", `heard${accepted ? "" : " (ignored)"}: ${heard}`),
         // Raw mic frames → the perception layer's local sound-event classifier.
         (frame, sr) => perceptionRef.current?.feedFrame(frame, sr),
+        // Honor the selected microphone (+ AEC/NS).
+        deviceManagerRef.current?.micConstraints(),
       ).then((c) => {
         if (cancelled) {
           c?.stop();
@@ -1260,6 +1322,11 @@ export function useSable() {
     setVoiceProfile,
     perceptionConfig,
     setPerceptionConfig,
+    eyesState,
+    setEyesMode,
+    deviceLists,
+    deviceSel,
+    setDevice,
     previewVoice,
     voiceDiag,
     newConversation,
