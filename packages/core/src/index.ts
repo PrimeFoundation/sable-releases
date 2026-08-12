@@ -91,7 +91,7 @@ export type { MdBlock, MdSpan } from "./infrastructure/markdown.js";
 export { filterCommands } from "./infrastructure/commandFilter.js";
 export type { Command } from "./infrastructure/commandFilter.js";
 export { Scheduler, computeNextRun } from "./tasks/Scheduler.js";
-export type { Schedule, ScheduledTask } from "./tasks/Scheduler.js";
+export type { Schedule, ScheduledTask, NotifyPolicy, RunRecord } from "./tasks/Scheduler.js";
 export { ScheduleTaskTool } from "./tasks/schedulerTool.js";
 export { TriggerRegistry, isTriggerable, TRIGGERABLE_EVENTS } from "./tasks/TriggerRegistry.js";
 export type { Trigger, TriggerableEvent } from "./tasks/TriggerRegistry.js";

@@ -16,6 +16,44 @@ describe("computeNextRun", () => {
     const tomorrow = computeNextRun({ kind: "daily", hour: 7, minute: 0 }, T0); // 08:00 → 07:00 next day
     expect(tomorrow).toBe(new Date("2026-01-02T07:00:00").getTime());
   });
+  it("weekly picks the next matching weekday", () => {
+    // 2026-01-01 is a Thursday (day 4). "Every Sunday (0) at 9am" → 2026-01-04.
+    const sun = computeNextRun({ kind: "weekly", day: 0, hour: 9, minute: 0 }, T0);
+    expect(sun).toBe(new Date("2026-01-04T09:00:00").getTime());
+    // Same weekday but earlier time → next week, not the same day already passed.
+    const thuEarlier = computeNextRun({ kind: "weekly", day: 4, hour: 7, minute: 0 }, T0);
+    expect(thuEarlier).toBe(new Date("2026-01-08T07:00:00").getTime());
+    // Same weekday, later time → today.
+    const thuLater = computeNextRun({ kind: "weekly", day: 4, hour: 9, minute: 0 }, T0);
+    expect(thuLater).toBe(new Date("2026-01-01T09:00:00").getTime());
+  });
+});
+
+describe("Scheduler notify policy + history", () => {
+  it("defaults notify to always and starts with empty history", () => {
+    const s = new Scheduler(T0);
+    const t = s.add("x", "p", { kind: "interval", everyMs: 5000 }, T0);
+    expect(t.notify).toBe("always");
+    expect(t.history).toEqual([]);
+  });
+  it("records bounded run history (most-recent kept, capped at 10)", () => {
+    const s = new Scheduler(T0);
+    const t = s.add("x", "p", { kind: "interval", everyMs: 5000 }, T0, "on-failure");
+    expect(t.notify).toBe("on-failure");
+    for (let i = 0; i < 13; i++) s.recordRun(t.id, i % 2 === 0, T0 + i, `run ${i}`);
+    const rec = s.get(t.id)!.history;
+    expect(rec.length).toBe(10);
+    expect(rec[rec.length - 1].note).toBe("run 12");
+    expect(rec[0].note).toBe("run 3"); // oldest three dropped
+  });
+  it("backfills notify/history when restoring a legacy snapshot", () => {
+    const legacy = [{ id: "a", label: "l", prompt: "p", schedule: { kind: "once", at: T0 } as const, nextRun: T0, enabled: true, createdAt: T0 }];
+    // Simulate a pre-notify snapshot (missing notify/history).
+    const restored = new Scheduler(T0, legacy as never);
+    const t = restored.get("a")!;
+    expect(t.notify).toBe("always");
+    expect(t.history).toEqual([]);
+  });
 });
 
 describe("Scheduler", () => {

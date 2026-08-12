@@ -46,7 +46,7 @@ import type { SelfModifyProvider } from "./forge/SelfModifier.js";
 import type { EmbeddingProvider } from "./embeddings/EmbeddingProvider.js";
 import { type Reranker, LexicalReranker } from "./embeddings/Reranker.js";
 import { Metrics, type MetricsSnapshot } from "./infrastructure/Metrics.js";
-import { Scheduler, type Schedule, type ScheduledTask } from "./tasks/Scheduler.js";
+import { Scheduler, type Schedule, type ScheduledTask, type NotifyPolicy } from "./tasks/Scheduler.js";
 import { ScheduleTaskTool } from "./tasks/schedulerTool.js";
 import { TriggerRegistry, isTriggerable, type Trigger, type TriggerableEvent } from "./tasks/TriggerRegistry.js";
 import { CreateTriggerTool } from "./tasks/triggerTool.js";
@@ -251,7 +251,7 @@ export class SableCore {
     this.tools.register(new CurrentTimeTool());
     this.tools.register(new CalculatorTool());
     this.tools.register(
-      new ScheduleTaskTool({ scheduleTask: (label, prompt, schedule) => this.scheduleTask(label, prompt, schedule) }),
+      new ScheduleTaskTool({ scheduleTask: (label, prompt, schedule, notify) => this.scheduleTask(label, prompt, schedule, notify) }),
     );
     this.tools.register(
       new CreateTriggerTool({ addTrigger: (label, eventType, message, opts) => this.addTrigger(label, eventType, message, opts) }),
@@ -746,9 +746,9 @@ export class SableCore {
   }
 
   // --- Scheduled & recurring tasks ---
-  scheduleTask(label: string, prompt: string, schedule: Schedule): { id: string; nextRun: number } {
+  scheduleTask(label: string, prompt: string, schedule: Schedule, notify?: NotifyPolicy): { id: string; nextRun: number } {
     if (!this.scheduler) this.scheduler = new Scheduler(Date.now());
-    const t = this.scheduler.add(label, prompt, schedule, Date.now());
+    const t = this.scheduler.add(label, prompt, schedule, Date.now(), notify);
     void this.persistScheduler();
     this.refreshState();
     return { id: t.id, nextRun: t.nextRun };
@@ -799,11 +799,24 @@ export class SableCore {
     }
     for (const task of due) {
       this.scheduler.markFired(task.id, now);
-      this.events.emit("TASK_CREATED", { scheduled: true, label: task.label }, undefined);
+      // The trigger opens an opportunity for cognition: the turn re-evaluates the
+      // current situation (it is not a replay of the creating context) and every
+      // tool it reaches for is still gated by Guardians. "Scheduled" is not authority.
+      let ok = true;
+      let note: string | undefined;
       try {
         await this.orchestrator.runTurn(this.scheduledConvId!, task.prompt);
       } catch (e) {
-        this.logger.warn("scheduler.fire_failed", { label: task.label, error: String(e) });
+        ok = false;
+        note = String(e);
+        this.logger.warn("scheduler.fire_failed", { label: task.label, error: note });
+      }
+      this.scheduler.recordRun(task.id, ok, Date.now(), note);
+      // Notification policy governs the interruption only — the task always ran.
+      const notify = task.notify ?? "always";
+      const shouldPing = notify === "always" || notify === "on-change" || (notify === "on-failure" && !ok);
+      if (shouldPing) {
+        this.events.emit("TASK_CREATED", { scheduled: true, label: task.label, ok }, undefined);
       }
     }
     await this.persistScheduler();
