@@ -112,6 +112,14 @@ export function isStale(claim: Claim, atMs: number): boolean {
   return atMs - claim.lastVerified > FRESHNESS_HORIZON_MS[claim.freshness];
 }
 
+/** SELECTIVE FORGETTING knobs (directive §11; roadmap mind-capability #5). Conservative
+ *  by design — a mind lets go of noise, not of knowledge it has actually validated. */
+const MIN_FORGET_AGE_MS = 30 * DAY; // nothing recent is ever forgotten
+const FADE_CONF_MAX = 0.4; // only weak (uncertain/low-possible) claims fade at all
+const FADE_FACTOR = 0.85; // how much confidence a stale, weak claim loses per pass
+const PRUNE_FLOOR = 0.12; // below this, a faded ISOLATED claim is noise worth removing
+const MAX_FORGET_PER_PASS = 20; // never delete a lot at once — gentle, bounded
+
 /** A claim returned from a query, with its resolved sources and graph neighbors. */
 export interface VaultHit {
   claim: Claim;
@@ -414,6 +422,63 @@ export class KnowledgeVault {
   touchVerified(id: string): void {
     const c = this.claims.get(id);
     if (c) c.lastVerified = now();
+  }
+
+  /**
+   * SELECTIVE FORGETTING — fade stale, weak, unused claims and prune the ones that have
+   * decayed to pure noise, so signal stays high (roadmap mind-capability #5). This is a
+   * mind letting go of what didn't matter, NOT deleting knowledge:
+   *   - never touches validated / trusted / integrated tiers (graduated knowledge),
+   *   - never touches claims cited by an understanding (protectedIds), in a contradiction,
+   *     or younger than MIN_FORGET_AGE_MS,
+   *   - only FADES claims already weak (< FADE_CONF_MAX) and past their freshness horizon,
+   *   - only DELETES a faded claim once it's below PRUNE_FLOOR AND is an ISLAND (no graph
+   *     edges) — anything connected to the rest of what he knows is kept,
+   *   - deletes at most maxPrune per pass, lowest-confidence first, and preserves every
+   *     Source (provenance is never lost).
+   * Re-verification is the counterweight: a stale claim that still matters gets re-checked
+   * and refreshed before it can fade away. Returns how much faded vs was forgotten.
+   */
+  forget(opts: { atMs: number; protectedIds?: Set<string>; maxPrune?: number }): { faded: number; forgotten: number } {
+    const { atMs } = opts;
+    const protectedIds = opts.protectedIds ?? new Set<string>();
+    const maxPrune = opts.maxPrune ?? MAX_FORGET_PER_PASS;
+    const inContradiction = new Set<string>();
+    for (const c of this.contradictions.values()) {
+      inContradiction.add(c.claimA);
+      inContradiction.add(c.claimB);
+    }
+    const connected = new Set<string>();
+    for (const r of this.relationships.values()) {
+      connected.add(r.from);
+      connected.add(r.to);
+    }
+
+    let faded = 0;
+    const prunable: string[] = [];
+    for (const claim of this.claims.values()) {
+      if (claim.tier === "validated" || claim.tier === "trusted" || claim.tier === "integrated") continue;
+      if (protectedIds.has(claim.id) || inContradiction.has(claim.id)) continue;
+      if (atMs - claim.createdAt < MIN_FORGET_AGE_MS) continue; // never forget the recent
+      if (!isStale(claim, atMs)) continue; // only what's past its horizon
+      if (claim.confidence >= FADE_CONF_MAX) continue; // strong claims are kept
+      claim.confidence = Math.max(0, claim.confidence * FADE_FACTOR);
+      claim.epistemic = epistemicFor(claim.confidence, claim.epistemic === "disputed");
+      faded++;
+      if (claim.confidence < PRUNE_FLOOR && !connected.has(claim.id)) prunable.push(claim.id);
+    }
+
+    prunable.sort((a, b) => this.claims.get(a)!.confidence - this.claims.get(b)!.confidence);
+    let forgotten = 0;
+    for (const id of prunable.slice(0, maxPrune)) {
+      this.claims.delete(id);
+      this.index.remove(id);
+      for (const [rid, r] of this.relationships) {
+        if (r.from === id || r.to === id) this.relationships.delete(rid);
+      }
+      forgotten++;
+    }
+    return { faded, forgotten };
   }
   counts(): { sources: number; claims: number; contradictions: number; links: number } {
     return { sources: this.sources.size, claims: this.claims.size, contradictions: this.contradictions.size, links: this.relationships.size };

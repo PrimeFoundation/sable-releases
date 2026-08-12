@@ -510,6 +510,17 @@ export class Aeon {
   }
 
   /**
+   * SELECTIVE FORGETTING — let go of stale, weak, unused noise so signal stays high. The
+   * claims underpinning his consolidated understandings are protected so distilled
+   * knowledge is never quietly hollowed out. Returns what faded vs was forgotten.
+   */
+  forget(atMs: number): { faded: number; forgotten: number } {
+    const protectedIds = new Set<string>();
+    for (const u of this.understandings.values()) for (const id of u.claimIds) protectedIds.add(id);
+    return this.vault.forget({ atMs, protectedIds });
+  }
+
+  /**
    * Stay on the train of thought: if a thread currently holds attention, dispatch ONE
    * deeper mission to pull on it further. Deduped per topic so he deepens rather than
    * loops. Sits in the scheduler's priority chain just below resolving a contradiction.

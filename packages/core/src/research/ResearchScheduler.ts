@@ -55,6 +55,9 @@ const CONSOLIDATE_EVERY = 8;
 // Occasionally Aeon forms a HYPOTHESIS — a falsifiable conjecture he then tests by
 // research and judges honestly. A mind that predicts and revises, not just answers.
 const HYPOTHESIZE_EVERY = 10;
+// Rarely, Aeon FORGETS — fading stale, weak, isolated claims and pruning pure noise so
+// signal stays high. Conservative; never touches validated or connected knowledge.
+const FORGET_EVERY = 12;
 
 export class ResearchScheduler {
   private enabled = false;
@@ -62,6 +65,7 @@ export class ResearchScheduler {
   private runsSinceCuriosity = 0;
   private runsSinceConsolidate = 0;
   private runsSinceHypothesis = 0;
+  private runsSinceForget = 0;
   private runs: number[] = [];
   private running = false;
 
@@ -151,6 +155,15 @@ export class ResearchScheduler {
           /* ignore */
         }
       }
+      // Forgetting: rarely, fade stale noise and prune what's decayed to nothing.
+      if (this.runsSinceForget >= FORGET_EVERY) {
+        this.runsSinceForget = 0;
+        try {
+          this.o.aeon.forget(nowMs);
+        } catch {
+          /* ignore */
+        }
+      }
 
       // Priority when idle: queued follow-ups → re-verify a stale claim → seed a
       // standing interest → (fallback) Aeon's self-directed curiosity. Nothing → sleep.
@@ -174,6 +187,7 @@ export class ResearchScheduler {
       this.runsSinceCuriosity++;
       this.runsSinceConsolidate++;
       this.runsSinceHypothesis++;
+      this.runsSinceForget++;
       this.lastRunAt = nowMs;
       this.runs.push(nowMs);
       this.o.events?.emit("RESEARCH_STARTED", { missionId: mission.id, question: mission.question, autonomous: true });
