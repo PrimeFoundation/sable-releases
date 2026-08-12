@@ -92,7 +92,7 @@ import { loadProfiles, saveProfile, type Persona, type VoiceProfile } from "../v
 import { PerceptionController } from "../voice/perception/controller";
 import { DeviceManager, type DeviceLists } from "../voice/perception/DeviceManager";
 import { EyesController, type EyesState } from "../voice/perception/EyesController";
-import { DEFAULT_PERCEPTION_CONFIG, type PerceptionConfig, type EyesMode } from "@sable/core";
+import { DEFAULT_PERCEPTION_CONFIG, detectVisualQuestion, type PerceptionConfig, type EyesMode } from "@sable/core";
 import { refreshPiperStatus, type PiperStatus } from "../voice/piper";
 import { startWhisperConversation, isWhisperSupported, type STTStatus } from "../voice/whisper";
 
@@ -1003,6 +1003,29 @@ export function useSable() {
       if (!trimmed || sending) return;
       // Intercept local commands (audio/eyes/reactivity) before a model turn.
       if (await handleLocalCommand(trimmed)) return;
+      // Foveal vision: an explicit visual question triggers a one-off local look
+      // (never continuous). Respects the eyes mode; a poor frame asks for a clearer view.
+      const vq = detectVisualQuestion(trimmed);
+      if (vq.visual && eyesRef.current) {
+        pushTerminal("info", "PERCEIVE", `visual question (${vq.kind}) — looking`);
+        const res = await eyesRef.current.look(vq.kind);
+        let reply: string;
+        if (res.declined) reply = "My eyes are off right now — say “eyes on,” then ask me again.";
+        else if (res.ask) reply = res.ask;
+        else if (res.text) {
+          const s = res.text.replace(/\s+/g, " ").trim();
+          reply = vq.kind === "text" ? `It reads: ${s}` : /^(a |an |the |it )/i.test(s) ? s : `Looks like ${s}`;
+        } else reply = "I couldn't quite make that out — want to try again?";
+        if (id) {
+          setMessages((m) => [
+            ...m,
+            { id: `local_${Date.now()}`, conversationId: id, role: "assistant", content: reply, createdAt: Date.now() },
+          ]);
+        }
+        if (voiceRef.current) speak(reply, { ...voiceProfilesRef.current.sable });
+        pushTerminal("success", "PERCEIVE", `saw: ${reply.slice(0, 80)}`);
+        return;
+      }
       if (!id) return;
       setSending(true);
       const images = pendingImagesRef.current;

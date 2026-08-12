@@ -1,7 +1,16 @@
-import { eyesCapabilities, type EyesMode, type VisionEventKind } from "@sable/core";
+import { eyesCapabilities, assessFrameQuality, type EyesMode, type VisionEventKind, type VisualQuestionKind } from "@sable/core";
 import { VisionProvider } from "./VisionProvider";
+import { FovealVision } from "./FovealVision";
 import type { DeviceManager } from "./DeviceManager";
 import type { PerceptionController } from "./controller";
+
+export interface LookResult {
+  text?: string;
+  /** A natural line asking for a clearer view (bad frame). */
+  ask?: string;
+  /** True when eyes are hard-off and Sable won't look without being turned on. */
+  declined?: boolean;
+}
 
 /**
  * Sable's "eyes": the camera lifecycle + peripheral-vision loop, governed by the
@@ -24,6 +33,7 @@ export class EyesController {
   private stream: MediaStream | null = null;
   private video: HTMLVideoElement | null = null;
   private vision = new VisionProvider();
+  private foveal = new FovealVision();
   private timer: ReturnType<typeof setInterval> | null = null;
   private lastEmit = new Map<VisionEventKind, number>();
   private fps = 0;
@@ -140,11 +150,78 @@ export class EyesController {
     }
   }
 
+  /**
+   * Answer a visual question ("what am I holding", "read this"). Respects the eyes
+   * mode: `off` declines (hard-off), `on_demand` briefly opens the camera, captures
+   * the minimum, then releases. A poor frame asks for a clearer view instead of
+   * guessing.
+   */
+  async look(kind: VisualQuestionKind): Promise<LookResult> {
+    if (this.mode === "off") return { declined: true };
+    const temporary = !this.stream; // on_demand: open just for this look
+    try {
+      if (temporary) {
+        this.stream = await navigator.mediaDevices.getUserMedia({ video: this.devices.cameraConstraints(1280), audio: false });
+        this.video = document.createElement("video");
+        this.video.muted = true;
+        this.video.playsInline = true;
+        this.video.srcObject = this.stream;
+        await this.video.play().catch(() => {});
+        this.emitState();
+        await new Promise((r) => setTimeout(r, 350)); // let exposure settle
+      }
+      const shot = this.capture();
+      if (!shot) return { ask: "I couldn't get a clear frame — try again?" };
+      const verdict = assessFrameQuality({ brightness: shot.brightness, sharpness: shot.sharpness, ageMs: 0 });
+      if (!verdict.ok) return { ask: verdict.ask };
+      if (!this.foveal.ready && !(await this.foveal.load())) {
+        return { ask: undefined, text: undefined, declined: false };
+      }
+      const answer = await this.foveal.answer(shot.canvas, kind);
+      return { text: answer.text };
+    } catch (e) {
+      this.detail = `look failed: ${e instanceof Error ? e.message : String(e)}`;
+      return { ask: "I couldn't focus my eyes on that just now." };
+    } finally {
+      if (temporary) {
+        this.hardOff(); // release the camera again — on_demand doesn't stay active
+        this.emitState();
+      }
+    }
+  }
+
+  /** Grab the current video frame to a canvas + cheap brightness/sharpness stats. */
+  private capture(): { canvas: HTMLCanvasElement; brightness: number; sharpness: number } | null {
+    if (!this.video || this.video.videoWidth === 0) return null;
+    const w = Math.min(768, this.video.videoWidth);
+    const h = Math.round((w / this.video.videoWidth) * this.video.videoHeight);
+    const canvas = document.createElement("canvas");
+    canvas.width = w;
+    canvas.height = h;
+    const ctx = canvas.getContext("2d");
+    if (!ctx) return null;
+    ctx.drawImage(this.video, 0, 0, w, h);
+    const data = ctx.getImageData(0, 0, w, h).data;
+    // Sample luminance + a rough horizontal-gradient sharpness proxy.
+    let lumSum = 0, gradSum = 0, count = 0;
+    const step = 4 * 7; // sparse sample for speed
+    let prev = 0;
+    for (let i = 0; i < data.length; i += step) {
+      const lum = (0.299 * data[i]! + 0.587 * data[i + 1]! + 0.114 * data[i + 2]!) / 255;
+      lumSum += lum;
+      gradSum += Math.abs(lum - prev);
+      prev = lum;
+      count++;
+    }
+    return { canvas, brightness: lumSum / count, sharpness: Math.min(1, (gradSum / count) * 6) };
+  }
+
   private emitState(): void {
     this.onState(this.state());
   }
 
   dispose(): void {
     this.hardOff();
+    this.foveal.close();
   }
 }
