@@ -136,7 +136,7 @@ by confidence/freshness/tier rather than a hard either/or.
    refs eagerly instead of lazily. Pure optimization — correctness holds without it.
 
 **Phase D — future-proof the topology**
-8. `AeonClient` interface wrapping resolve/route/dispatch. In-process today (direct calls).
+8. DONE — `AeonClient` interface wraps resolve/route/dispatch. In-process today (`InProcessAeonClient`).
    If Aeon moves to a worker/daemon/remote later, only this implementation changes — and
    *then* a value-cache with TTL + push becomes worth its complexity (references become
    network calls). Don't pay that cost until the process boundary is real.

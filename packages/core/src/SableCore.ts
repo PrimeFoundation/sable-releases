@@ -56,6 +56,7 @@ import { Aeon, type AeonSnapshot } from "./research/Aeon.js";
 import { type BeliefTier, isStale } from "./research/KnowledgeVault.js";
 import { KnowledgeRouter, type RouterHit } from "./research/KnowledgeRouter.js";
 import { KnowledgeReferenceStore, type KnowledgeRef, type RefResolver } from "./research/KnowledgeReferences.js";
+import { type AeonClient, InProcessAeonClient } from "./research/AeonClient.js";
 import { DispatchResearchTool, QueryKnowledgeVaultTool, ProposeImprovementTool } from "./research/tools.js";
 import type { ResearchNet } from "./research/ResearchRunner.js";
 import { ResearchScheduler, type ResearchSchedulerStatus } from "./research/ResearchScheduler.js";
@@ -179,6 +180,7 @@ export class SableCore {
   private reranker?: Reranker;
   private knowledge?: KnowledgeBase;
   private aeon?: Aeon;
+  private aeonClient?: AeonClient;
   private knowledgeRouter?: KnowledgeRouter;
   private knowledgeRefs?: KnowledgeReferenceStore;
   /** Aeon revised knowledge Sable had relied on — notices to surface to the owner. */
@@ -383,12 +385,12 @@ export class SableCore {
             out.push({ text: p.text, source: p.source, docId: p.docId, score: p.score });
           }
         }
-        if (this.aeon) {
+        if (this.aeonClient) {
           // Aeon's CONSOLIDATED understandings first — the distilled, connected
           // knowledge (score >1 so they outrank individual claims). This is the
           // brother→sister link: Sable answers from what Aeon has come to UNDERSTAND,
           // then from individual claims, before ever reaching outside for herself.
-          for (const u of this.aeon.matchUnderstandings(query).slice(0, 2)) {
+          for (const u of this.aeonClient.matchUnderstandings(query).slice(0, 2)) {
             out.push({
               text: `Aeon's understanding of ${u.topic}: ${u.summary}`,
               source: "Aeon (consolidated understanding)",
@@ -397,7 +399,7 @@ export class SableCore {
             });
             this.knowledgeRefs?.remember("understanding", u.id); // Sable relied on this
           }
-          for (const h of await this.aeon.queryVault(query, 5)) {
+          for (const h of await this.aeonClient.queryVault(query, 5)) {
             const t = h.claim.tier;
             this.knowledgeRefs?.remember("claim", h.claim.id); // Sable relied on this
             if (t === "trusted" || t === "integrated") {
@@ -501,18 +503,22 @@ export class SableCore {
           },
           snapshot,
         });
+        // All of Sable's access to Aeon's knowledge goes through ONE seam — in-process
+        // today, a remote client later without touching anything below.
+        this.aeonClient = new InProcessAeonClient(this.aeon);
         // The router decides answer-from-Aeon vs new web research, keyed on CONFIDENCE and
         // FRESHNESS (not just similarity) — recall from Aeon is free, so budget is spent
         // only on genuine gaps or stale/weak knowledge.
         this.knowledgeRouter = new KnowledgeRouter({
           lookup: async (question) => {
             const out: RouterHit[] = [];
-            if (!this.aeon) return out;
+            const client = this.aeonClient;
+            if (!client) return out;
             const nowMs = Date.now();
-            for (const u of this.aeon.matchUnderstandings(question).slice(0, 3)) {
+            for (const u of client.matchUnderstandings(question).slice(0, 3)) {
               out.push({ statement: u.summary, confidence: u.confidence, kind: "understanding", stale: false });
             }
-            for (const h of await this.aeon.queryVault(question, 5)) {
+            for (const h of await client.queryVault(question, 5)) {
               out.push({ statement: h.claim.statement, confidence: h.claim.confidence, kind: "claim", stale: isStale(h.claim, nowMs) });
             }
             return out;
@@ -522,8 +528,8 @@ export class SableCore {
         // copies. She reads the live record on recall and detects revisions with a version
         // compare; restored across sessions.
         const refResolver: RefResolver = {
-          resolveClaim: (id) => this.aeon?.resolveClaim(id),
-          resolveUnderstanding: (id) => this.aeon?.resolveUnderstanding(id),
+          resolveClaim: (id) => this.aeonClient?.resolveClaim(id),
+          resolveUnderstanding: (id) => this.aeonClient?.resolveUnderstanding(id),
         };
         const refSnap = (await this.memory.recall("knowledge:refs")) as KnowledgeRef[] | undefined;
         this.knowledgeRefs = new KnowledgeReferenceStore(refResolver, refSnap);
@@ -1688,21 +1694,21 @@ export class SableCore {
    * this only ever spends the web-research budget when it's actually warranted.
    */
   private async maybeHandGapToAeon(text: string): Promise<void> {
-    if (!this.aeon || !this.knowledgeRouter) return;
+    if (!this.aeonClient || !this.knowledgeRouter) return;
     const q = text.trim().replace(/\s+/g, " ");
     if (q.length < 12 || q.length > 300) return;
     // Only genuine knowledge questions — not commands or chit-chat.
     const knowledgeLike = /\?\s*$/.test(q) || /^(what|how|why|who|when|where|which|explain|describe|tell me|is |are |does |do |can )/i.test(q);
     if (!knowledgeLike) return;
     try {
-      if (this.aeon.hasQueued(q)) return; // already on it
+      if (this.aeonClient.hasQueued(q)) return; // already on it
       const route = await this.knowledgeRouter.route(q);
       if (route.decision === "answer") return; // Aeon already knows it, fresh + confident
       // Research a real gap or a stale-but-known answer; skip merely-weak-but-fresh
       // (the autonomous understanding-gap drive deepens that without owner prompting).
       const gapOrStale = route.hits.length === 0 || route.hits.some((h) => h.stale);
       if (!gapOrStale) return;
-      this.aeon.dispatch({
+      this.aeonClient.dispatchResearch({
         objective: `From a conversation with the owner — ${route.reason}.`,
         question: q,
         origin: "sable",
