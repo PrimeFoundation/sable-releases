@@ -16,6 +16,22 @@ export interface ResearchModel {
   synthesize(prompt: string): Promise<string>;
 }
 
+// A single model call that hasn't returned in this long is treated as stuck — it
+// REJECTS so the caller's graceful fallback runs, instead of hanging the whole
+// mission (and, via the scheduler, all autonomous research).
+const MODEL_TIMEOUT_MS = 90_000;
+
+/** Race a promise against a timeout; rejects if it doesn't settle in time. */
+function withTimeout<T>(p: Promise<T>, ms: number, label: string): Promise<T> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const timeout = new Promise<never>((_, reject) => {
+    timer = setTimeout(() => reject(new Error(`${label} timed out after ${ms}ms`)), ms);
+  });
+  return Promise.race([p, timeout]).finally(() => {
+    if (timer) clearTimeout(timer);
+  }) as Promise<T>;
+}
+
 export interface RunnerServices {
   vault: KnowledgeVault;
   net?: ResearchNet;
@@ -68,7 +84,7 @@ export class ResearchRunner {
       if (overBudget()) break;
       let results: { title: string; url: string }[] = [];
       try {
-        results = await this.s.net.webSearch(q);
+        results = await withTimeout(this.s.net.webSearch(q), 45_000, "web search");
       } catch {
         /* skip this query */
       }
@@ -93,7 +109,7 @@ export class ResearchRunner {
       if (overBudget()) break;
       let page: { ok: boolean; title?: string; text?: string } = { ok: false };
       try {
-        page = await this.s.net.fetchUrl(c.url);
+        page = await withTimeout(this.s.net.fetchUrl(c.url), 45_000, "fetch");
       } catch {
         /* skip */
       }
@@ -210,7 +226,7 @@ export class ResearchRunner {
       `QUESTION: ${mission.question}` +
       (mission.secondaryQuestions?.length ? `\nALSO CONSIDER:\n- ${mission.secondaryQuestions.join("\n- ")}` : "");
     try {
-      const out = await this.s.model.synthesize(prompt);
+      const out = await withTimeout(this.s.model.synthesize(prompt), MODEL_TIMEOUT_MS, "model synthesize");
       const queries = out
         .split("\n")
         .map((l) => l.replace(/^[-*\d.)\s]+/, "").trim())
@@ -233,7 +249,7 @@ export class ResearchRunner {
       `QUESTION: ${mission.question}\n\nSOURCES:\n${sourceBlock}`;
     let out = "";
     try {
-      out = await this.s.model.synthesize(prompt);
+      out = await withTimeout(this.s.model.synthesize(prompt), MODEL_TIMEOUT_MS, "model synthesize");
     } catch {
       return excerpts.map((e) => e.slice(0, 300));
     }
@@ -282,7 +298,7 @@ export class ResearchRunner {
       `QUESTION: ${mission.question}\n\nSOURCES:\n${sourceBlock}`;
     let out = "";
     try {
-      out = await this.s.model.synthesize(prompt);
+      out = await withTimeout(this.s.model.synthesize(prompt), MODEL_TIMEOUT_MS, "model synthesize");
     } catch {
       out = "";
     }

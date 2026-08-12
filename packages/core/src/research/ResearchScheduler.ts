@@ -38,9 +38,22 @@ export interface ResearchSchedulerStatus {
 // Still yields entirely to any live Sable turn, so interactivity is unaffected.
 const DEFAULTS = { cooldownMs: 15_000, maxPerWindow: 30, windowMs: 3_600_000 };
 
+// A single mission must never freeze the whole loop. If run() hasn't returned in
+// this long, the watchdog frees the scheduler so it keeps going — without this, one
+// hung model/network call stalls ALL research (the `running` flag stays true forever;
+// the "stuck at 30%, never moves" bug). Set WELL ABOVE the deepest legitimate mission
+// budget (depth-5 = 10 min) so it only ever catches a true hang, never a slow-but-
+// -progressing deep research run. Depth over speed: thorough missions are expected.
+const MISSION_TIMEOUT_MS = 15 * 60_000;
+
+// Every Nth autonomous run, let Aeon ask its OWN questions from what it knows
+// (self-direction), instead of only working the fixed interest list.
+const CURIOSITY_EVERY = 4;
+
 export class ResearchScheduler {
   private enabled = false;
   private lastRunAt = 0;
+  private runsSinceCuriosity = 0;
   private runs: number[] = [];
   private running = false;
 
@@ -94,22 +107,54 @@ export class ResearchScheduler {
     if (nowMs - this.lastRunAt < this.cooldownMs) return; // duty-cycle
     this.prune();
     if (this.runs.length >= this.maxPerWindow) return; // budget exhausted
-    // Priority order when idle: queued follow-ups → re-verify a stale claim
-    // (Phase 4 freshness) → seed a standing interest (Phase 5 #7). Nothing → sleep.
-    const mission =
-      this.o.aeon.nextAutonomousMission() ??
-      this.o.aeon.enqueueReverification(nowMs) ??
-      this.o.aeon.enqueueFromInterest();
-    if (!mission) return;
 
+    // Claim the slot BEFORE any async work (curiosity generation is a model call),
+    // so a concurrent tick can't double-dispatch.
     this.running = true;
-    this.lastRunAt = nowMs;
-    this.runs.push(nowMs);
     try {
+      // Curiosity cadence: every few runs, Aeon asks its OWN questions from what it
+      // already knows, enriching the queue. Guarded inside Aeon (needs a model + a
+      // base of claims); never disturbs the app on failure.
+      if (this.runsSinceCuriosity >= CURIOSITY_EVERY) {
+        this.runsSinceCuriosity = 0;
+        try {
+          await this.o.aeon.enqueueCuriosity();
+        } catch {
+          /* ignore */
+        }
+      }
+
+      // Priority when idle: queued follow-ups → re-verify a stale claim → seed a
+      // standing interest → (fallback) Aeon's self-directed curiosity. Nothing → sleep.
+      let mission =
+        this.o.aeon.nextAutonomousMission() ??
+        this.o.aeon.enqueueReverification(nowMs) ??
+        this.o.aeon.enqueueFromInterest();
+      if (!mission) {
+        try {
+          mission = await this.o.aeon.enqueueCuriosity();
+        } catch {
+          mission = undefined;
+        }
+      }
+      if (!mission) return;
+
+      this.runsSinceCuriosity++;
+      this.lastRunAt = nowMs;
+      this.runs.push(nowMs);
       this.o.events?.emit("RESEARCH_STARTED", { missionId: mission.id, question: mission.question, autonomous: true });
-      await this.o.aeon.run(mission.id);
+      // Watchdog: a hung mission (stuck model/network call) must not freeze the loop.
+      let timer: ReturnType<typeof setTimeout> | undefined;
+      const watchdog = new Promise<never>((_, reject) => {
+        timer = setTimeout(() => reject(new Error("mission watchdog timeout")), MISSION_TIMEOUT_MS);
+      });
+      try {
+        await Promise.race([this.o.aeon.run(mission.id), watchdog]);
+      } finally {
+        if (timer) clearTimeout(timer);
+      }
     } catch {
-      /* a failed autonomous run must never disturb the app */
+      /* a failed/timed-out autonomous run must never disturb the app */
     } finally {
       this.running = false;
     }

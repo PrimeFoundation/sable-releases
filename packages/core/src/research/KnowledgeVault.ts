@@ -340,6 +340,14 @@ export class KnowledgeVault {
   getContradictions(): Contradiction[] {
     return [...this.contradictions.values()];
   }
+  /** How many claims are stored (a base signal for whether Aeon has enough to be curious). */
+  claimCount(): number {
+    return this.claims.size;
+  }
+  /** A sample of claims for curiosity/context — newest first, capped. */
+  sampleClaims(n = 24): Claim[] {
+    return [...this.claims.values()].sort((a, b) => b.createdAt - a.createdAt).slice(0, n);
+  }
   /** The claims linked to a given claim, with the edge type — one hop in the graph. */
   relatedTo(claimId: string): { claim: Claim; kind: RelationKind }[] {
     const out: { claim: Claim; kind: RelationKind }[] = [];

@@ -459,6 +459,14 @@ export class SableCore {
           aeon: this.aeon,
           isBusy: () => this.turnInFlight,
           events: this.events,
+          // Aeon is the primary THINKER (~70% of idle compute): a short cooldown so
+          // it runs near-continuously between missions and a high cap so deep,
+          // continuous research is never throttled. It still YIELDS entirely to any
+          // live Sable turn (isBusy) — Sable's share is spent when SHE reaches for
+          // information outside Aeon's Vault; otherwise she answers from what Aeon
+          // has already learned, and the machine's idle time belongs to Aeon.
+          cooldownMs: 8_000,
+          maxPerWindow: 120,
         });
         // Safe mode (Stage 30): don't auto-resume autonomous research after
         // repeated failed starts — a bad persisted state shouldn't keep crashing.

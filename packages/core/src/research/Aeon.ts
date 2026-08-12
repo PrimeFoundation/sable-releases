@@ -40,6 +40,12 @@ const FOLLOWUP_MIN_CONFIDENCE = 0.45;
 /** Safety backstops for unattended runs — bookkeeping only; the Vault keeps all knowledge. */
 const MAX_TERMINAL_MISSIONS = 600;
 const MAX_REPORTS = 600;
+/** Aeon needs a base of knowledge before it can ask good questions about it. */
+const MIN_CLAIMS_FOR_CURIOSITY = 12;
+/** How many self-directed questions one curiosity pass may add (quality over quantity). */
+const MAX_CURIOSITY_PER_GEN = 3;
+/** A curiosity model call that hangs must not stall the loop. */
+const CURIOSITY_TIMEOUT_MS = 60_000;
 
 /** Normalize a question for dedup (so we don't re-research the same thing). */
 function normQuestion(q: string): string {
@@ -77,6 +83,7 @@ export class Aeon {
   private readonly proposals = new Map<string, ImprovementProposal>();
   private interests: string[] = [];
   private readonly seededInterests = new Set<string>();
+  private readonly seededCuriosity = new Set<string>();
 
   constructor(private readonly opts: AeonOptions) {
     this.queue = new MissionQueue(opts.snapshot?.missions);
@@ -108,11 +115,79 @@ export class Aeon {
     this.seededInterests.add(normQuestion(next));
     return this.dispatch({
       objective: `Standing interest: ${next}`,
-      question: `Give a well-sourced overview of ${next}: key concepts, current state, and recent developments.`,
+      question: `Give a thorough, well-sourced treatment of ${next}: core concepts, key mechanisms, current state of the art, open problems, and recent developments.`,
       origin: "aeon",
       priority: 3,
-      depth: 3,
+      depth: 4, // depth over speed — build genuine expertise per standing interest
     });
+  }
+
+  /**
+   * CURIOSITY — Aeon asks its OWN questions. Given a sample of what it already
+   * knows (claims, interests, unresolved contradictions), it uses the model to
+   * propose the most valuable NEW questions to research next — gaps, deeper dives,
+   * connections, contradictions to resolve — and enqueues them. This is what makes
+   * Aeon self-directed: it doesn't just work a fixed list, it grows the list from
+   * what it's learned. Guarded: needs a model AND a base of claims. Deduped + capped.
+   * Returns the first newly-queued mission (or undefined).
+   */
+  async enqueueCuriosity(): Promise<ResearchMission | undefined> {
+    const model = this.opts.model;
+    if (!model) return undefined;
+    if (this.vault.claimCount() < MIN_CLAIMS_FOR_CURIOSITY) return undefined;
+
+    const claims = this.vault.sampleClaims(24);
+    const contradictions = this.vault.getContradictions().slice(0, 5);
+    const knowledge = claims.map((c) => `- ${c.statement}`).join("\n");
+    const contra = contradictions.length
+      ? `\n\nUNRESOLVED CONTRADICTIONS (worth resolving):\n${contradictions.map((c) => `- "${c.statementA}" vs "${c.statementB}"`).join("\n")}`
+      : "";
+    const interests = this.interests.slice(0, 12).join(", ");
+    const prompt =
+      "You are Aeon, a relentlessly curious research intelligence whose goal is to become DEEPLY well-versed — " +
+      "not to skim. Below is a sample of what you ALREADY KNOW and your INTERESTS. Pose the most valuable NEW " +
+      "questions or problems to investigate next — ones that go DEEPER into a mechanism, fill a specific gap, " +
+      "CONNECT two things you know, probe an implication, or RESOLVE a contradiction. Favor precise, non-obvious, " +
+      "answerable questions that build genuine expertise; avoid broad survey questions and anything you already know. " +
+      `Output at most ${MAX_CURIOSITY_PER_GEN} questions, one per line, each ending in '?', no numbering, no prose.\n\n` +
+      `INTERESTS: ${interests}\n\nKNOWLEDGE:\n${knowledge}${contra}`;
+
+    let out = "";
+    try {
+      // Bound the call so a stuck model can't freeze the scheduler.
+      out = await Promise.race([
+        model.synthesize(prompt),
+        new Promise<never>((_, reject) => setTimeout(() => reject(new Error("curiosity timeout")), CURIOSITY_TIMEOUT_MS)),
+      ]);
+    } catch {
+      return undefined;
+    }
+
+    const existing = new Set(this.queue.list().map((m) => normQuestion(m.question)));
+    const questions = out
+      .split("\n")
+      .map((l) => l.replace(/^[-*\d.)\s]+/, "").trim())
+      .filter((q) => q.length > 12 && q.includes("?"))
+      .filter((q) => {
+        const k = normQuestion(q);
+        return !existing.has(k) && !this.seededCuriosity.has(k);
+      })
+      .slice(0, MAX_CURIOSITY_PER_GEN);
+
+    let first: ResearchMission | undefined;
+    for (const q of questions) {
+      this.seededCuriosity.add(normQuestion(q));
+      const m = this.dispatch({
+        objective: "Aeon curiosity — self-directed inquiry",
+        question: q,
+        origin: "aeon",
+        priority: 4,
+        depth: 4, // depth over speed — thorough (14 sources / 6 searches), branches into follow-ups
+      });
+      this.opts.events?.emit("RESEARCH_MISSION_CREATED", { missionId: m.id, question: q, curiosity: true });
+      if (!first) first = m;
+    }
+    return first;
   }
 
   /** Create a research mission (from the owner, Sable, or Aeon itself). */
