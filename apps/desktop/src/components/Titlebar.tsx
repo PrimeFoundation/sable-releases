@@ -10,23 +10,34 @@ interface Props {
   onToggleVoice?: () => void;
   /** Genuinely unread, actionable notifications (0 hides the badge). */
   unreadNotifications?: number;
+  notifications?: { id: number; time: number; label: string }[];
+  onNotificationsSeen?: () => void;
+}
+
+function ago(t: number): string {
+  const s = Math.floor((Date.now() - t) / 1000);
+  if (s < 60) return "just now";
+  if (s < 3600) return `${Math.floor(s / 60)}m ago`;
+  if (s < 86400) return `${Math.floor(s / 3600)}h ago`;
+  return `${Math.floor(s / 86400)}d ago`;
 }
 
 /**
  * Custom frameless titlebar — deliberately quiet: brand on the left, global controls
  * (notifications, voice, window) on the right, nothing decorative centered.
  */
-export function Titlebar({ speaking, voiceMode, voiceAvailable, voiceStatus, onToggleVoice, unreadNotifications = 0 }: Props) {
+export function Titlebar({ speaking, voiceMode, voiceAvailable, voiceStatus, onToggleVoice, unreadNotifications = 0, notifications = [], onNotificationsSeen }: Props) {
   const [bellOpen, setBellOpen] = useState(false);
   const bellRef = useRef<HTMLDivElement>(null);
   useEffect(() => {
     if (!bellOpen) return;
+    onNotificationsSeen?.(); // opening the panel marks them read
     const onDown = (e: MouseEvent) => {
       if (bellRef.current && !bellRef.current.contains(e.target as Node)) setBellOpen(false);
     };
     document.addEventListener("mousedown", onDown);
     return () => document.removeEventListener("mousedown", onDown);
-  }, [bellOpen]);
+  }, [bellOpen, onNotificationsSeen]);
   const w = window.sableNative;
 
   const label = !voiceAvailable
@@ -64,7 +75,18 @@ export function Titlebar({ speaking, voiceMode, voiceAvailable, voiceStatus, onT
           {bellOpen && (
             <div className="tb-notif-panel">
               <div className="tb-notif-head">Notifications</div>
-              <div className="tb-notif-empty">You’re all caught up.</div>
+              {notifications.length === 0 ? (
+                <div className="tb-notif-empty">You’re all caught up.</div>
+              ) : (
+                <div className="tb-notif-list">
+                  {notifications.slice(0, 12).map((n) => (
+                    <div className="tb-notif-item" key={n.id}>
+                      <span className="tb-notif-label">{n.label}</span>
+                      <span className="tb-notif-time">{ago(n.time)}</span>
+                    </div>
+                  ))}
+                </div>
+              )}
             </div>
           )}
         </div>

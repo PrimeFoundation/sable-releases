@@ -343,6 +343,9 @@ export function App() {
         voiceAvailable={s.ttsAvailable || s.sttAvailable}
         voiceStatus={s.voiceStatus}
         onToggleVoice={s.toggleVoice}
+        unreadNotifications={s.unreadNotifications}
+        notifications={s.notifications}
+        onNotificationsSeen={s.markNotificationsSeen}
       />
       <div className="app-body">{content}</div>
       {paletteOpen && <CommandPalette commands={paletteCommands} onClose={() => setPaletteOpen(false)} />}

@@ -204,6 +204,18 @@ export function useSable() {
   const [activity, setActivity] = useState<ActivityItem[]>([]);
   const [terminalLog, setTerminalLog] = useState<TerminalLine[]>([]);
   const clearTerminal = useCallback(() => setTerminalLog([]), []);
+  // Notifications = the genuinely user-relevant subset of activity (task completion,
+  // approvals, errors, deploys). Research activity is deliberately EXCLUDED by default.
+  const [notifSeenAt, setNotifSeenAt] = useState<number>(() => Number(localStorage.getItem("sable:notifSeenAt")) || 0);
+  const markNotificationsSeen = useCallback(() => {
+    const now = Date.now();
+    setNotifSeenAt(now);
+    try {
+      localStorage.setItem("sable:notifSeenAt", String(now));
+    } catch {
+      /* ignore */
+    }
+  }, []);
   // Push a synthetic terminal line (e.g. voice-pipeline diagnostics that don't
   // pass through the core event bus).
   const pushTerminal = useCallback((level: TerminalLevel, type: string, detail: string) => {
@@ -1355,8 +1367,19 @@ export function useSable() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
+  // User-relevant notifications only — research and routine model/memory chatter excluded.
+  const NOTIFY_TYPES = new Set([
+    "TASK_COMPLETED", "DEPLOY_APPLIED", "DEPLOY_ROLLED_BACK", "SELF_MOD_PROPOSED",
+    "SELF_MOD_APPLIED", "ERROR", "AUTO_REPAIR_DONE", "SENTINEL_ISSUE",
+  ]);
+  const notifications = activity.filter((a) => NOTIFY_TYPES.has(a.type)).slice(0, 30);
+  const unreadNotifications = notifications.filter((n) => n.time > notifSeenAt).length;
+
   return {
     ready,
+    notifications,
+    unreadNotifications,
+    markNotificationsSeen,
     // Chats library sees only non-flushed conversations; the rest are preserved.
     conversations: conversations.filter((c) => !flushedIds.has(c.id)),
     flushedConversations: conversations.filter((c) => flushedIds.has(c.id)),
