@@ -786,6 +786,17 @@ export class Aeon {
     return this.vault.claimsAtTier(...tiers);
   }
 
+  /** Resolve a claim reference to its live form (for Sable's reference-based recall). */
+  resolveClaim(id: string) {
+    return this.vault.resolveClaim(id);
+  }
+  /** Resolve an understanding reference to its live form. updatedAt is its version signal. */
+  resolveUnderstanding(id: string) {
+    const u = [...this.understandings.values()].find((x) => x.id === id);
+    if (!u) return undefined;
+    return { statement: u.summary, confidence: u.confidence, version: u.updatedAt, verifiedAt: u.updatedAt };
+  }
+
   /**
    * Stay on the train of thought: if a thread currently holds attention, dispatch ONE
    * deeper mission to pull on it further. Deduped per topic so he deepens rather than

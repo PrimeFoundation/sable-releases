@@ -55,6 +55,7 @@ import { SearchKnowledgeTool } from "./rag/tools.js";
 import { Aeon, type AeonSnapshot } from "./research/Aeon.js";
 import { type BeliefTier, isStale } from "./research/KnowledgeVault.js";
 import { KnowledgeRouter, type RouterHit } from "./research/KnowledgeRouter.js";
+import { KnowledgeReferenceStore, type KnowledgeRef, type RefResolver } from "./research/KnowledgeReferences.js";
 import { DispatchResearchTool, QueryKnowledgeVaultTool, ProposeImprovementTool } from "./research/tools.js";
 import type { ResearchNet } from "./research/ResearchRunner.js";
 import { ResearchScheduler, type ResearchSchedulerStatus } from "./research/ResearchScheduler.js";
@@ -179,6 +180,7 @@ export class SableCore {
   private knowledge?: KnowledgeBase;
   private aeon?: Aeon;
   private knowledgeRouter?: KnowledgeRouter;
+  private knowledgeRefs?: KnowledgeReferenceStore;
   private didInit = false;
   private readonly safeMode: boolean;
   private researchScheduler?: ResearchScheduler;
@@ -391,9 +393,11 @@ export class SableCore {
               docId: u.id,
               score: 1 + u.confidence,
             });
+            this.knowledgeRefs?.remember("understanding", u.id); // Sable relied on this
           }
           for (const h of await this.aeon.queryVault(query, 5)) {
             const t = h.claim.tier;
+            this.knowledgeRefs?.remember("claim", h.claim.id); // Sable relied on this
             if (t === "trusted" || t === "integrated") {
               // Owner-graduated belief: Sable may state it plainly (no hedging), and it
               // outranks unvetted claims so settled knowledge leads the answer.
@@ -512,6 +516,15 @@ export class SableCore {
             return out;
           },
         });
+        // Sable's REFERENCES into Aeon's knowledge — pointers (id + seen version), never
+        // copies. She reads the live record on recall and detects revisions with a version
+        // compare; restored across sessions.
+        const refResolver: RefResolver = {
+          resolveClaim: (id) => this.aeon?.resolveClaim(id),
+          resolveUnderstanding: (id) => this.aeon?.resolveUnderstanding(id),
+        };
+        const refSnap = (await this.memory.recall("knowledge:refs")) as KnowledgeRef[] | undefined;
+        this.knowledgeRefs = new KnowledgeReferenceStore(refResolver, refSnap);
         this.tools.register(new DispatchResearchTool(this.aeon));
         this.tools.register(new QueryKnowledgeVaultTool(this.aeon));
         this.tools.register(new ProposeImprovementTool(this.aeon));
@@ -1037,9 +1050,19 @@ export class SableCore {
     // Never let a snapshot write bring anything down during an unattended run.
     try {
       if (this.aeon) await this.memory.remember("aeon:snapshot", this.aeon.snapshot());
+      if (this.knowledgeRefs) await this.memory.remember("knowledge:refs", this.knowledgeRefs.snapshot());
     } catch (e) {
       this.logger.warn("sable.aeon_persist_failed", { error: String(e) });
     }
+  }
+
+  /** How many pieces of Aeon's knowledge Sable is holding references to (pointers, not copies). */
+  knowledgeReferenceCount(): number {
+    return this.knowledgeRefs?.count() ?? 0;
+  }
+  /** Referenced knowledge Aeon has REVISED since Sable last relied on it — worth re-surfacing. */
+  staleKnowledge(): { kind: "claim" | "understanding"; id: string; statement: string }[] {
+    return (this.knowledgeRefs?.staleRefs() ?? []).map((s) => ({ kind: s.kind, id: s.id, statement: s.statement }));
   }
   /** Coalesce frequent autonomous-research persists into one write per window. */
   private schedulePersistAeon(): void {
