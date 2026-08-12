@@ -10,6 +10,7 @@ import type { ToolRegistry } from "../tools/ToolRegistry.js";
 import type { TaskManager } from "../tasks/TaskManager.js";
 import type { SkillRegistry } from "../skills/SkillRegistry.js";
 import { classifyError } from "../infrastructure/errors.js";
+import { classifyTurn, INITIATIVE_DIRECTIVE } from "./CognitiveRouter.js";
 
 /** A retrieved document passage, ranked by semantic relevance to the query. */
 export interface RetrievedPassage {
@@ -154,6 +155,27 @@ export class Orchestrator {
 
       const provider = this.d.providers.active();
       const agent = this.d.agents.select(text);
+
+      // COGNITIVE ROUTING — establish this turn's behavioral contract in the architecture,
+      // not by hoping a small model infers it. Deterministic, no model call.
+      const plan = classifyTurn(text);
+      // Route depth: a stronger local model for moderate/complex/initiative turns, when the
+      // provider offers one and it's installed (else it safely falls back).
+      const routedModel = provider.preferredModel?.(plan.tier);
+      if (routedModel) request.model = routedModel;
+      // Initiative: when the owner delegated the method and the action isn't consequential,
+      // tell Sable to DELIVER rather than hand the decision back. Consequential/irreversible
+      // actions are NOT given this push — they still route through the permission system.
+      if (plan.initiative && !plan.consequential) {
+        request.system = [request.system, INITIATIVE_DIRECTIVE].filter(Boolean).join("\n\n");
+      }
+      this.d.logger.info("orchestrator.cognitive_plan", {
+        complexity: plan.complexity,
+        initiative: plan.initiative,
+        consequential: plan.consequential,
+        tier: plan.tier,
+        model: request.model,
+      });
 
       // Reserve the assistant message id up front so streamed deltas can target
       // the right bubble in the UI before the full message is persisted.

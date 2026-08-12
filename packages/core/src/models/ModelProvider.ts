@@ -32,6 +32,15 @@ export interface ModelProvider {
 
   /** Optional token streaming; orchestrator falls back to complete() if absent. */
   stream?(req: ModelRequest, ctx?: RequestContext): AsyncIterable<ModelResponseChunk>;
+
+  /**
+   * Optional cognitive-tier routing: the model name this provider would use for a "light"
+   * (fast/simple) vs "strong" (deep/complex) turn — used by the Orchestrator to route by
+   * request complexity. Returns undefined when the provider doesn't distinguish tiers (the
+   * turn then uses the configured model). Names come from the provider so nothing is
+   * hard-coded elsewhere.
+   */
+  preferredModel?(tier: "light" | "strong"): string | undefined;
 }
 
 /** Thrown when a provider is selected but not yet usable (e.g. missing key). */

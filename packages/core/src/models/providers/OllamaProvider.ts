@@ -31,6 +31,8 @@ export class OllamaProvider implements ModelProvider {
   private endpoint = "http://127.0.0.1:11434";
   private model = "qwen2.5:3b";
   private lastHealthy = false;
+  /** Models confirmed installed by the last health probe — the basis for safe routing. */
+  private availableModels: string[] = [];
 
   configure(config: ProviderConfig): void {
     if (config.endpoint) this.endpoint = config.endpoint.replace(/\/$/, "");
@@ -50,6 +52,22 @@ export class OllamaProvider implements ModelProvider {
     return this.model;
   }
 
+  /** The model to use for a cognitive tier: the lightest configured model for "light", the
+   *  heaviest for "strong" (info.models is ordered small→large). Names come from the
+   *  provider's own list, so nothing is hard-coded in the orchestrator. */
+  preferredModel(tier: "light" | "strong"): string | undefined {
+    const list = this.info.models;
+    if (list.length === 0) return undefined;
+    return tier === "light" ? list[0] : list[list.length - 1];
+  }
+
+  /** Resolve a per-turn model override safely: honor req.model only if it's actually
+   *  installed (per the last health probe), else fall back to the configured model. */
+  private resolveModel(reqModel?: string): string {
+    if (reqModel && (this.availableModels.length === 0 || this.availableModels.includes(reqModel))) return reqModel;
+    return this.model;
+  }
+
   /** Probe the Ollama server and confirm the configured model is installed.
    *  Bounded by a timeout so a busy Ollama (e.g. pulling a model) can never hang
    *  startup — the caller treats a timeout as "not ready" and moves on. */
@@ -66,6 +84,7 @@ export class OllamaProvider implements ModelProvider {
       }
       const data = (await res.json()) as { models?: { name: string }[] };
       const models = (data.models ?? []).map((m) => m.name);
+      this.availableModels = models;
       const hasModel = models.includes(this.model) || models.some((m) => m.startsWith(this.model.split(":")[0]!));
       this.lastHealthy = hasModel;
       return { up: true, hasModel, models };
@@ -79,11 +98,12 @@ export class OllamaProvider implements ModelProvider {
   }
 
   async complete(req: ModelRequest, ctx?: RequestContext): Promise<ModelResponse> {
+    const model = this.resolveModel(req.model);
     const res = await fetch(`${this.endpoint}/api/chat`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
-        model: this.model,
+        model,
         messages: this.toOllamaMessages(req),
         stream: false,
         options: this.options(req),
@@ -111,7 +131,7 @@ export class OllamaProvider implements ModelProvider {
     return {
       content: data.message?.content ?? "",
       provider: this.info.id,
-      model: this.model,
+      model,
       finishReason: toolCalls.length ? "tool_calls" : data.done_reason === "length" ? "length" : "stop",
       usage: { promptTokens: data.prompt_eval_count, completionTokens: data.eval_count },
       ...(toolCalls.length ? { toolCalls } : {}),
@@ -127,11 +147,12 @@ export class OllamaProvider implements ModelProvider {
 
   /** True token streaming over Ollama's newline-delimited JSON stream. */
   async *stream(req: ModelRequest, ctx?: RequestContext): AsyncIterable<ModelResponseChunk> {
+    const model = this.resolveModel(req.model);
     const res = await fetch(`${this.endpoint}/api/chat`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
-        model: this.model,
+        model,
         messages: this.toOllamaMessages(req),
         stream: true,
         options: this.options(req),
@@ -165,7 +186,7 @@ export class OllamaProvider implements ModelProvider {
           const delta = evt.message?.content ?? "";
           if (delta) yield { delta };
           if (evt.done) {
-            yield { delta: "", done: true, model: evt.model ?? this.model };
+            yield { delta: "", done: true, model: evt.model ?? model };
             return;
           }
         }

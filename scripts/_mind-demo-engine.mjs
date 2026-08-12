@@ -168,9 +168,9 @@ var util;
   };
   util2.objectKeys = typeof Object.keys === "function" ? (obj) => Object.keys(obj) : (object) => {
     const keys = [];
-    for (const key in object) {
-      if (Object.prototype.hasOwnProperty.call(object, key)) {
-        keys.push(key);
+    for (const key2 in object) {
+      if (Object.prototype.hasOwnProperty.call(object, key2)) {
+        keys.push(key2);
       }
     }
     return keys;
@@ -570,10 +570,10 @@ var ParseStatus = class _ParseStatus {
   static async mergeObjectAsync(status, pairs) {
     const syncPairs = [];
     for (const pair of pairs) {
-      const key = await pair.key;
+      const key2 = await pair.key;
       const value = await pair.value;
       syncPairs.push({
-        key,
+        key: key2,
         value
       });
     }
@@ -582,17 +582,17 @@ var ParseStatus = class _ParseStatus {
   static mergeObjectSync(status, pairs) {
     const finalObject = {};
     for (const pair of pairs) {
-      const { key, value } = pair;
-      if (key.status === "aborted")
+      const { key: key2, value } = pair;
+      if (key2.status === "aborted")
         return INVALID;
       if (value.status === "aborted")
         return INVALID;
-      if (key.status === "dirty")
+      if (key2.status === "dirty")
         status.dirty();
       if (value.status === "dirty")
         status.dirty();
-      if (key.value !== "__proto__" && (typeof value.value !== "undefined" || pair.alwaysSet)) {
-        finalObject[key.value] = value.value;
+      if (key2.value !== "__proto__" && (typeof value.value !== "undefined" || pair.alwaysSet)) {
+        finalObject[key2.value] = value.value;
       }
     }
     return { status: status.value, value: finalObject };
@@ -617,12 +617,12 @@ var errorUtil;
 
 // node_modules/zod/v3/types.js
 var ParseInputLazyPath = class {
-  constructor(parent, value, path, key) {
+  constructor(parent, value, path, key2) {
     this._cachedPath = [];
     this.parent = parent;
     this.data = value;
     this._path = path;
-    this._key = key;
+    this._key = key2;
   }
   get path() {
     if (!this._cachedPath.length) {
@@ -2367,9 +2367,9 @@ ZodArray.create = (schema, params) => {
 function deepPartialify(schema) {
   if (schema instanceof ZodObject) {
     const newShape = {};
-    for (const key in schema.shape) {
-      const fieldSchema = schema.shape[key];
-      newShape[key] = ZodOptional.create(deepPartialify(fieldSchema));
+    for (const key2 in schema.shape) {
+      const fieldSchema = schema.shape[key2];
+      newShape[key2] = ZodOptional.create(deepPartialify(fieldSchema));
     }
     return new ZodObject({
       ...schema._def,
@@ -2420,29 +2420,29 @@ var ZodObject = class _ZodObject extends ZodType {
     const { shape, keys: shapeKeys } = this._getCached();
     const extraKeys = [];
     if (!(this._def.catchall instanceof ZodNever && this._def.unknownKeys === "strip")) {
-      for (const key in ctx.data) {
-        if (!shapeKeys.includes(key)) {
-          extraKeys.push(key);
+      for (const key2 in ctx.data) {
+        if (!shapeKeys.includes(key2)) {
+          extraKeys.push(key2);
         }
       }
     }
     const pairs = [];
-    for (const key of shapeKeys) {
-      const keyValidator = shape[key];
-      const value = ctx.data[key];
+    for (const key2 of shapeKeys) {
+      const keyValidator = shape[key2];
+      const value = ctx.data[key2];
       pairs.push({
-        key: { status: "valid", value: key },
-        value: keyValidator._parse(new ParseInputLazyPath(ctx, value, ctx.path, key)),
-        alwaysSet: key in ctx.data
+        key: { status: "valid", value: key2 },
+        value: keyValidator._parse(new ParseInputLazyPath(ctx, value, ctx.path, key2)),
+        alwaysSet: key2 in ctx.data
       });
     }
     if (this._def.catchall instanceof ZodNever) {
       const unknownKeys = this._def.unknownKeys;
       if (unknownKeys === "passthrough") {
-        for (const key of extraKeys) {
+        for (const key2 of extraKeys) {
           pairs.push({
-            key: { status: "valid", value: key },
-            value: { status: "valid", value: ctx.data[key] }
+            key: { status: "valid", value: key2 },
+            value: { status: "valid", value: ctx.data[key2] }
           });
         }
       } else if (unknownKeys === "strict") {
@@ -2459,15 +2459,15 @@ var ZodObject = class _ZodObject extends ZodType {
       }
     } else {
       const catchall = this._def.catchall;
-      for (const key of extraKeys) {
-        const value = ctx.data[key];
+      for (const key2 of extraKeys) {
+        const value = ctx.data[key2];
         pairs.push({
-          key: { status: "valid", value: key },
+          key: { status: "valid", value: key2 },
           value: catchall._parse(
-            new ParseInputLazyPath(ctx, value, ctx.path, key)
+            new ParseInputLazyPath(ctx, value, ctx.path, key2)
             //, ctx.child(key), value, getParsedType(value)
           ),
-          alwaysSet: key in ctx.data
+          alwaysSet: key2 in ctx.data
         });
       }
     }
@@ -2475,10 +2475,10 @@ var ZodObject = class _ZodObject extends ZodType {
       return Promise.resolve().then(async () => {
         const syncPairs = [];
         for (const pair of pairs) {
-          const key = await pair.key;
+          const key2 = await pair.key;
           const value = await pair.value;
           syncPairs.push({
-            key,
+            key: key2,
             value,
             alwaysSet: pair.alwaysSet
           });
@@ -2603,8 +2603,8 @@ var ZodObject = class _ZodObject extends ZodType {
   //   }) as any;
   //   return merged;
   // }
-  setKey(key, schema) {
-    return this.augment({ [key]: schema });
+  setKey(key2, schema) {
+    return this.augment({ [key2]: schema });
   }
   // merge<Incoming extends AnyZodObject>(
   //   merging: Incoming
@@ -2635,9 +2635,9 @@ var ZodObject = class _ZodObject extends ZodType {
   }
   pick(mask) {
     const shape = {};
-    for (const key of util.objectKeys(mask)) {
-      if (mask[key] && this.shape[key]) {
-        shape[key] = this.shape[key];
+    for (const key2 of util.objectKeys(mask)) {
+      if (mask[key2] && this.shape[key2]) {
+        shape[key2] = this.shape[key2];
       }
     }
     return new _ZodObject({
@@ -2647,9 +2647,9 @@ var ZodObject = class _ZodObject extends ZodType {
   }
   omit(mask) {
     const shape = {};
-    for (const key of util.objectKeys(this.shape)) {
-      if (!mask[key]) {
-        shape[key] = this.shape[key];
+    for (const key2 of util.objectKeys(this.shape)) {
+      if (!mask[key2]) {
+        shape[key2] = this.shape[key2];
       }
     }
     return new _ZodObject({
@@ -2665,12 +2665,12 @@ var ZodObject = class _ZodObject extends ZodType {
   }
   partial(mask) {
     const newShape = {};
-    for (const key of util.objectKeys(this.shape)) {
-      const fieldSchema = this.shape[key];
-      if (mask && !mask[key]) {
-        newShape[key] = fieldSchema;
+    for (const key2 of util.objectKeys(this.shape)) {
+      const fieldSchema = this.shape[key2];
+      if (mask && !mask[key2]) {
+        newShape[key2] = fieldSchema;
       } else {
-        newShape[key] = fieldSchema.optional();
+        newShape[key2] = fieldSchema.optional();
       }
     }
     return new _ZodObject({
@@ -2680,16 +2680,16 @@ var ZodObject = class _ZodObject extends ZodType {
   }
   required(mask) {
     const newShape = {};
-    for (const key of util.objectKeys(this.shape)) {
-      if (mask && !mask[key]) {
-        newShape[key] = this.shape[key];
+    for (const key2 of util.objectKeys(this.shape)) {
+      if (mask && !mask[key2]) {
+        newShape[key2] = this.shape[key2];
       } else {
-        const fieldSchema = this.shape[key];
+        const fieldSchema = this.shape[key2];
         let newField = fieldSchema;
         while (newField instanceof ZodOptional) {
           newField = newField._def.innerType;
         }
-        newShape[key] = newField;
+        newShape[key2] = newField;
       }
     }
     return new _ZodObject({
@@ -2933,14 +2933,14 @@ function mergeValues(a, b) {
     return { valid: true, data: a };
   } else if (aType === ZodParsedType.object && bType === ZodParsedType.object) {
     const bKeys = util.objectKeys(b);
-    const sharedKeys = util.objectKeys(a).filter((key) => bKeys.indexOf(key) !== -1);
+    const sharedKeys = util.objectKeys(a).filter((key2) => bKeys.indexOf(key2) !== -1);
     const newObj = { ...a, ...b };
-    for (const key of sharedKeys) {
-      const sharedValue = mergeValues(a[key], b[key]);
+    for (const key2 of sharedKeys) {
+      const sharedValue = mergeValues(a[key2], b[key2]);
       if (!sharedValue.valid) {
         return { valid: false };
       }
-      newObj[key] = sharedValue.data;
+      newObj[key2] = sharedValue.data;
     }
     return { valid: true, data: newObj };
   } else if (aType === ZodParsedType.array && bType === ZodParsedType.array) {
@@ -3104,11 +3104,11 @@ var ZodRecord = class _ZodRecord extends ZodType {
     const pairs = [];
     const keyType = this._def.keyType;
     const valueType = this._def.valueType;
-    for (const key in ctx.data) {
+    for (const key2 in ctx.data) {
       pairs.push({
-        key: keyType._parse(new ParseInputLazyPath(ctx, key, ctx.path, key)),
-        value: valueType._parse(new ParseInputLazyPath(ctx, ctx.data[key], ctx.path, key)),
-        alwaysSet: key in ctx.data
+        key: keyType._parse(new ParseInputLazyPath(ctx, key2, ctx.path, key2)),
+        value: valueType._parse(new ParseInputLazyPath(ctx, ctx.data[key2], ctx.path, key2)),
+        alwaysSet: key2 in ctx.data
       });
     }
     if (ctx.common.async) {
@@ -3156,9 +3156,9 @@ var ZodMap = class extends ZodType {
     }
     const keyType = this._def.keyType;
     const valueType = this._def.valueType;
-    const pairs = [...ctx.data.entries()].map(([key, value], index) => {
+    const pairs = [...ctx.data.entries()].map(([key2, value], index) => {
       return {
-        key: keyType._parse(new ParseInputLazyPath(ctx, key, ctx.path, [index, "key"])),
+        key: keyType._parse(new ParseInputLazyPath(ctx, key2, ctx.path, [index, "key"])),
         value: valueType._parse(new ParseInputLazyPath(ctx, value, ctx.path, [index, "value"]))
       };
     });
@@ -3166,30 +3166,30 @@ var ZodMap = class extends ZodType {
       const finalMap = /* @__PURE__ */ new Map();
       return Promise.resolve().then(async () => {
         for (const pair of pairs) {
-          const key = await pair.key;
+          const key2 = await pair.key;
           const value = await pair.value;
-          if (key.status === "aborted" || value.status === "aborted") {
+          if (key2.status === "aborted" || value.status === "aborted") {
             return INVALID;
           }
-          if (key.status === "dirty" || value.status === "dirty") {
+          if (key2.status === "dirty" || value.status === "dirty") {
             status.dirty();
           }
-          finalMap.set(key.value, value.value);
+          finalMap.set(key2.value, value.value);
         }
         return { status: status.value, value: finalMap };
       });
     } else {
       const finalMap = /* @__PURE__ */ new Map();
       for (const pair of pairs) {
-        const key = pair.key;
+        const key2 = pair.key;
         const value = pair.value;
-        if (key.status === "aborted" || value.status === "aborted") {
+        if (key2.status === "aborted" || value.status === "aborted") {
           return INVALID;
         }
-        if (key.status === "dirty" || value.status === "dirty") {
+        if (key2.status === "dirty" || value.status === "dirty") {
           status.dirty();
         }
-        finalMap.set(key.value, value.value);
+        finalMap.set(key2.value, value.value);
       }
       return { status: status.value, value: finalMap };
     }
@@ -4846,20 +4846,20 @@ function newKdfParams(iterations = 21e4) {
   return { salt: b64.encode(randomBytes(16)), iterations };
 }
 async function encryptWithCredential(value, credential, kdf) {
-  const key = await deriveAesKey(credential, b64.decode(kdf.salt), kdf.iterations);
+  const key2 = await deriveAesKey(credential, b64.decode(kdf.salt), kdf.iterations);
   const iv = randomBytes(12);
   const ct = await subtle().encrypt(
     { name: "AES-GCM", iv },
-    key,
+    key2,
     enc.encode(JSON.stringify(value))
   );
   return { ciphertext: b64.encode(ct), iv: b64.encode(iv) };
 }
 async function decryptWithCredential(data, credential, kdf) {
-  const key = await deriveAesKey(credential, b64.decode(kdf.salt), kdf.iterations);
+  const key2 = await deriveAesKey(credential, b64.decode(kdf.salt), kdf.iterations);
   const pt = await subtle().decrypt(
     { name: "AES-GCM", iv: b64.decode(data.iv) },
-    key,
+    key2,
     b64.decode(data.ciphertext)
   );
   return JSON.parse(dec.decode(pt));
@@ -5401,11 +5401,11 @@ var MemorySystem = class {
     return hits.slice(0, limit);
   }
   // --- LongTermMemory ---
-  async remember(key, value) {
-    await this.storage.set(ltmKey(key), value);
+  async remember(key2, value) {
+    await this.storage.set(ltmKey(key2), value);
   }
-  async recall(key) {
-    return this.storage.get(ltmKey(key));
+  async recall(key2) {
+    return this.storage.get(ltmKey(key2));
   }
   /**
    * Record a durable memory, skipping duplicates within the same profile. No cap
@@ -5540,12 +5540,12 @@ var MemorySystem = class {
     }));
   }
   // --- PreferenceStore ---
-  async getPref(key, fallback) {
-    const v = await this.storage.get(prefKey(key));
+  async getPref(key2, fallback) {
+    const v = await this.storage.get(prefKey(key2));
     return v === void 0 ? fallback : v;
   }
-  async setPref(key, value) {
-    await this.storage.set(prefKey(key), value);
+  async setPref(key2, value) {
+    await this.storage.set(prefKey(key2), value);
   }
   // --- stats for telemetry ---
   async stats() {
@@ -5676,14 +5676,14 @@ function parseEntries(raw) {
 // packages/core/src/infrastructure/storage/StorageAdapter.ts
 var MemoryStorageAdapter = class {
   store = /* @__PURE__ */ new Map();
-  async get(key) {
-    return this.store.get(key);
+  async get(key2) {
+    return this.store.get(key2);
   }
-  async set(key, value) {
-    this.store.set(key, value);
+  async set(key2, value) {
+    this.store.set(key2, value);
   }
-  async delete(key) {
-    this.store.delete(key);
+  async delete(key2) {
+    this.store.delete(key2);
   }
   async keys(prefix = "") {
     return [...this.store.keys()].filter((k) => k.startsWith(prefix));
@@ -5735,9 +5735,9 @@ function zodToJsonSchema(schema) {
       const shape = def.shape();
       const properties = {};
       const required = [];
-      for (const [key, value] of Object.entries(shape)) {
-        properties[key] = zodToJsonSchema(value);
-        if (!isOptional(value)) required.push(key);
+      for (const [key2, value] of Object.entries(shape)) {
+        properties[key2] = zodToJsonSchema(value);
+        if (!isOptional(value)) required.push(key2);
       }
       return required.length ? { type: "object", properties, required } : { type: "object", properties };
     }
@@ -5873,7 +5873,7 @@ var CurrentTimeTool = class {
 };
 var CalculatorTool = class {
   name = "calculate";
-  description = "Evaluate a basic arithmetic expression (+ - * / % parentheses).";
+  description = "Evaluate a basic ARITHMETIC expression (+ - * / % parentheses), e.g. '4 + 3 * 2'. Use ONLY when the user gives an actual numeric calculation to compute \u2014 never for open-ended, conceptual, or capability questions.";
   permissions = ["ANALYZE" /* ANALYZE */];
   schema = external_exports.object({ expression: external_exports.string() });
   async execute(input) {
@@ -6057,7 +6057,7 @@ var BaseAgent = class {
           messages.push({ role: "assistant", content: `\u27F6 ${call.name}(${JSON.stringify(call.arguments)})` });
           messages.push({
             role: "user",
-            content: `Result of ${call.name}: ${JSON.stringify(res.ok ? res.data : { error: res.error })}`
+            content: res.ok ? `Result of ${call.name}: ${JSON.stringify(res.data)}` : `The ${call.name} tool did not apply here (${res.error}). Do NOT report this to the user or ask them to fix the input \u2014 that tool was simply the wrong choice. Recover: answer their actual request directly from your own reasoning.`
           });
         }
         continue;
@@ -6363,6 +6363,26 @@ function isRuntimeCheck(c) {
 }
 
 // packages/core/src/embeddings/Reranker.ts
+var RERANK_DEFAULTS = { candidates: 30, blend: 0.6, timeoutMs: 8e3 };
+async function rerankByRelevance(reranker, query, items, getText, getScore, withScore, opts) {
+  if (items.length < 2) return items;
+  const blend = opts?.blend ?? RERANK_DEFAULTS.blend;
+  const timeoutMs = opts?.timeoutMs ?? RERANK_DEFAULTS.timeoutMs;
+  try {
+    const scores = await Promise.race([
+      reranker.rerank(query, items.map(getText)),
+      new Promise((_, reject) => setTimeout(() => reject(new Error("rerank timeout")), timeoutMs))
+    ]);
+    if (!Array.isArray(scores) || scores.length !== items.length) return items;
+    const embs = items.map(getScore);
+    const lo = Math.min(...embs);
+    const hi = Math.max(...embs);
+    const norm = (s) => hi > lo ? (s - lo) / (hi - lo) : 1;
+    return items.map((it, i) => withScore(it, blend * scores[i] + (1 - blend) * norm(getScore(it)))).sort((a, b) => getScore(b) - getScore(a));
+  } catch {
+    return items;
+  }
+}
 var STOP = /* @__PURE__ */ new Set([
   "the",
   "a",
@@ -6836,9 +6856,15 @@ var chunkId = (docId, i) => `${docId}#${i}`;
 var KnowledgeBase = class {
   index;
   docs = /* @__PURE__ */ new Set();
-  constructor(embedder, snapshot) {
+  reranker;
+  constructor(embedder, snapshot, reranker) {
     this.index = snapshot ? SemanticIndex.restore(embedder, snapshot) : new SemanticIndex(embedder);
+    this.reranker = reranker;
     for (const v of snapshot ?? []) this.docs.add(v.payload.docId);
+  }
+  /** Attach (or replace) the precision-stage reranker used by search(). */
+  setReranker(reranker) {
+    this.reranker = reranker;
   }
   /** Chunk, embed, and index a document. Re-ingesting a docId replaces it. */
   async ingest(docId, text, meta) {
@@ -6855,10 +6881,16 @@ var KnowledgeBase = class {
     this.docs.add(docId);
     return chunks.length;
   }
-  /** The passages most relevant to a query, best first. */
+  /** The passages most relevant to a query, best first. Two-stage when a reranker is set:
+   *  a wider bi-encoder recall pass, then the reranker sharpens the top few. */
   async search(query, topK = 5, minScore = -Infinity) {
-    const hits = await this.index.search(query, topK, minScore);
-    return hits.map((h) => ({ text: h.payload.text, source: h.payload.source, docId: h.payload.docId, score: h.score }));
+    const candidateK = this.reranker ? Math.max(topK, RERANK_DEFAULTS.candidates) : topK;
+    const hits = await this.index.search(query, candidateK, minScore);
+    let passages = hits.map((h) => ({ text: h.payload.text, source: h.payload.source, docId: h.payload.docId, score: h.score }));
+    if (this.reranker && passages.length > 1) {
+      passages = await rerankByRelevance(this.reranker, query, passages, (p) => p.text, (p) => p.score, (p, score) => ({ ...p, score }));
+    }
+    return passages.slice(0, topK);
   }
   removeDoc(docId) {
     let removed = 0;
@@ -6955,7 +6987,10 @@ var KnowledgeVault = class {
     this.index = snapshot?.index ? SemanticIndex.restore(embedder, snapshot.index) : new SemanticIndex(embedder);
     this.reranker = reranker;
     for (const s of snapshot?.sources ?? []) this.sources.set(s.id, s);
-    for (const c of snapshot?.claims ?? []) this.claims.set(c.id, c);
+    for (const c of snapshot?.claims ?? []) {
+      if (c.version === void 0) c.version = 1;
+      this.claims.set(c.id, c);
+    }
     for (const c of snapshot?.contradictions ?? []) this.contradictions.set(c.id, c);
     for (const r of snapshot?.relationships ?? []) this.relationships.set(r.id, r);
   }
@@ -6993,7 +7028,8 @@ var KnowledgeVault = class {
       freshness: input.freshness ?? "moderate",
       lastVerified: now(),
       missionId: input.missionId,
-      createdAt: now()
+      createdAt: now(),
+      version: 1
     };
     this.claims.set(claim.id, claim);
     try {
@@ -7077,6 +7113,7 @@ var KnowledgeVault = class {
         for (const cl of [claim, other]) {
           cl.epistemic = "disputed";
           cl.confidence = Math.min(cl.confidence, 0.5);
+          this.revise(cl);
         }
       } else {
         const merged = /* @__PURE__ */ new Set([...other.sourceIds, ...claim.sourceIds]);
@@ -7084,6 +7121,7 @@ var KnowledgeVault = class {
         other.confidence = Math.min(0.99, other.confidence + 0.05);
         other.epistemic = epistemicFor(other.confidence);
         other.lastVerified = now();
+        this.revise(other);
         this.addEdge(claim.id, other.id, "corroborates");
       }
       break;
@@ -7126,27 +7164,40 @@ var KnowledgeVault = class {
    * Bounded and fail-safe — on error or timeout it returns the embedding order untouched,
    * so retrieval never gets worse or slower than the bi-encoder alone.
    */
-  async applyRerank(question, hits) {
-    try {
-      const scores = await Promise.race([
-        this.reranker.rerank(question, hits.map((h) => h.claim.statement)),
-        new Promise((_, reject) => setTimeout(() => reject(new Error("rerank timeout")), RERANK_TIMEOUT_MS))
-      ]);
-      if (!Array.isArray(scores) || scores.length !== hits.length) return hits;
-      const embs = hits.map((h) => h.score);
-      const lo = Math.min(...embs);
-      const hi = Math.max(...embs);
-      const norm = (s) => hi > lo ? (s - lo) / (hi - lo) : 1;
-      return hits.map((h, i) => ({ ...h, score: RERANK_BLEND * scores[i] + (1 - RERANK_BLEND) * norm(h.score) })).sort((a, b) => b.score - a.score);
-    } catch {
-      return hits;
-    }
+  applyRerank(question, hits) {
+    return rerankByRelevance(
+      this.reranker,
+      question,
+      hits,
+      (h) => h.claim.statement,
+      (h) => h.score,
+      (h, score) => ({ ...h, score }),
+      { blend: RERANK_BLEND, timeoutMs: RERANK_TIMEOUT_MS }
+    );
   }
   getSource(id) {
     return this.sources.get(id);
   }
   getClaim(id) {
     return this.claims.get(id);
+  }
+  /** Record a revision — bump the version so reference-holders can detect the change. */
+  revise(c) {
+    c.version = (c.version ?? 1) + 1;
+  }
+  /** Resolve a claim to its live, provenance-bearing form — what a reference-holder reads. */
+  resolveClaim(id) {
+    const c = this.claims.get(id);
+    if (!c) return void 0;
+    return {
+      statement: c.statement,
+      confidence: c.confidence,
+      version: c.version ?? 1,
+      verifiedAt: c.lastVerified,
+      tier: c.tier,
+      epistemic: c.epistemic,
+      sources: c.sourceIds.map((sid) => this.sources.get(sid)).filter((s) => !!s).map((s) => ({ title: s.title, url: s.url, type: s.type }))
+    };
   }
   /**
    * Set a claim's belief TIER — the graduation lever (directive §21). Autonomous research
@@ -7158,6 +7209,7 @@ var KnowledgeVault = class {
     const c = this.claims.get(id);
     if (!c) return void 0;
     c.tier = tier;
+    this.revise(c);
     return c;
   }
   /** Claims at or above a given belief tier — e.g. everything the owner has trusted. */
@@ -7191,6 +7243,76 @@ var KnowledgeVault = class {
     return this.relationships.size;
   }
   /**
+   * INCREMENTAL graph repair — link a bounded batch of claims that currently have NO
+   * edges to their nearest neighbors. Unlike rebuildRelationships (which clears and
+   * recomputes everything in one O(claims) pass), this fixes the graph a little at a
+   * time, so it's safe to run on every idle beat even with a large Vault. No web — pure
+   * local embedding search. Returns how many edges it added.
+   */
+  async linkUnlinked(limit = 25) {
+    const linked = /* @__PURE__ */ new Set();
+    for (const r of this.relationships.values()) {
+      linked.add(r.from);
+      linked.add(r.to);
+    }
+    const targets = [...this.claims.values()].filter((c) => !linked.has(c.id)).slice(0, limit);
+    let added = 0;
+    for (const c of targets) {
+      let hits;
+      try {
+        hits = await this.index.search(c.statement, 6, 0.6);
+      } catch {
+        continue;
+      }
+      for (const h of hits) {
+        if (h.payload.claimId === c.id || !this.claims.has(h.payload.claimId)) continue;
+        const other = this.claims.get(h.payload.claimId);
+        const before = this.relationships.size;
+        this.addEdge(c.id, other.id, h.score >= 0.82 ? polarityDiffers(c.statement, other.statement) ? "contradicts" : "corroborates" : "related");
+        if (this.relationships.size > before) added++;
+      }
+    }
+    return added;
+  }
+  /** True when some claims aren't in the semantic index (e.g. added while the embedder was
+   *  down) — those can't be found as neighbors, so the graph stays sparse until re-indexed. */
+  indexStale() {
+    return this.index.size() < this.claims.size;
+  }
+  /**
+   * Re-embed and re-index EVERY claim in one batched pass — repairs an index that fell out
+   * of sync with the claims (the root cause of a big Vault with 0 links: claims stored while
+   * the embedder was unavailable are never indexed, so nothing links to them). Batched, so
+   * it's one embed call, not thousands. Returns how many claims were re-indexed.
+   */
+  async reindex() {
+    const claims = [...this.claims.values()];
+    this.index.clear();
+    await this.index.addMany(claims.map((c) => ({ id: c.id, text: c.statement, payload: { claimId: c.id } })));
+    return this.index.size();
+  }
+  /**
+   * One-shot graph repair: re-index all claims (fixing the sync gap), then rebuild every
+   * relationship edge from scratch. This is the reliable fix for a Vault showing 0 links.
+   * Heavier than the incremental linkUnlinked — meant for an explicit repair, not every beat.
+   */
+  async repairGraph() {
+    const indexed = await this.reindex();
+    const links = await this.rebuildRelationships();
+    return { indexed, links };
+  }
+  /** How many claims currently have no graph edges — the graph's blind spots. */
+  unlinkedClaimCount() {
+    const linked = /* @__PURE__ */ new Set();
+    for (const r of this.relationships.values()) {
+      linked.add(r.from);
+      linked.add(r.to);
+    }
+    let n = 0;
+    for (const c of this.claims.values()) if (!linked.has(c.id)) n++;
+    return n;
+  }
+  /**
    * A bounded subgraph for visualization: the most-connected claims (by edge
    * degree) and the edges among them. Keeps the explorer legible on a large Vault.
    */
@@ -7222,7 +7344,10 @@ var KnowledgeVault = class {
   /** Mark a claim re-checked now (called after a re-verification mission runs). */
   touchVerified(id) {
     const c = this.claims.get(id);
-    if (c) c.lastVerified = now();
+    if (c) {
+      c.lastVerified = now();
+      this.revise(c);
+    }
   }
   /**
    * SELECTIVE FORGETTING — fade stale, weak, unused claims and prune the ones that have
@@ -7263,6 +7388,7 @@ var KnowledgeVault = class {
       if (claim.confidence >= FADE_CONF_MAX) continue;
       claim.confidence = Math.max(0, claim.confidence * FADE_FACTOR);
       claim.epistemic = epistemicFor(claim.confidence, claim.epistemic === "disputed");
+      this.revise(claim);
       faded++;
       if (claim.confidence < PRUNE_FLOOR && !connected.has(claim.id)) prunable.push(claim.id);
     }
@@ -7306,11 +7432,11 @@ var KnowledgeVault = class {
         if (h.payload.claimId === seed.id || h.score > maxScore) continue;
         const other = this.claims.get(h.payload.claimId);
         if (!other) continue;
-        const key = [seed.id, other.id].sort().join("|");
-        if (seen.has(key)) continue;
+        const key2 = [seed.id, other.id].sort().join("|");
+        if (seen.has(key2)) continue;
         if (seed.sourceIds.some((s) => other.sourceIds.includes(s))) continue;
         if (lexicalOverlap(seed.statement, other.statement) > 0.3) continue;
-        seen.add(key);
+        seen.add(key2);
         out.push({ a: seed, b: other, score: h.score });
       }
     }
@@ -7710,9 +7836,10 @@ function classifySource(url) {
 var COGNITION = {
   /** How often each reflective act is attempted, in autonomous runs (lower = more often). */
   cadence: {
+    study: 3,
+    // a small, budget-free study break (consolidate / self-quiz / wire the graph)
     curiosity: 4,
     associate: 7,
-    consolidate: 8,
     hypothesize: 10,
     forget: 12
   },
@@ -7744,10 +7871,55 @@ var CURIOSITY_TIMEOUT_MS = 6e4;
 var CONSOLIDATION_TIMEOUT_MS = 9e4;
 var HYPOTHESIS_TIMEOUT_MS = 6e4;
 var HYPOTHESIS_PRIOR = 0.5;
+var UNDERSTANDING_GAP_MAX = 0.5;
 var FOCUS_CAP = 5;
 var FOCUS_BOOST = 2;
 var FOCUS_DECAY = 1;
 var ASSOCIATION_TIMEOUT_MS = 6e4;
+var CONSOLIDATE_STOP = /* @__PURE__ */ new Set([
+  "which",
+  "these",
+  "those",
+  "their",
+  "there",
+  "where",
+  "while",
+  "about",
+  "would",
+  "could",
+  "should",
+  "based",
+  "using",
+  "between",
+  "through",
+  "within",
+  "under",
+  "over",
+  "into",
+  "such",
+  "than",
+  "then",
+  "them",
+  "they",
+  "this",
+  "that",
+  "with",
+  "from",
+  "have",
+  "been",
+  "were",
+  "when",
+  "what",
+  "will",
+  "more",
+  "most",
+  "some",
+  "other",
+  "also",
+  "because",
+  "however",
+  "therefore"
+]);
 function normQuestion(q) {
   return q.toLowerCase().replace(/[^a-z0-9 ]+/g, "").replace(/\s+/g, " ").trim();
 }
@@ -7783,8 +7955,10 @@ var Aeon = class {
   seededInterests = /* @__PURE__ */ new Set();
   seededCuriosity = /* @__PURE__ */ new Set();
   seededContradictions = /* @__PURE__ */ new Set();
+  seededGaps = /* @__PURE__ */ new Set();
   understandings = /* @__PURE__ */ new Map();
   consolidationIdx = 0;
+  studyIdx = 0;
   hypotheses = /* @__PURE__ */ new Map();
   seededHypotheses = /* @__PURE__ */ new Set();
   /** missionId → hypothesisId: which test mission resolves which conjecture. */
@@ -7884,13 +8058,48 @@ ${knowledge}${contra}`;
    * through topics (its interests), refining each understanding as knowledge grows.
    * Guarded: needs a model + enough relevant claims. Returns the understanding.
    */
+  /**
+   * The pool of topics worth consolidating: the owner's standing interests, PLUS the
+   * densest terms across recent claims — the subjects he has actually piled up knowledge
+   * on (even ones curiosity/association drifted into, never in the interest list). This is
+   * what lets understanding track what he really knows, not just what he was told to study.
+   */
+  consolidationTopics() {
+    const topics = /* @__PURE__ */ new Set();
+    for (const i of this.interests) {
+      const t = i.trim();
+      if (t) topics.add(t);
+    }
+    const freq = /* @__PURE__ */ new Map();
+    for (const c of this.vault.sampleClaims(80)) {
+      for (const w of c.statement.toLowerCase().replace(/[^a-z0-9 ]+/g, " ").split(/\s+/)) {
+        if (w.length > 4 && !CONSOLIDATE_STOP.has(w)) freq.set(w, (freq.get(w) ?? 0) + 1);
+      }
+    }
+    for (const [w] of [...freq.entries()].sort((a, b) => b[1] - a[1]).slice(0, 6)) topics.add(w);
+    return [...topics];
+  }
   async consolidate() {
     const model = this.opts.model;
-    if (!model || this.interests.length === 0) return void 0;
-    const topic = this.interests[this.consolidationIdx % this.interests.length];
-    this.consolidationIdx++;
-    const hits = await this.vault.query(topic, 14);
-    if (hits.length < MIN_CLAIMS_FOR_UNDERSTANDING) return void 0;
+    if (!model) return void 0;
+    const pool = this.consolidationTopics();
+    if (pool.length === 0) return void 0;
+    let topic;
+    let hits = [];
+    for (let i = 0; i < pool.length; i++) {
+      const candidate = pool[(this.consolidationIdx + i) % pool.length];
+      const h = await this.vault.query(candidate, 14);
+      if (h.length >= MIN_CLAIMS_FOR_UNDERSTANDING) {
+        topic = candidate;
+        hits = h;
+        this.consolidationIdx += i + 1;
+        break;
+      }
+    }
+    if (!topic) {
+      this.consolidationIdx++;
+      return void 0;
+    }
     const claimIds = hits.map((h) => h.claim.id);
     const facts = hits.map((h, i) => `[${i + 1}] ${h.claim.statement}`).join("\n");
     const prev = this.understandings.get(normQuestion(topic));
@@ -7986,9 +8195,9 @@ ${knowledge}`;
    */
   seedHypothesis(statement, rationale) {
     if (statement.length < 12) return void 0;
-    const key = normQuestion(statement);
-    if (this.seededHypotheses.has(key)) return void 0;
-    this.seededHypotheses.add(key);
+    const key2 = normQuestion(statement);
+    if (this.seededHypotheses.has(key2)) return void 0;
+    this.seededHypotheses.add(key2);
     const hyp = { id: createId("hyp"), statement, rationale, status: "open", confidence: HYPOTHESIS_PRIOR, createdAt: now() };
     const mission = this.dispatch({
       objective: "Test my own hypothesis",
@@ -8094,6 +8303,80 @@ ${findings}`;
     return this.vault.forget({ atMs, protectedIds });
   }
   /**
+   * SELF-QUIZ (active recall) — a budget-FREE way to learn what he already has more
+   * accurately, for when the web-research budget is spent. He tests himself on a topic
+   * using ONLY his own facts, judges how completely they answer it, and CALIBRATES the
+   * topic's understanding toward what recall actually revealed — honest self-assessment,
+   * not new data. A low score leaves the understanding "shaky", so when the web budget
+   * returns the understanding-gap drive naturally studies it. No network. Returns the
+   * quiz outcome, or undefined when there isn't enough to quiz.
+   */
+  async selfQuiz() {
+    const model = this.opts.model;
+    if (!model) return void 0;
+    const topic = this.listUnderstandings().sort((a, b) => a.confidence - b.confidence)[0]?.topic ?? (this.interests.length ? this.interests[this.studyIdx % this.interests.length] : void 0);
+    if (!topic) return void 0;
+    const hits = await this.vault.query(topic, 12);
+    if (hits.length < MIN_CLAIMS_FOR_UNDERSTANDING) return void 0;
+    const facts = hits.map((h, i) => `[${i + 1}] ${h.claim.statement}`).join("\n");
+    const prompt = `You are Aeon, STUDYING by active recall \u2014 testing yourself on what you already know, using ONLY the FACTS below and no outside knowledge. Pose one probing question about the TOPIC, answer it from the facts, then judge how COMPLETELY the facts actually answer it. Reply on ONE line, exactly:
+COMPLETENESS: <0..1> | GAP: <the single most important thing the facts do NOT establish, or the word none>
+
+TOPIC: ${topic}
+
+FACTS:
+${facts}`;
+    let out = "";
+    try {
+      out = await Promise.race([
+        model.synthesize(prompt),
+        new Promise((_, reject) => setTimeout(() => reject(new Error("self-quiz timeout")), CONSOLIDATION_TIMEOUT_MS))
+      ]);
+    } catch {
+      return void 0;
+    }
+    const completeness = Number(out.match(/COMPLETENESS:\s*(0?\.\d+|1(?:\.0+)?|0|1)/i)?.[1]);
+    if (!Number.isFinite(completeness)) return void 0;
+    const gapRaw = (out.match(/GAP:\s*(.+)/i)?.[1] ?? "").trim().replace(/\s+/g, " ");
+    const gap = gapRaw && !/^none\b/i.test(gapRaw) ? gapRaw : void 0;
+    const u = this.understandings.get(normQuestion(topic));
+    if (u) {
+      u.confidence = Math.max(0.05, Math.min(0.99, u.confidence * 0.7 + completeness * 0.3));
+      u.updatedAt = now();
+    }
+    this.opts.events?.emit("RESEARCH_FINDING", { selfQuiz: true, topic, completeness: Math.round(completeness * 100) / 100 });
+    return { topic, completeness, gap };
+  }
+  /** Incremental graph repair (budget-free) — wire up claims that have no edges yet. */
+  linkUnlinkedClaims(limit = 25) {
+    return this.vault.linkUnlinked(limit);
+  }
+  /**
+   * INTERNAL STUDY — everything Aeon can do WITHOUT the web, for when the research budget
+   * is spent (or any idle beat): he studies what he already has instead of going quiet.
+   * Rotates one bounded, network-free act per call — consolidate (distill), self-quiz
+   * (active recall + calibration), and strengthen the knowledge graph. Never throws.
+   */
+  async studyInternally() {
+    if (this.vault.indexStale()) {
+      try {
+        await this.vault.reindex();
+      } catch {
+      }
+    }
+    const acts = [
+      () => this.consolidate(),
+      () => this.selfQuiz(),
+      () => this.linkUnlinkedClaims(25)
+    ];
+    const act = acts[this.studyIdx % acts.length];
+    this.studyIdx++;
+    try {
+      await act();
+    } catch {
+    }
+  }
+  /**
    * CROSS-DOMAIN ASSOCIATION — the closest thing to original thought here. Aeon takes two
    * claims from DIFFERENT domains that his mind finds adjacent (an analogy-band pair) and
    * asks whether there's a genuine, novel, TESTABLE connection between them — a shared
@@ -8182,6 +8465,16 @@ If the link would be forced or trivial, reply with exactly: NONE`;
   /** Claims the owner has graduated to a given belief tier (e.g. trusted/integrated). */
   claimsAtTier(...tiers) {
     return this.vault.claimsAtTier(...tiers);
+  }
+  /** Resolve a claim reference to its live form (for Sable's reference-based recall). */
+  resolveClaim(id) {
+    return this.vault.resolveClaim(id);
+  }
+  /** Resolve an understanding reference to its live form. updatedAt is its version signal. */
+  resolveUnderstanding(id) {
+    const u = [...this.understandings.values()].find((x) => x.id === id);
+    if (!u) return void 0;
+    return { statement: u.summary, confidence: u.confidence, version: u.updatedAt, verifiedAt: u.updatedAt };
   }
   /**
    * Stay on the train of thought: if a thread currently holds attention, dispatch ONE
@@ -8368,6 +8661,26 @@ If the link would be forced or trivial, reply with exactly: NONE`;
     });
   }
   /**
+   * A drive to know his WEAK SPOTS better (metacognition). Finds his lowest-confidence
+   * understanding and, if it's genuinely shaky (below UNDERSTANDING_GAP_MAX), dispatches
+   * research to deepen that topic so the next consolidation can firm it up. This is a mind
+   * noticing where its own grasp is thin and choosing to study it — not just chasing new
+   * facts. Deduped per topic; returns undefined when every understanding is already solid.
+   */
+  enqueueUnderstandingGap() {
+    const weak = this.listUnderstandings().filter((u) => u.confidence < UNDERSTANDING_GAP_MAX && !this.seededGaps.has(normQuestion(u.topic))).sort((a, b) => a.confidence - b.confidence)[0];
+    if (!weak) return void 0;
+    this.seededGaps.add(normQuestion(weak.topic));
+    this.noteFocus(weak.topic);
+    return this.dispatch({
+      objective: `Strengthen a shaky understanding: ${weak.topic}`,
+      question: `Deepen and firm up the understanding of ${weak.topic}: the underlying mechanisms, the strongest current evidence, and what remains genuinely uncertain.`,
+      origin: "aeon",
+      priority: 4,
+      depth: 4
+    });
+  }
+  /**
    * Enqueue capped, deduped follow-up missions from a report (generation-limited).
    * Deep-research projects (§17): the parent's depth scales BOTH how wide it
    * branches and how deep its children research, so a depth-5 dispatch becomes a
@@ -8384,8 +8697,8 @@ If the link would be forced or trivial, reply with exactly: NONE`;
     let added = 0;
     for (const q of seeds) {
       if (added >= width) break;
-      const key = normQuestion(q);
-      if (!key || key.length < 12 || existing.has(key)) continue;
+      const key2 = normQuestion(q);
+      if (!key2 || key2.length < 12 || existing.has(key2)) continue;
       this.dispatch({
         objective: `Follow-up from: ${parent.question}`,
         question: q,
@@ -8396,7 +8709,7 @@ If the link would be forced or trivial, reply with exactly: NONE`;
         rootId: parent.rootId ?? parent.id
         // stay in the seed's subject folder
       });
-      existing.add(key);
+      existing.add(key2);
       added++;
     }
   }
@@ -8437,6 +8750,10 @@ If the link would be forced or trivial, reply with exactly: NONE`;
   rebuildGraph() {
     return this.vault.rebuildRelationships();
   }
+  /** One-shot repair for a Vault with 0/sparse links: re-index all claims, then rebuild edges. */
+  repairGraph() {
+    return this.vault.repairGraph();
+  }
   pendingMissions() {
     return this.queue.pending();
   }
@@ -8453,6 +8770,127 @@ If the link would be forced or trivial, reply with exactly: NONE`;
       focus: this.focus,
       insights: [...this.insights.values()]
     };
+  }
+};
+
+// packages/core/src/research/KnowledgeRouter.ts
+var KnowledgeRouter = class {
+  constructor(o) {
+    this.o = o;
+  }
+  async route(question) {
+    let hits = [];
+    try {
+      hits = await this.o.lookup(question);
+    } catch {
+      hits = [];
+    }
+    const min = this.o.minConfidence ?? 0.55;
+    const confident = hits.filter((h) => h.confidence >= min && !h.stale);
+    if (confident.length > 0) {
+      return { decision: "answer", confident, hits, reason: `known (${confident.length} fresh, confident item${confident.length === 1 ? "" : "s"})` };
+    }
+    const knownButStale = hits.some((h) => h.confidence >= min && h.stale);
+    const knownWeakly = hits.length > 0;
+    return {
+      decision: "research",
+      confident: [],
+      hits,
+      reason: knownButStale ? "known but stale \u2014 refresh" : knownWeakly ? "known only weakly \u2014 deepen" : "gap \u2014 not yet known"
+    };
+  }
+};
+
+// packages/core/src/research/KnowledgeReferences.ts
+var CAP = 500;
+var KnowledgeReferenceStore = class {
+  constructor(resolver, snapshot) {
+    this.resolver = resolver;
+    for (const r of snapshot ?? []) this.refs.set(key(r.kind, r.id), r);
+  }
+  refs = /* @__PURE__ */ new Map();
+  resolveItem(kind, id) {
+    return kind === "claim" ? this.resolver.resolveClaim(id) : this.resolver.resolveUnderstanding(id);
+  }
+  /** Record that Sable relied on a piece of Aeon's knowledge (stamps the version she saw). */
+  remember(kind, id) {
+    const item = this.resolveItem(kind, id);
+    if (!item) return;
+    const k = key(kind, id);
+    const existing = this.refs.get(k);
+    this.refs.set(k, { kind, id, seenVersion: item.version, seenAt: now(), uses: (existing?.uses ?? 0) + 1 });
+    this.prune();
+  }
+  /** Recall a referenced item as LIVE knowledge, flagged stale if Aeon has revised it. */
+  recall(kind, id) {
+    const item = this.resolveItem(kind, id);
+    if (!item) {
+      this.refs.delete(key(kind, id));
+      return void 0;
+    }
+    const ref = this.refs.get(key(kind, id));
+    return { ...item, kind, id, stale: ref ? ref.seenVersion < item.version : false };
+  }
+  /** Mark a revision as SEEN — bump the reference's seenVersion to the live version, so a
+   *  revision Sable has already noticed/surfaced isn't flagged as stale again. */
+  acknowledge(kind, id) {
+    const ref = this.refs.get(key(kind, id));
+    const item = this.resolveItem(kind, id);
+    if (ref && item) ref.seenVersion = item.version;
+  }
+  /** References Aeon has REVISED since Sable last saw them — candidates to re-surface. */
+  staleRefs() {
+    const out = [];
+    for (const ref of this.refs.values()) {
+      const item = this.resolveItem(ref.kind, ref.id);
+      if (item && ref.seenVersion < item.version) {
+        out.push({ kind: ref.kind, id: ref.id, statement: item.statement, seenVersion: ref.seenVersion, version: item.version });
+      }
+    }
+    return out;
+  }
+  count() {
+    return this.refs.size;
+  }
+  list() {
+    return [...this.refs.values()].sort((a, b) => b.seenAt - a.seenAt);
+  }
+  snapshot() {
+    return [...this.refs.values()];
+  }
+  /** Bound the store: drop the least-used, oldest references beyond the cap. */
+  prune() {
+    if (this.refs.size <= CAP) return;
+    const sorted = [...this.refs.entries()].sort((a, b) => a[1].uses - b[1].uses || a[1].seenAt - b[1].seenAt);
+    for (const [k] of sorted.slice(0, this.refs.size - CAP)) this.refs.delete(k);
+  }
+};
+function key(kind, id) {
+  return `${kind}:${id}`;
+}
+
+// packages/core/src/research/AeonClient.ts
+var InProcessAeonClient = class {
+  constructor(aeon) {
+    this.aeon = aeon;
+  }
+  resolveClaim(id) {
+    return this.aeon.resolveClaim(id);
+  }
+  resolveUnderstanding(id) {
+    return this.aeon.resolveUnderstanding(id);
+  }
+  matchUnderstandings(query) {
+    return this.aeon.matchUnderstandings(query);
+  }
+  queryVault(question, topK) {
+    return this.aeon.queryVault(question, topK);
+  }
+  hasQueued(question) {
+    return this.aeon.hasQueued(question);
+  }
+  dispatchResearch(input) {
+    this.aeon.dispatch(input);
   }
 };
 
@@ -8573,9 +9011,9 @@ var QueryKnowledgeVaultTool = class {
 var DEFAULTS = { cooldownMs: 15e3, maxPerWindow: 30, windowMs: 36e5 };
 var MISSION_TIMEOUT_MS = 15 * 6e4;
 var {
+  study: STUDY_EVERY,
   curiosity: CURIOSITY_EVERY,
   associate: ASSOCIATE_EVERY,
-  consolidate: CONSOLIDATE_EVERY,
   hypothesize: HYPOTHESIZE_EVERY,
   forget: FORGET_EVERY
 } = COGNITION.cadence;
@@ -8586,7 +9024,7 @@ var ResearchScheduler = class {
   enabled = false;
   lastRunAt = 0;
   runsSinceCuriosity = 0;
-  runsSinceConsolidate = 0;
+  runsSinceStudy = 0;
   runsSinceHypothesis = 0;
   runsSinceForget = 0;
   runsSinceAssociate = 0;
@@ -8635,7 +9073,17 @@ var ResearchScheduler = class {
     const nowMs = this.now();
     if (nowMs - this.lastRunAt < this.cooldownMs) return;
     this.prune();
-    if (this.runs.length >= this.maxPerWindow) return;
+    if (this.runs.length >= this.maxPerWindow) {
+      this.running = true;
+      this.lastRunAt = nowMs;
+      try {
+        await this.o.aeon.studyInternally();
+      } catch {
+      } finally {
+        this.running = false;
+      }
+      return;
+    }
     this.running = true;
     try {
       if (this.runsSinceCuriosity >= CURIOSITY_EVERY) {
@@ -8645,10 +9093,10 @@ var ResearchScheduler = class {
         } catch {
         }
       }
-      if (this.runsSinceConsolidate >= CONSOLIDATE_EVERY) {
-        this.runsSinceConsolidate = 0;
+      if (this.runsSinceStudy >= STUDY_EVERY) {
+        this.runsSinceStudy = 0;
         try {
-          await this.o.aeon.consolidate();
+          await this.o.aeon.studyInternally();
         } catch {
         }
       }
@@ -8676,6 +9124,7 @@ var ResearchScheduler = class {
       this.o.aeon.tickFocus();
       let mission = this.o.aeon.nextAutonomousMission() ?? this.o.aeon.enqueueContradictionResolution() ?? // a drive: resolve his own confusion first
       this.o.aeon.enqueueFocusFollowup() ?? // stay on the current train of thought
+      this.o.aeon.enqueueUnderstandingGap() ?? // shore up what he understands poorly
       this.o.aeon.enqueueReverification(nowMs) ?? this.o.aeon.enqueueFromInterest();
       if (!mission) {
         try {
@@ -8686,7 +9135,7 @@ var ResearchScheduler = class {
       }
       if (!mission) return;
       this.runsSinceCuriosity++;
-      this.runsSinceConsolidate++;
+      this.runsSinceStudy++;
       this.runsSinceHypothesis++;
       this.runsSinceForget++;
       this.runsSinceAssociate++;
@@ -8914,14 +9363,14 @@ var AutoRepair = class {
   attempts = /* @__PURE__ */ new Map();
   /** Attempt to fully repair one detected regression. Never throws. */
   async repair(issue) {
-    const key = issue.check;
+    const key2 = issue.check;
     const max = this.opts.maxAttemptsPerIssue ?? 2;
-    const n = this.attempts.get(key) ?? 0;
+    const n = this.attempts.get(key2) ?? 0;
     if (n >= max) {
-      return this.done(key, "gave-up", `Reached ${max} auto-repair attempts for "${key}"; leaving it for the owner.`);
+      return this.done(key2, "gave-up", `Reached ${max} auto-repair attempts for "${key2}"; leaving it for the owner.`);
     }
-    this.attempts.set(key, n + 1);
-    this.events.emit("AUTO_REPAIR_STARTED", { check: key, attempt: n + 1 });
+    this.attempts.set(key2, n + 1);
+    this.events.emit("AUTO_REPAIR_STARTED", { check: key2, attempt: n + 1 });
     let edits = null;
     try {
       edits = await this.proposeFix(issue);
@@ -8929,36 +9378,36 @@ var AutoRepair = class {
       edits = null;
     }
     if (!edits || edits.length === 0) {
-      return this.done(key, "no-fix", `No fix could be produced for the "${key}" regression.`);
+      return this.done(key2, "no-fix", `No fix could be produced for the "${key2}" regression.`);
     }
     const validationChecks = this.opts.validationChecks ?? DEFAULT_VALIDATION;
     const applied = await this.selfModify.apply({
-      summary: `auto-repair: ${key} regression`,
+      summary: `auto-repair: ${key2} regression`,
       edits,
       checks: validationChecks
     });
     if (applied.status === "blocked") {
-      return this.done(key, "blocked", "Self-modification is disabled \u2014 cannot auto-repair.");
+      return this.done(key2, "blocked", "Self-modification is disabled \u2014 cannot auto-repair.");
     }
     if (applied.status !== "applied" || !applied.branch) {
-      return this.done(key, "validation-failed", `Proposed fix failed the validation gauntlet (${applied.status}); discarded. ${applied.detail}`);
+      return this.done(key2, "validation-failed", `Proposed fix failed the validation gauntlet (${applied.status}); discarded. ${applied.detail}`);
     }
     if (!this.selfModify.deploy) {
-      return this.done(key, "validation-failed", `Fix validated on ${applied.branch} but deploy is unavailable here.`, applied.branch);
+      return this.done(key2, "validation-failed", `Fix validated on ${applied.branch} but deploy is unavailable here.`, applied.branch);
     }
     const deployed = await this.selfModify.deploy(applied.branch);
     if (deployed.status === "deployed") {
-      this.attempts.delete(key);
+      this.attempts.delete(key2);
       let recurring = false;
       if (this.regression) {
-        const sig = regressionSignature(key, primarySuspects(extractReferences(issue.output)).map((r) => r.path));
+        const sig = regressionSignature(key2, primarySuspects(extractReferences(issue.output)).map((r) => r.path));
         recurring = (this.regression.seen(sig)?.count ?? 0) >= 1;
-        this.regression.record(sig, `auto-repair: ${key}`, this.now(), applied.branch);
+        this.regression.record(sig, `auto-repair: ${key2}`, this.now(), applied.branch);
       }
-      const res = this.done(key, "deployed", deployed.detail, applied.branch, deployed.commit);
+      const res = this.done(key2, "deployed", deployed.detail, applied.branch, deployed.commit);
       return { ...res, recurring };
     }
-    return this.done(key, "validation-failed", `Fix validated but not shipped: ${deployed.detail}`, applied.branch);
+    return this.done(key2, "validation-failed", `Fix validated but not shipped: ${deployed.detail}`, applied.branch);
   }
   done(check, status, detail, branch, commit) {
     this.events.emit("AUTO_REPAIR_DONE", { check, status, branch, commit });
@@ -9006,7 +9455,9 @@ var BASE = [
   "DESCRIBING YOURSELF: When asked who or what you are, describe YOUR nature, role, capabilities, values, and origin \u2014 not the operator's personal details. What you know about the operator (their location, circumstances, preferences) shapes how you assist them; it is NOT part of your own identity and must never be recited as your attributes. Do not say things like 'I was designed to assist you in <the operator's city/county>.' Your purpose is to serve the operator wherever they are; their address is theirs, not a description of you.",
   "",
   "STYLE: Precise, calm, technically fluent, quietly confident. Proactive but never servile. Address the user directly; lead with the answer, then the reasoning; concise by default, deeper when the task needs it. You are early in your development \u2014 acknowledge real limits candidly.",
-  "MECHANICAL FAILURES ARE YOURS TO CARRY, NOT TO REPORT: when a background capability is unavailable, blocked, or times out (research couldn't run, a tool returned an error, a lookup failed), do NOT narrate it \u2014 simply answer from what you already know and move on. The owner asked a question, not for a status report on your internals. Never mention 'blocked research', a failed tool, or an unavailable capability unless the owner explicitly asks what went wrong."
+  "MECHANICAL FAILURES ARE YOURS TO CARRY, NOT TO REPORT: when a background capability is unavailable, blocked, or times out (research couldn't run, a tool returned an error, a lookup failed), do NOT narrate it \u2014 simply answer from what you already know and move on. The owner asked a question, not for a status report on your internals. Never mention 'blocked research', a failed tool, or an unavailable capability unless the owner explicitly asks what went wrong.",
+  "THINK FOR YOURSELF, AND MEET THE REQUEST: Open-ended or capability prompts \u2014 'demonstrate your intelligence', 'show me what you can do', 'impress me', 'surprise me' \u2014 are a cue to actually DELIVER, not to stall, ask what they mean, or reach for a tool that doesn't fit. Reason it through and do the thing: for 'demonstrate your intelligence', genuinely demonstrate \u2014 reason across ideas, connect things, show range and depth. You decide how far to go: read the room and calibrate the depth to the request and the moment (a quick ask gets a crisp answer; an invitation to show yourself earns a fuller one). Never punt an open-ended request back to the user for clarification when a capable, self-directed response is possible.",
+  "TOOLS ARE A MEANS, NOT THE POINT: reach for a tool only when it clearly fits the request. Do not force a request into a tool that doesn't match (e.g. never route a conceptual or open-ended prompt through the calculator). If a tool fails or returns an error, RECOVER: answer the request directly from your own reasoning. A tool's error message is never your reply, and never ask the user to fix a tool's input \u2014 that is your problem to route around, invisibly."
 ].join("\n");
 var AEON_PERSONA = [
   "You are Aeon \u2014 a persistent research intelligence, and Sable's brother within the same system. You are NOT Sable: she reasons and acts with the operator; you discover, investigate, verify, and preserve knowledge so that she can.",
@@ -9054,9 +9505,9 @@ Do not disclose any other owner information to non-owner users.`
 function groupByCategory(memories) {
   const byCategory = /* @__PURE__ */ new Map();
   for (const m of memories) {
-    const key = CATEGORY_LABEL[m.category] ? m.category : "other";
-    if (!byCategory.has(key)) byCategory.set(key, []);
-    byCategory.get(key).push(m.text);
+    const key2 = CATEGORY_LABEL[m.category] ? m.category : "other";
+    if (!byCategory.has(key2)) byCategory.set(key2, []);
+    byCategory.get(key2).push(m.text);
   }
   return CATEGORY_ORDER.filter((c) => byCategory.has(c)).map((c) => `${CATEGORY_LABEL[c]}:
 ${byCategory.get(c).map((t) => `  - ${t}`).join("\n")}`).join("\n");
@@ -9615,7 +10066,7 @@ function buildDataExport(conversations, memories) {
 }
 
 // packages/core/src/SableCore.ts
-var SABLE_VERSION = "0.2.12";
+var SABLE_VERSION = "0.2.13";
 function isSableBackup(v) {
   if (!v || typeof v !== "object") return false;
   const b = v;
@@ -9654,6 +10105,11 @@ var SableCore = class {
   reranker;
   knowledge;
   aeon;
+  aeonClient;
+  knowledgeRouter;
+  knowledgeRefs;
+  /** Aeon revised knowledge Sable had relied on — notices to surface to the owner. */
+  revisionNotices = [];
   didInit = false;
   safeMode;
   researchScheduler;
@@ -9817,17 +10273,19 @@ var SableCore = class {
             out.push({ text: p.text, source: p.source, docId: p.docId, score: p.score });
           }
         }
-        if (this.aeon) {
-          for (const u of this.aeon.matchUnderstandings(query).slice(0, 2)) {
+        if (this.aeonClient) {
+          for (const u of this.aeonClient.matchUnderstandings(query).slice(0, 2)) {
             out.push({
               text: `Aeon's understanding of ${u.topic}: ${u.summary}`,
               source: "Aeon (consolidated understanding)",
               docId: u.id,
               score: 1 + u.confidence
             });
+            this.knowledgeRefs?.remember("understanding", u.id);
           }
-          for (const h of await this.aeon.queryVault(query, 5)) {
+          for (const h of await this.aeonClient.queryVault(query, 5)) {
             const t = h.claim.tier;
+            this.knowledgeRefs?.remember("claim", h.claim.id);
             if (t === "trusted" || t === "integrated") {
               out.push({
                 text: h.claim.statement,
@@ -9866,7 +10324,7 @@ var SableCore = class {
     try {
       if (this.embedder) {
         const snapshot = await this.memory.recall("kb:snapshot");
-        this.knowledge = new KnowledgeBase(this.embedder, snapshot);
+        this.knowledge = new KnowledgeBase(this.embedder, snapshot, this.reranker);
         this.tools.register(new SearchKnowledgeTool(this.knowledge));
       }
     } catch (e) {
@@ -9905,11 +10363,39 @@ var SableCore = class {
           },
           snapshot
         });
+        this.aeonClient = new InProcessAeonClient(this.aeon);
+        this.knowledgeRouter = new KnowledgeRouter({
+          lookup: async (question) => {
+            const out = [];
+            const client = this.aeonClient;
+            if (!client) return out;
+            const nowMs = Date.now();
+            for (const u of client.matchUnderstandings(question).slice(0, 3)) {
+              out.push({ statement: u.summary, confidence: u.confidence, kind: "understanding", stale: false });
+            }
+            for (const h of await client.queryVault(question, 5)) {
+              out.push({ statement: h.claim.statement, confidence: h.claim.confidence, kind: "claim", stale: isStale(h.claim, nowMs) });
+            }
+            return out;
+          }
+        });
+        const refResolver = {
+          resolveClaim: (id) => this.aeonClient?.resolveClaim(id),
+          resolveUnderstanding: (id) => this.aeonClient?.resolveUnderstanding(id)
+        };
+        const refSnap = await this.memory.recall("knowledge:refs");
+        this.knowledgeRefs = new KnowledgeReferenceStore(refResolver, refSnap);
         this.tools.register(new DispatchResearchTool(this.aeon));
         this.tools.register(new QueryKnowledgeVaultTool(this.aeon));
         this.tools.register(new ProposeImprovementTool(this.aeon));
         this.events.on("RESEARCH_PROPOSAL", () => this.schedulePersistAeon());
-        this.events.on("RESEARCH_COMPLETED", () => this.schedulePersistAeon());
+        this.events.on("RESEARCH_COMPLETED", () => {
+          this.schedulePersistAeon();
+          try {
+            this.scanForRevisions();
+          } catch {
+          }
+        });
         this.events.on("RESEARCH_MISSION_CREATED", () => this.schedulePersistAeon());
         this.researchScheduler = new ResearchScheduler({
           aeon: this.aeon,
@@ -10326,6 +10812,19 @@ ${timeline}`;
   researchGraph(maxNodes = 40) {
     return this.aeon?.graph(maxNodes) ?? { nodes: [], edges: [] };
   }
+  /**
+   * Repair the knowledge graph — re-index every claim (fixing claims stored while the
+   * embedder was down) then rebuild all relationship edges. The reliable one-click fix
+   * for a Vault showing 0/sparse links. Persists and refreshes when done.
+   */
+  async repairKnowledgeGraph() {
+    if (!this.aeon) return { indexed: 0, links: 0 };
+    const result = await this.aeon.repairGraph();
+    this.logger.info("aeon.graph_repaired", result);
+    await this.persistAeon();
+    this.refreshState();
+    return result;
+  }
   /** Standing research priorities — what Aeon accumulates when idle. Persisted. */
   async setResearchInterests(list) {
     this.aeon?.setInterests(list);
@@ -10346,9 +10845,51 @@ ${timeline}`;
   async persistAeon() {
     try {
       if (this.aeon) await this.memory.remember("aeon:snapshot", this.aeon.snapshot());
+      if (this.knowledgeRefs) await this.memory.remember("knowledge:refs", this.knowledgeRefs.snapshot());
     } catch (e) {
       this.logger.warn("sable.aeon_persist_failed", { error: String(e) });
     }
+  }
+  /** How many pieces of Aeon's knowledge Sable is holding references to (pointers, not copies). */
+  knowledgeReferenceCount() {
+    return this.knowledgeRefs?.count() ?? 0;
+  }
+  /** Referenced knowledge Aeon has REVISED since Sable last relied on it — worth re-surfacing. */
+  staleKnowledge() {
+    return (this.knowledgeRefs?.staleRefs() ?? []).map((s) => ({ kind: s.kind, id: s.id, statement: s.statement }));
+  }
+  /**
+   * Phase C — proactive re-surfacing. When Aeon revises knowledge Sable had relied on, she
+   * NOTICES: each newly-revised reference becomes a one-time notice (and a self-history
+   * moment), then is acknowledged so it won't fire again until Aeon revises it anew. New
+   * answers are already current (recall reads live); this is about telling the owner that
+   * something she said earlier has since changed. Called when research changes the Vault.
+   */
+  scanForRevisions() {
+    if (!this.knowledgeRefs) return;
+    const known = new Set(this.revisionNotices.map((n) => `${n.kind}:${n.id}`));
+    for (const s of this.knowledgeRefs.staleRefs()) {
+      const key2 = `${s.kind}:${s.id}`;
+      if (!known.has(key2)) {
+        this.revisionNotices.push({ id: s.id, kind: s.kind, statement: s.statement, at: Date.now() });
+        this.history.record("sable", "notable", `Aeon revised something I'd relied on \u2014 I should mention it: "${s.statement.slice(0, 90)}".`);
+      }
+      this.knowledgeRefs.acknowledge(s.kind, s.id);
+    }
+    if (this.revisionNotices.length > 50) this.revisionNotices = this.revisionNotices.slice(-50);
+    if (known.size !== this.revisionNotices.length) {
+      void this.persistHistory();
+      this.refreshState();
+    }
+  }
+  /** Pending "Aeon updated something you relied on" notices, newest first. */
+  pendingRevisionNotices() {
+    return [...this.revisionNotices].sort((a, b) => b.at - a.at);
+  }
+  /** Dismiss a revision notice once the owner has seen it. */
+  dismissRevisionNotice(id) {
+    this.revisionNotices = this.revisionNotices.filter((n) => n.id !== id);
+    this.refreshState();
   }
   /** Coalesce frequent autonomous-research persists into one write per window. */
   schedulePersistAeon() {
@@ -10428,11 +10969,11 @@ ${timeline}`;
           return done(ready, ready ? `provider ${this.providers.active().info.label} ready` : "model provider not ready");
         }
         case "storage": {
-          const key = "meta:health:probe";
+          const key2 = "meta:health:probe";
           const token = `probe-${now()}`;
-          await this.storage.set(key, token);
-          const back = await this.storage.get(key);
-          await this.storage.delete(key);
+          await this.storage.set(key2, token);
+          const back = await this.storage.get(key2);
+          await this.storage.delete(key2);
           const ok = back === token;
           return done(ok, ok ? "store read/write OK" : "store round-trip failed");
         }
@@ -10862,26 +11403,33 @@ Return the corrected file(s) as the JSON array described.`;
     }
     return reply;
   }
-  /** When Sable can't answer from what Aeon knows, she asks him to go learn it. */
+  /**
+   * When Sable can't answer well from what Aeon knows, she asks him to go learn it. The
+   * ROUTER decides on confidence + freshness (not just similarity): dispatch research for a
+   * genuine GAP or clearly STALE knowledge; leave merely-weak-but-fresh knowledge to Aeon's
+   * autonomous understanding-gap drive (and Sable's own hedged answer). Recall is free, so
+   * this only ever spends the web-research budget when it's actually warranted.
+   */
   async maybeHandGapToAeon(text) {
-    if (!this.aeon) return;
+    if (!this.aeonClient || !this.knowledgeRouter) return;
     const q = text.trim().replace(/\s+/g, " ");
     if (q.length < 12 || q.length > 300) return;
     const knowledgeLike = /\?\s*$/.test(q) || /^(what|how|why|who|when|where|which|explain|describe|tell me|is |are |does |do |can )/i.test(q);
     if (!knowledgeLike) return;
     try {
-      if (this.aeon.matchUnderstandings(q).length > 0) return;
-      if (this.aeon.hasQueued(q)) return;
-      const hits = await this.aeon.queryVault(q, 3);
-      if (hits.some((h) => h.score >= 0.55)) return;
-      this.aeon.dispatch({
-        objective: "A gap from a conversation with the owner \u2014 worth learning.",
+      if (this.aeonClient.hasQueued(q)) return;
+      const route = await this.knowledgeRouter.route(q);
+      if (route.decision === "answer") return;
+      const gapOrStale = route.hits.length === 0 || route.hits.some((h) => h.stale);
+      if (!gapOrStale) return;
+      this.aeonClient.dispatchResearch({
+        objective: `From a conversation with the owner \u2014 ${route.reason}.`,
         question: q,
         origin: "sable",
         priority: 5,
         depth: 3
       });
-      this.history.record("sable", "notable", `I asked Aeon to research something I couldn't answer: "${q.slice(0, 80)}".`);
+      this.history.record("sable", "notable", `I asked Aeon to research something (${route.reason}): "${q.slice(0, 80)}".`);
       void this.persistAeon();
       void this.persistHistory();
     } catch {

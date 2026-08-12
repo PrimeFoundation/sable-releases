@@ -62,6 +62,12 @@ export interface ModelRequest {
   maxTokens?: number;
   /** Tool specifications the model may call, if the provider supports it. */
   tools?: ToolSpec[];
+  /**
+   * Per-turn model override (e.g. route a complex request to a stronger local model). The
+   * provider honors it only if that model is actually available, else falls back to its
+   * configured model — so routing never breaks a turn.
+   */
+  model?: string;
   metadata?: Record<string, unknown>;
 }
 
