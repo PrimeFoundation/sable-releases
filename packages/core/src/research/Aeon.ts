@@ -424,24 +424,25 @@ export class Aeon {
 
     const statement = (out.match(/HYPOTHESIS:\s*(.+)/i)?.[1] ?? "").trim().replace(/\s+/g, " ");
     const rationale = (out.match(/RATIONALE:\s*(.+)/i)?.[1] ?? "").trim().replace(/\s+/g, " ");
+    return this.seedHypothesis(statement, rationale);
+  }
+
+  /**
+   * Register a falsifiable conjecture and dispatch a mission to test it (seeking evidence
+   * on BOTH sides). Shared by formHypothesis (from what he knows) and findAssociation (a
+   * prediction implied by a cross-domain analogy). Deduped by statement; returns the open
+   * hypothesis, or undefined if the statement is empty or already conjectured.
+   */
+  private seedHypothesis(statement: string, rationale: string): Hypothesis | undefined {
     if (statement.length < 12) return undefined;
     const key = normQuestion(statement);
     if (this.seededHypotheses.has(key)) return undefined; // don't re-conjecture the same thing
     this.seededHypotheses.add(key);
 
-    const hyp: Hypothesis = {
-      id: createId("hyp"),
-      statement,
-      rationale,
-      status: "open",
-      confidence: HYPOTHESIS_PRIOR,
-      createdAt: now(),
-    };
-    // Dispatch a mission that deliberately seeks evidence on BOTH sides.
+    const hyp: Hypothesis = { id: createId("hyp"), statement, rationale, status: "open", confidence: HYPOTHESIS_PRIOR, createdAt: now() };
     const mission = this.dispatch({
       objective: "Test my own hypothesis",
-      question:
-        `Investigate whether this is true, gathering evidence FOR and AGAINST it, and state which the evidence supports: "${statement}".`,
+      question: `Investigate whether this is true, gathering evidence FOR and AGAINST it, and state which the evidence supports: "${statement}".`,
       origin: "aeon",
       priority: 5,
       depth: 4, // depth over speed — a conjecture deserves a thorough test
@@ -570,9 +571,10 @@ export class Aeon {
       "underlying principle that yields genuine insight, not a strained or surface link. Here are two claims " +
       "from DIFFERENT areas of what you know:\n" +
       `A: ${pair.a.statement}\nB: ${pair.b.statement}\n\n` +
-      "If — and ONLY if — there is a real, novel, TESTABLE connection between them, reply as EXACTLY two lines:\n" +
+      "If — and ONLY if — there is a real, novel, TESTABLE connection between them, reply as EXACTLY three lines:\n" +
       "INSIGHT: <one sentence naming the shared principle or analogy>\n" +
       "QUESTION: <one specific question worth researching to test or exploit it>\n" +
+      "PREDICTION: <one falsifiable claim this connection implies that research could confirm or refute, or the word none>\n" +
       "If the link would be forced or trivial, reply with exactly: NONE";
 
     let out = "";
@@ -609,6 +611,12 @@ export class Aeon {
         depth: 4,
       });
       this.opts.events?.emit("RESEARCH_MISSION_CREATED", { missionId: m.id, question, insight: true });
+    }
+    // If the analogy implies a falsifiable PREDICTION, close the loop: it becomes a real
+    // hypothesis he tests — analogy → conjecture → evidence, not just another question.
+    const prediction = (out.match(/PREDICTION:\s*(.+)/i)?.[1] ?? "").trim().replace(/\s+/g, " ");
+    if (prediction && !/^none\b/i.test(prediction)) {
+      this.seedHypothesis(prediction, `Predicted by the cross-domain insight: ${statement}`);
     }
     this.opts.events?.emit("RESEARCH_FINDING", { insight: true, statement });
     return insight;

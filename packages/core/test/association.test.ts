@@ -37,12 +37,16 @@ function fakeNet(): ResearchNet {
     },
   };
 }
-function model(kind: "insight" | "none"): ResearchModel {
+function model(kind: "insight" | "none" | "prediction"): ResearchModel {
   return {
     async synthesize(prompt: string) {
       if (/NON-OBVIOUS connection across domains/i.test(prompt)) {
         if (kind === "none") return "NONE";
-        return "INSIGHT: Both neural networks and ant colonies achieve global order through simple local interactions.\nQUESTION: Can stigmergic coordination improve distributed neural training?";
+        const base =
+          "INSIGHT: Both neural networks and ant colonies achieve global order through simple local interactions.\nQUESTION: Can stigmergic coordination improve distributed neural training?";
+        return kind === "prediction"
+          ? `${base}\nPREDICTION: Adding pheromone-style decay to gradient sharing will speed convergence on sparse-reward tasks.`
+          : `${base}\nPREDICTION: none`;
       }
       return "generic";
     },
@@ -72,6 +76,26 @@ describe("Aeon draws cross-domain associations (the closest thing to original th
     expect(ins?.question.length).toBeGreaterThan(12);
     expect(aeon.listInsights().length).toBe(1);
     expect(aeon.pendingMissions()).toBe(before + 1); // the insight's question becomes a mission
+  });
+
+  it("closes the loop: an analogy's PREDICTION becomes a hypothesis he tests", async () => {
+    const aeon = await aeonWithDomains(model("prediction"));
+    const before = aeon.pendingMissions();
+    const ins = await aeon.findAssociation();
+    expect(ins).toBeDefined();
+    // Both the exploratory question AND the hypothesis-test mission are queued.
+    expect(aeon.pendingMissions()).toBe(before + 2);
+    expect(aeon.listHypotheses()).toHaveLength(1);
+    expect(aeon.listHypotheses()[0]!.statement.toLowerCase()).toContain("pheromone-style decay");
+    expect(aeon.listHypotheses()[0]!.rationale.toLowerCase()).toContain("cross-domain insight");
+  });
+
+  it("no prediction → an insight without a hypothesis (question only)", async () => {
+    const aeon = await aeonWithDomains(model("insight"));
+    const before = aeon.pendingMissions();
+    await aeon.findAssociation();
+    expect(aeon.pendingMissions()).toBe(before + 1); // just the question mission
+    expect(aeon.listHypotheses()).toHaveLength(0);
   });
 
   it("does not draw the same association twice (dedup by pair)", async () => {
