@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { classifyTurn } from "../src/orchestrator/CognitiveRouter.js";
+import { classifyTurn, cognitiveDirective } from "../src/orchestrator/CognitiveRouter.js";
 
 describe("CognitiveRouter — initiative, consequential, complexity, tier", () => {
   it("'demonstrate your intelligence' → initiative + complex + strong tier (deliver, don't ask)", () => {
@@ -54,5 +54,50 @@ describe("CognitiveRouter — initiative, consequential, complexity, tier", () =
     const p = classifyTurn("Send the report to the whole team now.");
     expect(p.consequential).toBe(true);
     expect(p.initiative).toBe(false);
+  });
+
+  it("a diagnostic prompt gets reasoning + adversarial (competing explanations, self-check)", () => {
+    const p = classifyTurn("Diagnose the root cause of this memory leak.");
+    expect(p.complexity).toBe("complex");
+    expect(p.reasoning).toBe(true);
+    expect(p.adversarial).toBe(true);
+  });
+
+  it("a decision ask gets the decision flag (weigh options against the owner's goals)", () => {
+    const p = classifyTurn("Which is better for a small team, REST or GraphQL?");
+    expect(p.decision).toBe(true);
+  });
+
+  it("keeps simple things simple — no reasoning/decision/adversarial on trivial turns", () => {
+    for (const q of ["hi there", "thanks!", "What is 2 + 2?", "should i?"]) {
+      const p = classifyTurn(q);
+      expect(p.reasoning).toBe(false);
+      expect(p.decision).toBe(false);
+      expect(p.adversarial).toBe(false);
+    }
+  });
+});
+
+describe("cognitiveDirective — assembles only the pieces that apply", () => {
+  it("a demonstration → INITIATIVE + REASON (it's complex)", () => {
+    const d = cognitiveDirective(classifyTurn("Demonstrate your intelligence!"))!;
+    expect(d).toContain("[INITIATIVE]");
+    expect(d).toContain("[REASON]");
+  });
+
+  it("a complex decision/diagnosis → REASON + DECIDE + CHALLENGE", () => {
+    const d = cognitiveDirective(classifyTurn("Diagnose the root cause and recommend which fix we should choose."))!;
+    expect(d).toContain("[REASON]");
+    expect(d).toContain("[DECIDE]");
+    expect(d).toContain("[CHALLENGE]");
+  });
+
+  it("a simple turn gets no directive at all", () => {
+    expect(cognitiveDirective(classifyTurn("hi there"))).toBeUndefined();
+  });
+
+  it("a consequential action gets no initiative push", () => {
+    const d = cognitiveDirective(classifyTurn("Delete the old files.")) ?? "";
+    expect(d).not.toContain("[INITIATIVE]");
   });
 });

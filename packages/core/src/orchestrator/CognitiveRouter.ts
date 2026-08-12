@@ -39,6 +39,12 @@ export interface CognitivePlan {
   initiative: boolean;
   /** Acting would be consequential/irreversible/external — authority gating still applies. */
   consequential: boolean;
+  /** Genuinely complex → model the problem before answering (never for simple turns). */
+  reasoning: boolean;
+  /** Asks for a choice/recommendation → weigh options against the owner's goals. */
+  decision: boolean;
+  /** High-stakes conclusion → challenge the leading answer before committing. */
+  adversarial: boolean;
   tier: ModelTier;
   reasons: string[];
 }
@@ -54,6 +60,10 @@ const CONSEQUENTIAL = /\b(delete|remove|erase|wipe|purge|drop|uninstall|format|r
 const COMPLEX_TOPIC = /\b(architect(ure)?|diagnos(e|is|tic)|hypothes[ei]s|trade-?offs?|competing|adversari|prove|derive|optimi[sz]e|refactor|design (a|the|an)|strateg|multi-step|reason through|why (does|is|are|did)|root cause)\b/i;
 const SIMPLE_GREETING = /^\s*(hi|hey|hello|yo|thanks|thank you|ok|okay|cool|nice|got it|sure|yes|no|good (morning|night|evening))\b/i;
 const ARITHMETIC = /^[\s0-9+\-*/%.()x×=?what is,]+$/i;
+// A choice / recommendation is being asked for → weigh options against the owner's goals.
+const DECISION = /\b(should i|should we|which (is|one|of)|what.?s the best|recommend|decide|choose|pros and cons|trade-?offs?|better to|worth it|is it (better|worth)|pick (one|between))\b/i;
+// Diagnosis / causal reasoning → competing explanations, adversarial check.
+const DIAGNOSTIC = /\b(why (is|does|are|did|won.?t|isn.?t|can.?t)|diagnos|root cause|debug|troubleshoot|figure out why|what.?s (wrong|causing|going on)|behaving strangely)\b/i;
 
 function words(text: string): number {
   return text.trim().split(/\s+/).filter(Boolean).length;
@@ -88,9 +98,56 @@ export function classifyTurn(text: string): CognitivePlan {
     reasons.push("moderate-default");
   }
 
+  // Cognitive-depth signals — never applied to SIMPLE turns (keep simple things simple, §3).
+  const isSimple = complexity === "simple";
+  const decision = !isSimple && DECISION.test(t);
+  const diagnostic = !isSimple && DIAGNOSTIC.test(t);
+  const reasoning = complexity === "complex"; // model the problem only when genuinely complex
+  const adversarial = complexity === "complex" && (decision || diagnostic); // high-stakes only
+  if (decision) reasons.push("decision");
+  if (diagnostic) reasons.push("diagnostic");
+
   // Route depth up for anything above simple, and for initiative requests (which the owner
   // has explicitly delegated and expects delivered well).
-  const tier: ModelTier = complexity === "simple" && !initiative ? "light" : "strong";
+  const tier: ModelTier = isSimple && !initiative ? "light" : "strong";
 
-  return { complexity, initiative, consequential, tier, reasons };
+  return { complexity, initiative, consequential, reasoning, decision, adversarial, tier, reasons };
+}
+
+/**
+ * The compact REASONING directive — model the problem before answering, seek information
+ * only when it could change the conclusion, and deliver conclusion + key reasoning +
+ * honest uncertainty + a next step (NOT a thinking-out-loud transcript, §22).
+ */
+export const REASONING_DIRECTIVE =
+  "[REASON] Before answering, model the problem: the real objective, the key constraints, what you know versus " +
+  "what you don't, and which unknowns would actually change the answer — seek more information only when it could " +
+  "change your conclusion. Then deliver the conclusion, the reasoning that matters, what you are genuinely uncertain " +
+  "about, and a next step. If a conclusion rests on weak or uncertain evidence, say so plainly. No thinking-out-loud transcript.";
+
+/** The compact DECISION directive — weigh options against the OWNER's goals and recommend. */
+export const DECISION_DIRECTIVE =
+  "[DECIDE] This calls for a recommendation. Weigh the real options by benefit, cost, risk, and reversibility against the " +
+  "owner's stated goals, distinguish 'objectively strongest' from 'strongest given your priorities', and recommend one — do " +
+  "not hand the choice back. Never substitute your preferences for the owner's goals. Consequential/irreversible actions still " +
+  "require the owner's permission.";
+
+/** The compact ADVERSARIAL directive — challenge the leading conclusion before committing. */
+export const ADVERSARIAL_DIRECTIVE =
+  "[CHALLENGE] Before committing to your leading conclusion, try to break it: name the most fragile assumption, the strongest " +
+  "counter-argument, and what you'd expect to observe if you were wrong. If it survives, state it with fitting confidence; if " +
+  "not, revise. This is epistemic quality control, not hedging.";
+
+/**
+ * Assemble this turn's operational cognitive directive from the plan — only the pieces that
+ * apply, in one coherent block, or undefined when none do (a simple turn stays untouched).
+ * This is where the ARCHITECTURE sets the behavioral contract, not the model guessing it.
+ */
+export function cognitiveDirective(plan: CognitivePlan): string | undefined {
+  const parts: string[] = [];
+  if (plan.initiative && !plan.consequential) parts.push(INITIATIVE_DIRECTIVE);
+  if (plan.reasoning) parts.push(REASONING_DIRECTIVE);
+  if (plan.decision) parts.push(DECISION_DIRECTIVE);
+  if (plan.adversarial) parts.push(ADVERSARIAL_DIRECTIVE);
+  return parts.length ? parts.join("\n\n") : undefined;
 }

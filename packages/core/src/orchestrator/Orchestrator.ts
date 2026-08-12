@@ -10,7 +10,7 @@ import type { ToolRegistry } from "../tools/ToolRegistry.js";
 import type { TaskManager } from "../tasks/TaskManager.js";
 import type { SkillRegistry } from "../skills/SkillRegistry.js";
 import { classifyError } from "../infrastructure/errors.js";
-import { classifyTurn, INITIATIVE_DIRECTIVE } from "./CognitiveRouter.js";
+import { classifyTurn, cognitiveDirective } from "./CognitiveRouter.js";
 
 /** A retrieved document passage, ranked by semantic relevance to the query. */
 export interface RetrievedPassage {
@@ -163,15 +163,21 @@ export class Orchestrator {
       // provider offers one and it's installed (else it safely falls back).
       const routedModel = provider.preferredModel?.(plan.tier);
       if (routedModel) request.model = routedModel;
-      // Initiative: when the owner delegated the method and the action isn't consequential,
-      // tell Sable to DELIVER rather than hand the decision back. Consequential/irreversible
-      // actions are NOT given this push — they still route through the permission system.
-      if (plan.initiative && !plan.consequential) {
-        request.system = [request.system, INITIATIVE_DIRECTIVE].filter(Boolean).join("\n\n");
+      // Behavioral contract for this turn: initiative (deliver, don't punt), and for genuinely
+      // complex/decision/diagnostic turns, compact directives to model the problem, weigh
+      // options against the owner's goals, and challenge the leading conclusion. Only the
+      // pieces that apply are injected; a simple turn gets nothing. Consequential actions are
+      // never pushed to "just do it" — they still route through the permission system.
+      const directive = cognitiveDirective(plan);
+      if (directive) {
+        request.system = [request.system, directive].filter(Boolean).join("\n\n");
       }
       this.d.logger.info("orchestrator.cognitive_plan", {
         complexity: plan.complexity,
         initiative: plan.initiative,
+        reasoning: plan.reasoning,
+        decision: plan.decision,
+        adversarial: plan.adversarial,
         consequential: plan.consequential,
         tier: plan.tier,
         model: request.model,
