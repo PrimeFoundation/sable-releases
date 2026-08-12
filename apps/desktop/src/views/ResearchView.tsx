@@ -42,7 +42,8 @@ interface Props {
   contradictions: Contradiction[];
   interests: string[];
   graph: { nodes: { id: string; statement: string; epistemic: string; confidence: number; freshness?: string; evidence?: string; sources?: { title: string; url?: string; type?: string }[] }[]; edges: { from: string; to: string; kind: "related" | "corroborates" | "contradicts" }[] };
-  mind: { focus?: Focus; understandings: Understanding[]; hypotheses: Hypothesis[]; insights: Insight[] };
+  mind: { focus?: Focus; understandings: Understanding[]; hypotheses: Hypothesis[]; insights: Insight[]; trustedClaimIds: string[] };
+  onPromoteUnderstanding: (id: string, trust: boolean) => void;
   onSetInterests: (list: string[]) => Promise<void>;
   onSetAutonomous: (on: boolean) => Promise<void>;
   onDispatch: (input: { objective: string; question: string; depth?: number }) => Promise<ResearchReport | null>;
@@ -64,7 +65,9 @@ const STATUS_COLOR: Record<string, string> = {
  * intelligence. Phase 1 runs a dispatched mission immediately and shows the
  * cited report; autonomous background research arrives in a later phase.
  */
-export function ResearchView({ available, online, missions, reports, vault, busy, autonomous, active, status, proposals, flow, contradictions, interests, graph, mind, onSetInterests, onSetAutonomous, onDispatch, onPropose, onProposalStatus }: Props) {
+export function ResearchView({ available, online, missions, reports, vault, busy, autonomous, active, status, proposals, flow, contradictions, interests, graph, mind, onPromoteUnderstanding, onSetInterests, onSetAutonomous, onDispatch, onPropose, onProposalStatus }: Props) {
+  const trustedSet = new Set(mind.trustedClaimIds);
+  const isTrusted = (u: Understanding) => u.claimIds.length > 0 && u.claimIds.every((id) => trustedSet.has(id));
   const [objective, setObjective] = useState("");
   const [question, setQuestion] = useState("");
   const [depth, setDepth] = useState(2);
@@ -189,12 +192,34 @@ export function ResearchView({ available, online, missions, reports, vault, busy
           )}
           <div style={{ display: "flex", flexWrap: "wrap", gap: 12 }}>
             <MindCard title="Understandings" count={mind.understandings.length} empty="Nothing distilled yet.">
-              {mind.understandings.slice(0, 4).map((u) => (
-                <div key={u.id} style={{ fontSize: 12 }}>
-                  <b>{u.topic}</b>
-                  <p style={{ margin: "2px 0 0", color: "var(--text-dim)" }}>{u.summary.length > 170 ? `${u.summary.slice(0, 170)}…` : u.summary}</p>
-                </div>
-              ))}
+              {mind.understandings.slice(0, 4).map((u) => {
+                const trusted = isTrusted(u);
+                return (
+                  <div key={u.id} style={{ fontSize: 12 }}>
+                    <div style={{ display: "flex", alignItems: "baseline", justifyContent: "space-between", gap: 8 }}>
+                      <b>{u.topic}</b>
+                      {trusted ? (
+                        <button
+                          title="Owner-trusted — Sable states this plainly. Click to revoke."
+                          onClick={() => onPromoteUnderstanding(u.id, false)}
+                          style={{ flex: "none", cursor: "pointer", background: "none", border: "none", color: "var(--ok)", fontSize: 11, padding: 0 }}
+                        >
+                          ✓ Trusted
+                        </button>
+                      ) : (
+                        <button
+                          title="Graduate this understanding to trusted belief — Sable will state it plainly, without hedging."
+                          onClick={() => onPromoteUnderstanding(u.id, true)}
+                          style={{ flex: "none", cursor: "pointer", background: "none", border: "1px solid var(--line)", borderRadius: "var(--r-sm)", color: "var(--text-dim)", fontSize: 11, padding: "1px 6px" }}
+                        >
+                          Trust
+                        </button>
+                      )}
+                    </div>
+                    <p style={{ margin: "2px 0 0", color: "var(--text-dim)" }}>{u.summary.length > 170 ? `${u.summary.slice(0, 170)}…` : u.summary}</p>
+                  </div>
+                );
+              })}
             </MindCard>
             <MindCard title="Hypotheses" count={mind.hypotheses.length} empty="No conjectures yet.">
               {mind.hypotheses.slice(0, 4).map((h) => (

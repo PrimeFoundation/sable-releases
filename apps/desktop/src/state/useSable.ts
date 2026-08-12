@@ -29,6 +29,8 @@ export interface MindState {
   understandings: Understanding[];
   hypotheses: Hypothesis[];
   insights: Insight[];
+  /** Ids of claims the owner has graduated to trusted/integrated belief. */
+  trustedClaimIds: string[];
 }
 
 export type PendingPermission = PermissionRequest & { resolve: (granted: boolean) => void };
@@ -599,7 +601,7 @@ export function useSable() {
   const [researchContradictions, setResearchContradictions] = useState<Contradiction[]>([]);
   const [researchInterests, setResearchInterestsState] = useState<string[]>([]);
   const [researchGraph, setResearchGraph] = useState<{ nodes: { id: string; statement: string; epistemic: string; confidence: number; freshness?: string; evidence?: string; sources?: { title: string; url?: string; type?: string }[] }[]; edges: { from: string; to: string; kind: "related" | "corroborates" | "contradicts" }[] }>({ nodes: [], edges: [] });
-  const [researchMind, setResearchMind] = useState<MindState>({ understandings: [], hypotheses: [], insights: [] });
+  const [researchMind, setResearchMind] = useState<MindState>({ understandings: [], hypotheses: [], insights: [], trustedClaimIds: [] });
   const setResearchInterests = useCallback(
     async (list: string[]) => {
       await sable.setResearchInterests(list);
@@ -623,6 +625,7 @@ export function useSable() {
       understandings: sable.listUnderstandings(),
       hypotheses: sable.listHypotheses(),
       insights: sable.listInsights(),
+      trustedClaimIds: sable.trustedKnowledge().map((c) => c.id),
     });
     const st = sable.autonomousResearchStatus();
     setResearchAutonomousState(st?.enabled ?? false);
@@ -631,6 +634,15 @@ export function useSable() {
   const setResearchAutonomous = useCallback(
     async (on: boolean) => {
       await sable.setAutonomousResearch(on);
+      refreshResearch();
+    },
+    [refreshResearch],
+  );
+  // Owner grants belief: graduate every claim behind an understanding to "trusted"
+  // (or revoke it back to "validated"), then refresh so the badge updates.
+  const promoteUnderstanding = useCallback(
+    (id: string, trust: boolean) => {
+      sable.promoteUnderstanding(id, trust ? "trusted" : "validated");
       refreshResearch();
     },
     [refreshResearch],
@@ -1076,6 +1088,7 @@ export function useSable() {
     researchInterests,
     researchGraph,
     researchMind,
+    promoteUnderstanding,
     setResearchInterests,
     researchProposals,
     proposeImprovement,

@@ -209,6 +209,7 @@ export function App() {
             interests={s.researchInterests}
             graph={s.researchGraph}
             mind={s.researchMind}
+            onPromoteUnderstanding={s.promoteUnderstanding}
             onSetInterests={s.setResearchInterests}
             onSetAutonomous={s.setResearchAutonomous}
             onDispatch={s.dispatchResearch}
