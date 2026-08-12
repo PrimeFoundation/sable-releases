@@ -1,10 +1,10 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import type { Conversation, ConversationHit } from "@sable/core";
 
 interface Props {
   conversations: Conversation[];
   onOpen: (id: string) => void;
-  onNew: () => void;
+  onStart: (text: string) => void;
   onDelete: (id: string) => void;
   onSearch: (query: string) => Promise<ConversationHit[]>;
 }
@@ -14,14 +14,74 @@ function ago(t: number): string {
   if (s < 60) return "just now";
   if (s < 3600) return `${Math.floor(s / 60)}m ago`;
   if (s < 86400) return `${Math.floor(s / 3600)}h ago`;
-  return `${Math.floor(s / 86400)}d ago`;
+  if (s < 604800) return `${Math.floor(s / 86400)}d ago`;
+  return new Date(t).toLocaleDateString(undefined, { month: "short", day: "numeric" });
 }
 
-export function SessionsView({ conversations, onOpen, onNew, onDelete, onSearch }: Props) {
+/** The welcome/compact composer — starting a chat only happens on send. */
+function ChatComposer({ onStart, compact }: { onStart: (text: string) => void; compact: boolean }) {
+  const [text, setText] = useState("");
+  const ref = useRef<HTMLTextAreaElement>(null);
+  useEffect(() => {
+    const el = ref.current;
+    if (!el) return;
+    el.style.height = "auto";
+    el.style.height = Math.min(el.scrollHeight, 200) + "px";
+  }, [text]);
+  const submit = () => {
+    const t = text.trim();
+    if (!t) return;
+    setText("");
+    onStart(t);
+  };
+  return (
+    <div className={`chat-composer${compact ? " compact" : ""}`}>
+      <textarea
+        ref={ref}
+        rows={1}
+        value={text}
+        placeholder="Message Sable…"
+        onChange={(e) => setText(e.target.value)}
+        onKeyDown={(e) => {
+          if (e.key === "Enter" && !e.shiftKey) {
+            e.preventDefault();
+            submit();
+          }
+        }}
+      />
+      <button className="composer-send" onClick={submit} disabled={!text.trim()} title="Send">
+        ↑
+      </button>
+    </div>
+  );
+}
+
+function ChatRow({ c, onOpen, onDelete }: { c: Conversation; onOpen: () => void; onDelete: () => void }) {
+  return (
+    <div className="chat-row" onClick={onOpen}>
+      <div className="chat-row-main">
+        <span className="chat-row-title">{c.title || "Untitled chat"}</span>
+        <span className="chat-row-meta">{c.messageCount} message{c.messageCount === 1 ? "" : "s"} · {ago(c.updatedAt)}</span>
+      </div>
+      <button
+        className="chat-row-menu"
+        title="Delete chat"
+        onClick={(e) => {
+          e.stopPropagation();
+          onDelete();
+        }}
+      >
+        ✕
+      </button>
+    </div>
+  );
+}
+
+export function SessionsView({ conversations, onOpen, onStart, onDelete, onSearch }: Props) {
   const [query, setQuery] = useState("");
   const [hits, setHits] = useState<ConversationHit[] | null>(null);
+  const empty = conversations.length === 0;
 
-  // Debounced content search across conversations.
   useEffect(() => {
     const q = query.trim();
     if (!q) {
@@ -41,63 +101,49 @@ export function SessionsView({ conversations, onOpen, onNew, onDelete, onSearch 
   return (
     <>
       <header className="work-head">
-        <span className="crumb">Chats</span>
-        <span className="title">Your Chats</span>
-        <button className="btn" style={{ marginLeft: "auto", padding: "7px 13px" }} onClick={onNew}>
-          + New Chat
-        </button>
+        <span className="title">Chats</span>
       </header>
       <div className="work-body">
-        <div className="page">
-          <input
-            className="session-search"
-            placeholder="Search all conversations…"
-            value={query}
-            onChange={(e) => setQuery(e.target.value)}
-          />
-
-          {hits !== null ? (
-            hits.length === 0 ? (
-              <div className="empty-state">No matches for “{query.trim()}”.</div>
-            ) : (
-              <div className="grid">
-                {hits.map((h) => (
-                  <div className="card" key={h.conversationId} style={{ cursor: "pointer" }} onClick={() => onOpen(h.conversationId)}>
-                    <div className="card-head">
-                      <span className="nm">{h.title}</span>
-                    </div>
-                    <p style={{ fontSize: 12, color: "var(--text-dim)", lineHeight: 1.5 }}>{h.snippet}</p>
-                    <p className="mono" style={{ fontSize: 11 }}>{ago(h.matchedAt)}</p>
-                  </div>
-                ))}
-              </div>
-            )
+        <div className="page page-narrow">
+          {empty ? (
+            // Intentional centered empty composition.
+            <div className="chats-welcome">
+              <h2 className="chats-welcome-prompt">What would you like to work on?</h2>
+              <ChatComposer onStart={onStart} compact={false} />
+              <p className="chats-welcome-hint">A chat is saved once you send your first message.</p>
+            </div>
           ) : (
             <>
-              {conversations.length === 0 && <div className="empty-state">No chats yet — start one with “New Chat”.</div>}
-              <div className="grid">
-                {conversations.map((c) => (
-                  <div className="card" key={c.id} style={{ cursor: "pointer" }} onClick={() => onOpen(c.id)}>
-                    <div className="card-head">
-                      <span className="nm">{c.title}</span>
-                      <button
-                        className="st"
-                        title="Delete"
-                        style={{ background: "none" }}
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          onDelete(c.id);
-                        }}
-                      >
-                        ✕
-                      </button>
-                    </div>
-                    <p className="mono" style={{ fontSize: 11 }}>
-                      {c.messageCount} messages · {ago(c.updatedAt)}
-                    </p>
+              <ChatComposer onStart={onStart} compact />
+              <input
+                className="session-search"
+                placeholder="Search conversations…"
+                value={query}
+                onChange={(e) => setQuery(e.target.value)}
+              />
+              {hits !== null ? (
+                hits.length === 0 ? (
+                  <div className="empty-state">No matches for “{query.trim()}”.</div>
+                ) : (
+                  <div className="chat-list">
+                    {hits.map((h) => (
+                      <div className="chat-row" key={h.conversationId} onClick={() => onOpen(h.conversationId)}>
+                        <div className="chat-row-main">
+                          <span className="chat-row-title">{h.title}</span>
+                          <span className="chat-row-preview">{h.snippet}</span>
+                          <span className="chat-row-meta">{ago(h.matchedAt)}</span>
+                        </div>
+                      </div>
+                    ))}
                   </div>
-                ))}
-              </div>
+                )
+              ) : (
+                <div className="chat-list">
+                  {conversations.map((c) => (
+                    <ChatRow key={c.id} c={c} onOpen={() => onOpen(c.id)} onDelete={() => onDelete(c.id)} />
+                  ))}
+                </div>
+              )}
             </>
           )}
         </div>

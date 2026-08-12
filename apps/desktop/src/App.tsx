@@ -66,19 +66,22 @@ export function App() {
     [s],
   );
 
-  const newSession = useCallback(async () => {
-    await s.newConversation();
+  // Start a chat by SENDING the first message — never on open/typing. Creates the
+  // conversation record only here, then transitions into the active workspace.
+  const startChat = useCallback(async (text: string) => {
+    const conv = await s.newConversation();
     setView("chats");
+    await s.send(text, conv.id);
   }, [s]);
 
-  // Navigate; entering Chats with no active conversation starts a fresh one.
-  const navigate = useCallback(
-    (v: View) => {
-      if (v === "chats" && !s.activeId) void s.newConversation();
-      setView(v);
-    },
-    [s],
-  );
+  // "New chat" affordance from inside a conversation: go to the Chats composer, no draft.
+  const newSession = useCallback(() => {
+    s.clearActiveConversation?.();
+    setView("sessions");
+  }, [s]);
+
+  // Navigate. Opening Chats NEVER creates a conversation record.
+  const navigate = useCallback((v: View) => setView(v), []);
 
   // Talk to Sable from any tab — ensure a conversation, jump to Chats, send.
   const [cmdDraft, setCmdDraft] = useState("");
@@ -189,7 +192,7 @@ export function App() {
           <SessionsView
             conversations={s.conversations}
             onOpen={openSession}
-            onNew={newSession}
+            onStart={startChat}
             onDelete={s.deleteConversation}
             onSearch={s.searchConversations}
           />

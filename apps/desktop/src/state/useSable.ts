@@ -885,17 +885,25 @@ export function useSable() {
     return conv;
   }, [refreshConversations, openConversation]);
 
+  // Leave the active conversation without creating a blank draft (return to Chats).
+  const clearActiveConversation = useCallback(() => {
+    setActiveId(null);
+    setMessages([]);
+    setStreaming(null);
+  }, []);
+
   const deleteConversation = useCallback(
     async (id: string) => {
       await sable.deleteConversation(id);
       const list = await sable.listConversations();
       setConversations(list);
       if (activeIdRef.current === id) {
+        // Don't spawn a blank draft — open the next chat, or return to the library.
         if (list[0]) await openConversation(list[0].id);
-        else await newConversation();
+        else clearActiveConversation();
       }
     },
-    [openConversation, newConversation],
+    [openConversation, clearActiveConversation],
   );
 
   // Vision: a screenshot staged to send with the next message.
@@ -1408,6 +1416,7 @@ export function useSable() {
     previewVoice,
     voiceDiag,
     newConversation,
+    clearActiveConversation,
     openConversation,
     deleteConversation,
     send,
