@@ -22,6 +22,7 @@ import type {
   Hypothesis,
   Insight,
   Focus,
+  SelfEvent,
 } from "@sable/core";
 
 export interface MindState {
@@ -31,6 +32,8 @@ export interface MindState {
   insights: Insight[];
   /** Ids of claims the owner has graduated to trusted/integrated belief. */
   trustedClaimIds: string[];
+  /** Aeon's own record of his growth — milestones, learnings, reflections. */
+  history: SelfEvent[];
 }
 
 export type PendingPermission = PermissionRequest & { resolve: (granted: boolean) => void };
@@ -601,7 +604,7 @@ export function useSable() {
   const [researchContradictions, setResearchContradictions] = useState<Contradiction[]>([]);
   const [researchInterests, setResearchInterestsState] = useState<string[]>([]);
   const [researchGraph, setResearchGraph] = useState<{ nodes: { id: string; statement: string; epistemic: string; confidence: number; freshness?: string; evidence?: string; sources?: { title: string; url?: string; type?: string }[] }[]; edges: { from: string; to: string; kind: "related" | "corroborates" | "contradicts" }[] }>({ nodes: [], edges: [] });
-  const [researchMind, setResearchMind] = useState<MindState>({ understandings: [], hypotheses: [], insights: [], trustedClaimIds: [] });
+  const [researchMind, setResearchMind] = useState<MindState>({ understandings: [], hypotheses: [], insights: [], trustedClaimIds: [], history: [] });
   const setResearchInterests = useCallback(
     async (list: string[]) => {
       await sable.setResearchInterests(list);
@@ -626,6 +629,7 @@ export function useSable() {
       hypotheses: sable.listHypotheses(),
       insights: sable.listInsights(),
       trustedClaimIds: sable.trustedKnowledge().map((c) => c.id),
+      history: sable.selfHistory("aeon"),
     });
     const st = sable.autonomousResearchStatus();
     setResearchAutonomousState(st?.enabled ?? false);

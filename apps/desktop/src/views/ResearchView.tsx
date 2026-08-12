@@ -1,6 +1,14 @@
 import { useState, type ReactNode } from "react";
-import type { ResearchMission, ResearchReport, ImprovementProposal, Contradiction, Understanding, Hypothesis, Insight, Focus } from "@sable/core";
+import type { ResearchMission, ResearchReport, ImprovementProposal, Contradiction, Understanding, Hypothesis, Insight, Focus, SelfEvent } from "@sable/core";
 import { GraphView } from "./GraphView";
+
+/** How each kind of self-history moment reads on the growth timeline. */
+const GROWTH_KIND: Record<string, { color: string; label: string }> = {
+  milestone: { color: "var(--crimson-bright)", label: "milestone" },
+  learned: { color: "var(--ok)", label: "learned" },
+  reflection: { color: "var(--hud-accent)", label: "reflection" },
+  notable: { color: "var(--warn)", label: "notable" },
+};
 
 /** Verdict colors for Aeon's hypotheses — supported (good), refuted (owned), open/unsure. */
 const HYP_COLOR: Record<string, string> = {
@@ -42,7 +50,7 @@ interface Props {
   contradictions: Contradiction[];
   interests: string[];
   graph: { nodes: { id: string; statement: string; epistemic: string; confidence: number; freshness?: string; evidence?: string; sources?: { title: string; url?: string; type?: string }[] }[]; edges: { from: string; to: string; kind: "related" | "corroborates" | "contradicts" }[] };
-  mind: { focus?: Focus; understandings: Understanding[]; hypotheses: Hypothesis[]; insights: Insight[]; trustedClaimIds: string[] };
+  mind: { focus?: Focus; understandings: Understanding[]; hypotheses: Hypothesis[]; insights: Insight[]; trustedClaimIds: string[]; history: SelfEvent[] };
   onPromoteUnderstanding: (id: string, trust: boolean) => void;
   onSetInterests: (list: string[]) => Promise<void>;
   onSetAutonomous: (on: boolean) => Promise<void>;
@@ -238,6 +246,24 @@ export function ResearchView({ available, online, missions, reports, vault, busy
               ))}
             </MindCard>
           </div>
+
+          {mind.history.length > 0 && (
+            <div style={{ marginTop: 12 }}>
+              <div style={{ fontSize: 12, color: "var(--text-dim)", marginBottom: 6 }}>His growth — how he's changed over time</div>
+              <div style={{ display: "flex", flexDirection: "column", gap: 6, borderLeft: "1px solid var(--line)", paddingLeft: 12 }}>
+                {mind.history.slice(0, 6).map((e) => {
+                  const k = GROWTH_KIND[e.kind] ?? { color: "var(--text-mute)", label: e.kind };
+                  return (
+                    <div key={e.id} style={{ fontSize: 12, position: "relative" }}>
+                      <span style={{ position: "absolute", left: -17, top: 4, width: 6, height: 6, borderRadius: "50%", background: k.color }} />
+                      <span style={{ color: k.color, fontSize: 10, textTransform: "uppercase", letterSpacing: "0.03em", marginRight: 6 }}>{k.label}</span>
+                      <span style={{ fontStyle: e.kind === "reflection" ? "italic" : "normal", color: e.kind === "reflection" ? "var(--text)" : "var(--text-dim)" }}>{e.summary}</span>
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+          )}
         </div>
 
         <div style={{ maxWidth: 620, marginBottom: 16 }}>
