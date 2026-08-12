@@ -173,15 +173,47 @@ describe("parseSynthesis", () => {
     expect(p.uncertainty).toBe("maybe.");
   });
 
-  it("falls back to a provenance-preserving finding when unparseable", () => {
+  it("returns NO findings (never fabricates a claim) when unparseable", () => {
     const p = parseSynthesis("garbage output", 2, "my question");
+    expect(p.findings).toHaveLength(0); // a junk claim would pollute the Vault
+    expect(p.conclusion).toContain("No usable findings");
+  });
+
+  it("drops template-echo and junk findings the small model emits", () => {
+    const p = parseSynthesis(
+      "CONCLUSION: Real answer here.\nFINDINGS:\n- <finding> [1]\n- *\n- A genuine fact about ants. [1]\n- finding\n- (none)",
+      2,
+      "q",
+    );
     expect(p.findings).toHaveLength(1);
-    expect(p.findings[0]!.cites).toEqual([1, 2]);
+    expect(p.findings[0]!.text).toBe("A genuine fact about ants.");
+  });
+
+  it("parses labels through markdown bold and numbered bullets", () => {
+    const p = parseSynthesis(
+      "**CONCLUSION:** Bold answer.\n**FINDINGS:**\n1. First real fact. [1]\n2) Second real fact. [2]",
+      2,
+      "q",
+    );
+    expect(p.conclusion).toBe("Bold answer.");
+    expect(p.findings.map((f) => f.text)).toEqual(["First real fact.", "Second real fact."]);
+    expect(p.findings[1]!.cites).toEqual([2]);
+  });
+
+  it("derives a conclusion from findings when the CONCLUSION label is missing", () => {
+    const p = parseSynthesis("FINDINGS:\n- Ants follow pheromone trails. [1]", 1, "q");
+    expect(p.conclusion).toBe("Ants follow pheromone trails.");
+    expect(p.conclusion).not.toContain("Findings gathered for");
+  });
+
+  it("treats an echoed instruction placeholder as no conclusion", () => {
+    const p = parseSynthesis("CONCLUSION: one short paragraph\nFINDINGS:\n- A real fact about routing. [1]", 1, "q");
+    expect(p.conclusion).toBe("A real fact about routing."); // placeholder ignored, derived instead
   });
 
   it("parses open questions and recommended next (Phase 2), dropping placeholders", () => {
     const p = parseSynthesis(
-      "CONCLUSION: c.\nFINDINGS:\n- f [1]\nUNCERTAINTY: u\nOPEN QUESTIONS:\n- Why?\n- (none)\nNEXT:\n- Look at X",
+      "CONCLUSION: c.\nFINDINGS:\n- A real, cited finding. [1]\nUNCERTAINTY: u\nOPEN QUESTIONS:\n- Why?\n- (none)\nNEXT:\n- Look at X",
       1,
       "q",
     );
@@ -340,7 +372,7 @@ describe("Aeon Phase 2 pipeline", () => {
         if (/Extract only the facts/i.test(prompt)) return "[1] fact.";
         return [
           "CONCLUSION: c.",
-          "FINDINGS:\n- f [1]",
+          "FINDINGS:\n- A real, cited finding. [1]",
           "OPEN QUESTIONS:\n- What are the security implications here?\n- How does this scale in practice?\n- What alternatives exist for this?\n- Who has independently verified this?\n- What are the common failure modes?",
         ].join("\n");
       },
@@ -369,7 +401,7 @@ describe("Aeon Phase 3 scheduler", () => {
     async synthesize(prompt) {
       if (/research planner/i.test(prompt)) return "q1";
       if (/Extract only the facts/i.test(prompt)) return "[1] fact.";
-      return "CONCLUSION: c.\nFINDINGS:\n- f [1]\nUNCERTAINTY: u";
+      return "CONCLUSION: c.\nFINDINGS:\n- A real, cited finding. [1]\nUNCERTAINTY: u";
     },
   };
   function make() {

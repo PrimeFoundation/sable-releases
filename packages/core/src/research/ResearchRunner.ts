@@ -290,13 +290,16 @@ export class ResearchRunner {
     const sourceBlock = sources.map((s, i) => `[${i + 1}] (${s.title})\n${evidence[i]}`).join("\n\n");
     const prompt =
       "You are Aeon, a research intelligence. Answer the QUESTION using ONLY the numbered SOURCES (already " +
-      "reduced to their key facts). Never invent facts. Cite every finding by source number, e.g. [1] or [2][3].\n\n" +
-      "Respond EXACTLY in this format:\n" +
-      "CONCLUSION: <one short paragraph>\n" +
-      "FINDINGS:\n- <finding> [n]\n- <finding> [n]\n" +
-      "UNCERTAINTY: <what remains unverified or unclear>\n" +
-      "OPEN QUESTIONS:\n- <question raised but not answered>\n" +
-      "NEXT:\n- <a worthwhile follow-up research direction>\n\n" +
+      "reduced to their key facts). Never invent facts. Cite every finding by source number in brackets.\n\n" +
+      "Use these labels, each on its own line. Write real content on every line — do NOT copy the wording of " +
+      "the instructions, and do NOT leave any placeholder text:\n" +
+      "CONCLUSION: one short paragraph that directly answers the question.\n" +
+      "FINDINGS: 2 to 5 bullet lines below this label. Each bullet is ONE complete factual sentence drawn from " +
+      "the sources, ending with its source number(s) in brackets. Example of the shape (not the content): " +
+      "'- Worker ants prefer stronger pheromone trails. [1]'\n" +
+      "UNCERTAINTY: one sentence on what remains unverified or unclear.\n" +
+      "OPEN QUESTIONS: bullet lines of specific questions the sources raise but do not answer.\n" +
+      "NEXT: bullet lines of worthwhile follow-up research directions.\n\n" +
       `QUESTION: ${mission.question}\n\nSOURCES:\n${sourceBlock}`;
     let out = "";
     try {
@@ -320,30 +323,54 @@ export function parseSynthesis(
   openQuestions?: string[];
   recommendedNext?: string[];
 } {
-  const text = (raw || "").trim();
-  const conclusion = /CONCLUSION:\s*([\s\S]*?)(?:\nFINDINGS:|\nUNCERTAINTY:|\nOPEN QUESTIONS:|\nNEXT:|$)/i.exec(text)?.[1]?.trim() || "";
-  const findingsBlock = /FINDINGS:\s*([\s\S]*?)(?:\nUNCERTAINTY:|\nOPEN QUESTIONS:|\nNEXT:|$)/i.exec(text)?.[1] ?? "";
-  const uncertainty = /UNCERTAINTY:\s*([\s\S]*?)(?:\nOPEN QUESTIONS:|\nNEXT:|$)/i.exec(text)?.[1]?.trim() || undefined;
-  const openQuestions = bulletList(/OPEN QUESTIONS:\s*([\s\S]*?)(?:\nNEXT:|$)/i.exec(text)?.[1]);
-  const recommendedNext = bulletList(/NEXT:\s*([\s\S]*?)$/i.exec(text)?.[1]);
+  // Strip markdown emphasis so `**CONCLUSION:**` etc. still match, but keep `-`/`*`
+  // bullet leaders intact (we only remove doubled emphasis markers).
+  const text = (raw || "").trim().replace(/\*\*|__/g, "");
+  const clip = (s?: string) => {
+    const t = (s ?? "").trim();
+    return isPlaceholder(t) ? "" : t;
+  };
+  const conclusion = clip(/CONCLUSION\s*:\s*([\s\S]*?)(?:\nFINDINGS\s*:|\nUNCERTAINTY\s*:|\nOPEN QUESTIONS\s*:|\nNEXT\s*:|$)/i.exec(text)?.[1]);
+  const findingsBlock = /FINDINGS\s*:\s*([\s\S]*?)(?:\nUNCERTAINTY\s*:|\nOPEN QUESTIONS\s*:|\nNEXT\s*:|$)/i.exec(text)?.[1] ?? "";
+  const uncertainty = clip(/UNCERTAINTY\s*:\s*([\s\S]*?)(?:\nOPEN QUESTIONS\s*:|\nNEXT\s*:|$)/i.exec(text)?.[1]) || undefined;
+  const openQuestions = bulletList(/OPEN QUESTIONS\s*:\s*([\s\S]*?)(?:\nNEXT\s*:|$)/i.exec(text)?.[1]);
+  const recommendedNext = bulletList(/NEXT\s*:\s*([\s\S]*?)$/i.exec(text)?.[1]);
 
   const findings: { text: string; cites: number[] }[] = [];
   for (const line of findingsBlock.split("\n")) {
-    const m = line.match(/^\s*[-*]\s*(.+)$/);
+    const m = line.match(/^\s*(?:[-*•]|\d+[.)])\s*(.+)$/); // -, *, •, or "1." / "1)"
     if (!m) continue;
     const body = m[1]!.trim();
     const cites = [...body.matchAll(/\[(\d+)\]/g)]
       .map((c) => Number(c[1]))
       .filter((n) => n >= 1 && n <= sourceCount);
     const clean = body.replace(/\[(\d+)\]/g, "").replace(/\s+/g, " ").trim();
-    if (clean) findings.push({ text: clean, cites: [...new Set(cites)] });
+    // Drop template echoes ("<finding>"), lone punctuation ("*"), and other non-facts.
+    if (isRealFinding(clean)) findings.push({ text: clean, cites: [...new Set(cites)] });
   }
 
-  if (findings.length === 0) {
-    // Model produced nothing parseable — keep provenance with a fallback finding.
-    findings.push({ text: `Gathered sources relevant to "${question}".`, cites: Array.from({ length: sourceCount }, (_, i) => i + 1) });
-  }
-  return { conclusion: conclusion || `Findings gathered for: ${question}`, findings, uncertainty, openQuestions, recommendedNext };
+  // A conclusion is a real synthesized statement; when the label is missing but findings
+  // parsed, summarize from them rather than emitting an error-looking placeholder. When
+  // NOTHING usable parsed, return no findings — never fabricate a claim to pollute the Vault.
+  const finalConclusion = conclusion || (findings.length ? findings.slice(0, 3).map((f) => f.text).join(" ") : `No usable findings for: ${question}`);
+  return { conclusion: finalConclusion, findings, uncertainty, openQuestions, recommendedNext };
+}
+
+/** A parsed line is a real finding only if it carries actual factual content. */
+function isRealFinding(s: string): boolean {
+  const t = s.trim();
+  if (t.length < 3) return false; // lone punctuation ("*", "-")
+  if (!/[a-z]/i.test(t)) return false; // no letters (punctuation/markup only)
+  if (/^<.*>$/.test(t)) return false; // literal template placeholder, e.g. "<finding>"
+  if (/^\(?(none|n\/?a|nothing|no findings?|placeholder|finding|fact|point)\)?\s*\d*\.?$/i.test(t)) return false;
+  return true;
+}
+
+/** Detect an echoed instruction/placeholder (e.g. "one short paragraph", "<...>"). */
+function isPlaceholder(t: string): boolean {
+  if (!t) return true;
+  if (/^<.*>$/.test(t)) return true;
+  return /^\(?(one short paragraph|what remains|a worthwhile|question raised|finding|n\/?a|none)\b/i.test(t);
 }
 
 /** Parse a "- item" bullet list from a block; empty/placeholder lines dropped. */
