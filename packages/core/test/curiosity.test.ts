@@ -85,9 +85,14 @@ describe("Research scheduler — a hung mission never freezes the loop (watchdog
           return new Promise<void>(() => {}); // never resolves — a hang
         },
         nextAutonomousMission: () => ({ id: `m${runCalls}`, question: "q" }),
+        enqueueContradictionResolution: () => undefined,
+        enqueueFocusFollowup: () => undefined,
         enqueueReverification: () => undefined,
         enqueueFromInterest: () => undefined,
         enqueueCuriosity: async () => undefined,
+        formHypothesis: async () => undefined,
+        consolidate: async () => undefined,
+        tickFocus: () => {},
         pendingMissions: () => 1,
       };
       const sched = new ResearchScheduler({

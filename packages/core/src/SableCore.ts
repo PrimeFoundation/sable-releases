@@ -788,6 +788,10 @@ export class SableCore {
   listHypotheses() {
     return this.aeon?.listHypotheses() ?? [];
   }
+  /** What Aeon is preoccupied with right now — his current train of thought, if any. */
+  currentFocus() {
+    return this.aeon?.currentFocus();
+  }
 
   private async persistHistory(): Promise<void> {
     try {

@@ -48,6 +48,21 @@ export interface Hypothesis {
   resolvedAt?: number;
 }
 
+/**
+ * FOCUS — Aeon's current train of thought: the topic he is preoccupied with right now.
+ * Intensity carries between scheduler ticks and DECAYS unless reinforced, so a thread he
+ * is actively pulling on (a fresh finding, a live hypothesis, a contradiction he's
+ * resolving) holds his attention and resists distraction — he pursues ONE thing deeply
+ * before scattering. When it fades, attention is free to move to whatever is live next.
+ */
+export interface Focus {
+  topic: string;
+  /** How strongly it holds attention now; decays each tick, boosted by activity. */
+  intensity: number;
+  since: number;
+  updatedAt: number;
+}
+
 export interface AeonSnapshot {
   missions: ResearchMission[];
   vault: VaultSnapshot;
@@ -57,6 +72,7 @@ export interface AeonSnapshot {
   seededInterests?: string[];
   understandings?: Understanding[];
   hypotheses?: Hypothesis[];
+  focus?: Focus;
 }
 
 export interface DispatchInput {
@@ -98,6 +114,10 @@ const MIN_CLAIMS_FOR_HYPOTHESIS = 16;
 const HYPOTHESIS_TIMEOUT_MS = 60_000;
 /** Prior belief in a fresh hypothesis: genuinely uncertain, evidence will move it. */
 const HYPOTHESIS_PRIOR = 0.5;
+/** Attention dynamics — how a train of thought holds and fades. */
+const FOCUS_CAP = 5; // ceiling on how strongly one thread can hold attention
+const FOCUS_BOOST = 2; // reinforcement when Aeon acts on the focused topic
+const FOCUS_DECAY = 1; // attention lost per scheduler tick without reinforcement
 
 /** Normalize a question for dedup (so we don't re-research the same thing). */
 function normQuestion(q: string): string {
@@ -143,6 +163,8 @@ export class Aeon {
   private readonly seededHypotheses = new Set<string>();
   /** missionId → hypothesisId: which test mission resolves which conjecture. */
   private readonly hypothesisTests = new Map<string, string>();
+  private focus?: Focus;
+  private readonly seededFocus = new Set<string>();
 
   constructor(private readonly opts: AeonOptions) {
     this.queue = new MissionQueue(opts.snapshot?.missions);
@@ -157,6 +179,7 @@ export class Aeon {
       this.seededHypotheses.add(normQuestion(h.statement));
       if (h.missionId && h.status === "open") this.hypothesisTests.set(h.missionId, h.id);
     }
+    this.focus = opts.snapshot?.focus;
     this.runner = new ResearchRunner({ vault: this.vault, net: opts.net, model: opts.model, events: opts.events });
   }
 
@@ -307,6 +330,7 @@ export class Aeon {
       updatedAt: now(),
     };
     this.understandings.set(normQuestion(topic), u);
+    this.noteFocus(topic); // consolidating a topic draws his attention to it
     this.opts.events?.emit("RESEARCH_FINDING", { understanding: true, topic, id: u.id });
     return u;
   }
@@ -398,6 +422,7 @@ export class Aeon {
     hyp.missionId = mission.id;
     this.hypotheses.set(hyp.id, hyp);
     this.hypothesisTests.set(mission.id, hyp.id);
+    this.noteFocus(statement); // a live conjecture is a strong pull on his attention
     this.opts.events?.emit("RESEARCH_MISSION_CREATED", { missionId: mission.id, question: hyp.statement, hypothesis: true });
     return hyp;
   }
@@ -450,6 +475,60 @@ export class Aeon {
   /** All hypotheses, newest first — Aeon's conjectures and how they resolved. */
   listHypotheses(): Hypothesis[] {
     return [...this.hypotheses.values()].sort((a, b) => b.createdAt - a.createdAt);
+  }
+
+  /**
+   * Direct attention at a topic. Reinforcing the SAME thread deepens it (up to a cap);
+   * a competing pull only wins if it's stronger than what currently holds attention —
+   * so Aeon stays on a live thread instead of scattering at every new stimulus.
+   */
+  noteFocus(topic: string, strength = FOCUS_BOOST): void {
+    const t = topic.trim();
+    if (!t) return;
+    const k = normQuestion(t);
+    if (this.focus && this.focus.intensity > 0) {
+      if (normQuestion(this.focus.topic) === k) {
+        this.focus.intensity = Math.min(FOCUS_CAP, this.focus.intensity + strength);
+        this.focus.updatedAt = now();
+        return;
+      }
+      if (strength <= this.focus.intensity) return; // stay on the current thread
+    }
+    this.focus = { topic: t, intensity: Math.min(FOCUS_CAP, strength), since: now(), updatedAt: now() };
+  }
+
+  /** One tick of attention decay — a thread fades unless something keeps reinforcing it. */
+  tickFocus(): void {
+    if (!this.focus) return;
+    this.focus.intensity -= FOCUS_DECAY;
+    if (this.focus.intensity <= 0) this.focus = undefined;
+  }
+
+  /** What Aeon is preoccupied with right now (undefined once the thread has faded). */
+  currentFocus(): Focus | undefined {
+    return this.focus && this.focus.intensity > 0 ? { ...this.focus } : undefined;
+  }
+
+  /**
+   * Stay on the train of thought: if a thread currently holds attention, dispatch ONE
+   * deeper mission to pull on it further. Deduped per topic so he deepens rather than
+   * loops. Sits in the scheduler's priority chain just below resolving a contradiction.
+   */
+  enqueueFocusFollowup(): ResearchMission | undefined {
+    const f = this.currentFocus();
+    if (!f) return undefined;
+    const k = normQuestion(f.topic);
+    if (this.seededFocus.has(k)) return undefined;
+    const q = `Go deeper on ${f.topic}: the underlying mechanism, the strongest evidence, and what remains genuinely uncertain.`;
+    if (this.hasQueued(q)) return undefined;
+    this.seededFocus.add(k);
+    return this.dispatch({
+      objective: `Stay on my current train of thought: ${f.topic}`,
+      question: q,
+      origin: "aeon",
+      priority: 5,
+      depth: 4, // deepen the thread he's already pulling on
+    });
   }
 
   /** Create a research mission (from the owner, Sable, or Aeon itself). */
@@ -626,6 +705,7 @@ export class Aeon {
     this.seededContradictions.add(c.id);
     const q = `Resolve this apparent contradiction using current evidence: "${c.statementA}" versus "${c.statementB}". Which holds, under what conditions, and why?`;
     if (this.hasQueued(q)) return undefined;
+    this.noteFocus(c.statementA); // resolving his own confusion pulls his attention
     return this.dispatch({
       objective: "Resolve a contradiction in my own knowledge",
       question: q,
@@ -724,6 +804,7 @@ export class Aeon {
       seededInterests: [...this.seededInterests],
       understandings: [...this.understandings.values()],
       hypotheses: [...this.hypotheses.values()],
+      focus: this.focus,
     };
   }
 }

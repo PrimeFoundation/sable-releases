@@ -154,9 +154,12 @@ export class ResearchScheduler {
 
       // Priority when idle: queued follow-ups → re-verify a stale claim → seed a
       // standing interest → (fallback) Aeon's self-directed curiosity. Nothing → sleep.
+      // A thread of thought fades a little each beat unless something reinforced it.
+      this.o.aeon.tickFocus();
       let mission =
         this.o.aeon.nextAutonomousMission() ??
         this.o.aeon.enqueueContradictionResolution() ?? // a drive: resolve his own confusion first
+        this.o.aeon.enqueueFocusFollowup() ?? // stay on the current train of thought
         this.o.aeon.enqueueReverification(nowMs) ??
         this.o.aeon.enqueueFromInterest();
       if (!mission) {
