@@ -277,6 +277,12 @@ export class Aeon {
     return [...this.understandings.values()].sort((a, b) => b.updatedAt - a.updatedAt);
   }
 
+  /** True if a mission with this (normalized) question is already queued — avoids re-asking. */
+  hasQueued(question: string): boolean {
+    const k = normQuestion(question);
+    return this.queue.list().some((m) => normQuestion(m.question) === k);
+  }
+
   /** Understandings whose topic loosely matches a query — Sable's first, richest source. */
   matchUnderstandings(query: string): Understanding[] {
     const q = normQuestion(query);

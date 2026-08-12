@@ -1370,7 +1370,42 @@ export class SableCore {
     if (this.learnEnabled && !reply.metadata?.error) {
       void this.reflector.reflect(text, reply.content, reply.id, this.activeProfile.id).catch(() => {});
     }
+    // Brother→sister loop: if the owner asked a genuine knowledge question that Aeon
+    // hasn't studied, Sable hands the GAP to him to research — her questions become
+    // his curiosity. Background, deduped; never blocks the reply.
+    if (!reply.metadata?.error && this.activeProfile.isOwner) {
+      void this.maybeHandGapToAeon(text);
+    }
     return reply;
+  }
+
+  /** When Sable can't answer from what Aeon knows, she asks him to go learn it. */
+  private async maybeHandGapToAeon(text: string): Promise<void> {
+    if (!this.aeon) return;
+    const q = text.trim().replace(/\s+/g, " ");
+    if (q.length < 12 || q.length > 300) return;
+    // Only genuine knowledge questions — not commands or chit-chat.
+    const knowledgeLike = /\?\s*$/.test(q) || /^(what|how|why|who|when|where|which|explain|describe|tell me|is |are |does |do |can )/i.test(q);
+    if (!knowledgeLike) return;
+    try {
+      // Already covered? Aeon's understanding, a strong vault claim, or a queued mission → no gap.
+      if (this.aeon.matchUnderstandings(q).length > 0) return;
+      if (this.aeon.hasQueued(q)) return;
+      const hits = await this.aeon.queryVault(q, 3);
+      if (hits.some((h) => h.score >= 0.55)) return;
+      this.aeon.dispatch({
+        objective: "A gap from a conversation with the owner — worth learning.",
+        question: q,
+        origin: "sable",
+        priority: 5,
+        depth: 3,
+      });
+      this.history.record("sable", "notable", `I asked Aeon to research something I couldn't answer: "${q.slice(0, 80)}".`);
+      void this.persistAeon();
+      void this.persistHistory();
+    } catch {
+      /* never disturb the turn */
+    }
   }
 
   /** The active profile's own memory (most recent first). Each user sees theirs. */
