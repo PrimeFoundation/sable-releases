@@ -46,9 +46,13 @@ untested impression, so when their views differ they say so and let the evidence
    relationships/contradictions. Nothing is asserted as fact without knowing where it came
    from, how confident it is, and when it was last verified.
 4. **Autonomy within bounds.** The system is autonomous by default for safe, local,
-   reversible work, and gates only genuinely consequential actions. Autonomous research is
-   advisory: it can't touch code, can't promote its own knowledge to trusted belief, and
-   can't widen its own authority.
+   reversible work, and gates only genuinely consequential actions. **Sable can modify her
+   own code** — write new code and rewrite existing code to improve herself — but only with
+   the owner's explicit permission, validated on an isolated branch, reversible. The bound
+   is on *Aeon's autonomous research*, which is advisory only: it informs engineering with
+   cited proposals but does not itself mutate code, cannot promote its own knowledge to
+   trusted belief, and cannot widen its own authority. Research proposes; the owner-gated
+   Forge (Sable) is what actually changes the code.
 5. **Honesty over polish.** Report outcomes faithfully; acknowledge real limits; never
    fabricate. Mechanical failures are carried silently, not narrated at the user.
 6. **Defensive-only security.** The system's security posture protects the owner; it is
@@ -84,10 +88,11 @@ untested impression, so when their views differ they say so and let the evidence
 - **Tools & agents**: a tool registry (calculator, notes, knowledge search, research
   dispatch, etc.) and specialized agents, with a model-driven tool loop that recovers
   gracefully when a tool doesn't fit.
-- **Self-monitoring & (owner-gated) self-modification**: the system can inspect its own
-  codebase, run checks, and — only with the owner's explicit permission — propose and apply
-  validated changes to itself on isolated branches ("the Forge"), plus runtime health
-  checks.
+- **Self-modification ("the Forge")**: Sable can **write and rewrite her own code** to
+  improve herself. She inspects her own codebase, proposes changes, validates them on an
+  isolated branch, and applies them — all only with the owner's explicit permission and
+  fully reversible, with continuous self-monitoring and runtime health checks. This is a
+  real, first-class capability, not a metaphor: Sable evolves her own software.
 - **Guardians**: a deterministic, defensive security core (capability model with
   deny-by-default, a security state machine, a tamper-evident hash-chained audit log).
 - **Belief graduation**: knowledge moves validated → trusted → integrated only by explicit
@@ -148,6 +153,8 @@ growth, and keep working toward genuine agency. Concretely:
   understandings, hypotheses, insights, growth timeline), and Sable that reasons for
   herself — meeting open-ended requests with genuine, self-calibrated intelligence rather
   than stalling.
+- **Visible, live self-evolution**: Sable writing and rewriting her own code *in front of
+  the owner* — self-improvement the owner can watch happen, not a hidden background process.
 
 ## Persona notes (how each should sound)
 
