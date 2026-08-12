@@ -42,4 +42,10 @@ export const COGNITION = {
     association: 12, // cross-domain links need breadth across domains
     hypothesis: 14, // a conjecture needs the most grounding — just above association
   },
+  /**
+   * When more than this many missions are already queued, the enqueue drives (curiosity,
+   * association, hypothesis, follow-ups) BACK OFF and Aeon drains the backlog instead of
+   * piling on. Keeps the queue — and the Research view — healthy; internal study still runs.
+   */
+  maxPendingBacklog: 200,
 } as const;

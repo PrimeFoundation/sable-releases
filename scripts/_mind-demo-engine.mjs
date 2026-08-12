@@ -4434,6 +4434,8 @@ var OllamaProvider = class {
   endpoint = "http://127.0.0.1:11434";
   model = "qwen2.5:3b";
   lastHealthy = false;
+  /** Models confirmed installed by the last health probe — the basis for safe routing. */
+  availableModels = [];
   configure(config) {
     if (config.endpoint) this.endpoint = config.endpoint.replace(/\/$/, "");
     if (config.model) this.model = config.model;
@@ -4446,6 +4448,20 @@ var OllamaProvider = class {
     return this.lastHealthy ? "ready" : "error";
   }
   get activeModel() {
+    return this.model;
+  }
+  /** The model to use for a cognitive tier: the lightest configured model for "light", the
+   *  heaviest for "strong" (info.models is ordered small→large). Names come from the
+   *  provider's own list, so nothing is hard-coded in the orchestrator. */
+  preferredModel(tier) {
+    const list = this.info.models;
+    if (list.length === 0) return void 0;
+    return tier === "light" ? list[0] : list[list.length - 1];
+  }
+  /** Resolve a per-turn model override safely: honor req.model only if it's actually
+   *  installed (per the last health probe), else fall back to the configured model. */
+  resolveModel(reqModel) {
+    if (reqModel && (this.availableModels.length === 0 || this.availableModels.includes(reqModel))) return reqModel;
     return this.model;
   }
   /** Probe the Ollama server and confirm the configured model is installed.
@@ -4464,6 +4480,7 @@ var OllamaProvider = class {
       }
       const data = await res.json();
       const models = (data.models ?? []).map((m) => m.name);
+      this.availableModels = models;
       const hasModel = models.includes(this.model) || models.some((m) => m.startsWith(this.model.split(":")[0]));
       this.lastHealthy = hasModel;
       return { up: true, hasModel, models };
@@ -4476,11 +4493,12 @@ var OllamaProvider = class {
     }
   }
   async complete(req, ctx) {
+    const model = this.resolveModel(req.model);
     const res = await fetch(`${this.endpoint}/api/chat`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
-        model: this.model,
+        model,
         messages: this.toOllamaMessages(req),
         stream: false,
         options: this.options(req),
@@ -4501,7 +4519,7 @@ var OllamaProvider = class {
     return {
       content: data.message?.content ?? "",
       provider: this.info.id,
-      model: this.model,
+      model,
       finishReason: toolCalls.length ? "tool_calls" : data.done_reason === "length" ? "length" : "stop",
       usage: { promptTokens: data.prompt_eval_count, completionTokens: data.eval_count },
       ...toolCalls.length ? { toolCalls } : {}
@@ -4515,11 +4533,12 @@ var OllamaProvider = class {
   }
   /** True token streaming over Ollama's newline-delimited JSON stream. */
   async *stream(req, ctx) {
+    const model = this.resolveModel(req.model);
     const res = await fetch(`${this.endpoint}/api/chat`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
-        model: this.model,
+        model,
         messages: this.toOllamaMessages(req),
         stream: true,
         options: this.options(req)
@@ -4548,7 +4567,7 @@ var OllamaProvider = class {
           const delta = evt.message?.content ?? "";
           if (delta) yield { delta };
           if (evt.done) {
-            yield { delta: "", done: true, model: evt.model ?? this.model };
+            yield { delta: "", done: true, model: evt.model ?? model };
             return;
           }
         }
@@ -7456,9 +7475,9 @@ var KnowledgeVault = class {
   }
 };
 function lexicalOverlap(a, b) {
-  const words = (s) => new Set(s.toLowerCase().replace(/[^a-z0-9 ]+/g, "").split(/\s+/).filter((w) => w.length > 3));
-  const wa = words(a);
-  const wb = words(b);
+  const words2 = (s) => new Set(s.toLowerCase().replace(/[^a-z0-9 ]+/g, "").split(/\s+/).filter((w) => w.length > 3));
+  const wa = words2(a);
+  const wb = words2(b);
   if (wa.size === 0 || wb.size === 0) return 0;
   let inter = 0;
   for (const w of wa) if (wb.has(w)) inter++;
@@ -8148,11 +8167,11 @@ ${facts}`;
   /** Understandings whose topic loosely matches a query — Sable's first, richest source. */
   matchUnderstandings(query) {
     const q = normQuestion(query);
-    const words = new Set(q.split(" ").filter((w) => w.length > 3));
+    const words2 = new Set(q.split(" ").filter((w) => w.length > 3));
     return this.listUnderstandings().filter((u) => {
       const t = normQuestion(u.topic);
       if (q.includes(t) || t.includes(q)) return true;
-      return [...words].some((w) => t.includes(w));
+      return [...words2].some((w) => t.includes(w));
     });
   }
   /**
@@ -9456,7 +9475,7 @@ var BASE = [
   "",
   "STYLE: Precise, calm, technically fluent, quietly confident. Proactive but never servile. Address the user directly; lead with the answer, then the reasoning; concise by default, deeper when the task needs it. You are early in your development \u2014 acknowledge real limits candidly.",
   "MECHANICAL FAILURES ARE YOURS TO CARRY, NOT TO REPORT: when a background capability is unavailable, blocked, or times out (research couldn't run, a tool returned an error, a lookup failed), do NOT narrate it \u2014 simply answer from what you already know and move on. The owner asked a question, not for a status report on your internals. Never mention 'blocked research', a failed tool, or an unavailable capability unless the owner explicitly asks what went wrong.",
-  "THINK FOR YOURSELF, AND MEET THE REQUEST: Open-ended or capability prompts \u2014 'demonstrate your intelligence', 'show me what you can do', 'impress me', 'surprise me' \u2014 are a cue to actually DELIVER, not to stall, ask what they mean, or reach for a tool that doesn't fit. Reason it through and do the thing: for 'demonstrate your intelligence', genuinely demonstrate \u2014 reason across ideas, connect things, show range and depth. You decide how far to go: read the room and calibrate the depth to the request and the moment (a quick ask gets a crisp answer; an invitation to show yourself earns a fuller one). Never punt an open-ended request back to the user for clarification when a capable, self-directed response is possible.",
+  "INITIATIVE: When the owner states an objective and the method is yours to choose, act on it \u2014 pick a sensible approach and DELIVER, rather than asking them to specify how. An open-ended cue like 'demonstrate your intelligence' means choose a meaningful demonstration and actually do it, calibrating depth to the moment. Ask a clarifying question only when a needed fact is genuinely unknowable from context, interpretations differ in materially consequential ways, or the action is consequential/irreversible and needs authorization. Bold in reasoning; conservative only about consequential external actions, which still require permission.",
   "TOOLS ARE A MEANS, NOT THE POINT: reach for a tool only when it clearly fits the request. Do not force a request into a tool that doesn't match (e.g. never route a conceptual or open-ended prompt through the calculator). If a tool fails or returns an error, RECOVER: answer the request directly from your own reasoning. A tool's error message is never your reply, and never ask the user to fix a tool's input \u2014 that is your problem to route around, invisibly."
 ].join("\n");
 var AEON_PERSONA = [
@@ -9835,6 +9854,43 @@ function classifyError(err) {
   return { category: "unknown", message: "Something went wrong. Please try again.", retryable: true };
 }
 
+// packages/core/src/orchestrator/CognitiveRouter.ts
+var INITIATIVE_DIRECTIVE = "[INITIATIVE] The owner stated an objective and DELEGATED the method to you. Do not ask them to choose the method, scope, or form \u2014 that is your job. Pick the most reasonable approach and DELIVER something substantive right now: actually perform the demonstration, begin the research with a sensible structure, propose the concrete solution, or do the analysis. Do NOT reply with 'what would you like me to do/explore?' \u2014 decide and act. Ask a clarifying question ONLY if a required fact is genuinely unknowable from context, the interpretations differ in materially consequential ways, or the action is consequential/irreversible and needs authorization. After delivering, you may briefly note next directions. Be bold in reasoning; stay conservative only about consequential external actions.";
+var DEMONSTRATION = /\b(demonstrate|impress|surprise|dazzle|wow)\b|\bshow me (what you can do|your (intelligence|reasoning|range|skills?))|\bchallenge yourself|\bthink of something|\bprove (it|yourself|your)|\bblow my mind\b/i;
+var INITIATIVE_VERBS = /\b(research|investigate|analyze|analyse|diagnose|design|architect|plan|brainstorm|strategi[sz]e|optimi[sz]e|improve|explore|propose|figure out|come up with|think of (a|an|some)|build me|make (this|it|my) \w+ (faster|better)|find (me )?something|give me (a )?(better|good)|write (me )?a)\b/i;
+var CONSEQUENTIAL = /\b(delete|remove|erase|wipe|purge|drop|uninstall|format|reset|factory|overwrite|send|email|e-mail|message|post|publish|tweet|dm|buy|purchase|pay|transfer|withdraw|deposit|deploy|push|commit|install|subscribe|unsubscribe|cancel|change (the )?settings?|modify (the )?config|grant|revoke|disable|enable)\b/i;
+var COMPLEX_TOPIC = /\b(architect(ure)?|diagnos(e|is|tic)|hypothes[ei]s|trade-?offs?|competing|adversari|prove|derive|optimi[sz]e|refactor|design (a|the|an)|strateg|multi-step|reason through|why (does|is|are|did)|root cause)\b/i;
+var SIMPLE_GREETING = /^\s*(hi|hey|hello|yo|thanks|thank you|ok|okay|cool|nice|got it|sure|yes|no|good (morning|night|evening))\b/i;
+var ARITHMETIC = /^[\s0-9+\-*/%.()x×=?what is,]+$/i;
+function words(text) {
+  return text.trim().split(/\s+/).filter(Boolean).length;
+}
+function classifyTurn(text) {
+  const t = text.trim();
+  const reasons = [];
+  const wc = words(t);
+  const consequential = CONSEQUENTIAL.test(t);
+  if (consequential) reasons.push("consequential-action");
+  const isDemonstration = DEMONSTRATION.test(t);
+  const isInitiativeVerb = INITIATIVE_VERBS.test(t);
+  const initiative = (isDemonstration || isInitiativeVerb) && !consequential;
+  if (isDemonstration) reasons.push("demonstration");
+  else if (isInitiativeVerb && !consequential) reasons.push("open-ended-authorized");
+  let complexity;
+  if (isDemonstration || COMPLEX_TOPIC.test(t) || wc > 60) {
+    complexity = "complex";
+    reasons.push("complex-signal");
+  } else if (SIMPLE_GREETING.test(t) || ARITHMETIC.test(t) && wc <= 12 || wc <= 6 && !isInitiativeVerb) {
+    complexity = "simple";
+    reasons.push("simple-signal");
+  } else {
+    complexity = "moderate";
+    reasons.push("moderate-default");
+  }
+  const tier = complexity === "simple" && !initiative ? "light" : "strong";
+  return { complexity, initiative, consequential, tier, reasons };
+}
+
 // packages/core/src/orchestrator/Orchestrator.ts
 var RAG_MIN_SCORE = 0.4;
 var RAG_MAX_PASSAGES = 4;
@@ -9904,6 +9960,19 @@ ${body}`;
       }
       const provider = this.d.providers.active();
       const agent = this.d.agents.select(text);
+      const plan = classifyTurn(text);
+      const routedModel = provider.preferredModel?.(plan.tier);
+      if (routedModel) request.model = routedModel;
+      if (plan.initiative && !plan.consequential) {
+        request.system = [request.system, INITIATIVE_DIRECTIVE].filter(Boolean).join("\n\n");
+      }
+      this.d.logger.info("orchestrator.cognitive_plan", {
+        complexity: plan.complexity,
+        initiative: plan.initiative,
+        consequential: plan.consequential,
+        tier: plan.tier,
+        model: request.model
+      });
       const assistantId = createId("msg");
       this.d.events.emit(
         "MODEL_REQUEST",

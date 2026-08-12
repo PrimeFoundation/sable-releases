@@ -140,10 +140,14 @@ export class ResearchScheduler {
     // so a concurrent tick can't double-dispatch.
     this.running = true;
     try {
+      // When the queue is deep, STOP enqueuing new work and drain the backlog instead —
+      // curiosity/association/hypothesis (and follow-ups) would otherwise grow it unbounded,
+      // laggng the Research view. Internal study (below) still runs; it enqueues nothing.
+      const backlogged = this.o.aeon.pendingMissions() >= COGNITION.maxPendingBacklog;
       // Curiosity cadence: every few runs, Aeon asks its OWN questions from what it
       // already knows, enriching the queue. Guarded inside Aeon (needs a model + a
       // base of claims); never disturbs the app on failure.
-      if (this.runsSinceCuriosity >= CURIOSITY_EVERY) {
+      if (!backlogged && this.runsSinceCuriosity >= CURIOSITY_EVERY) {
         this.runsSinceCuriosity = 0;
         try {
           await this.o.aeon.enqueueCuriosity();
@@ -164,7 +168,7 @@ export class ResearchScheduler {
       }
       // Hypothesis: occasionally form a falsifiable conjecture and queue its test.
       // The test mission is then picked up like any other and judged in run().
-      if (this.runsSinceHypothesis >= HYPOTHESIZE_EVERY) {
+      if (!backlogged && this.runsSinceHypothesis >= HYPOTHESIZE_EVERY) {
         this.runsSinceHypothesis = 0;
         try {
           await this.o.aeon.formHypothesis();
@@ -183,7 +187,7 @@ export class ResearchScheduler {
       }
       // Association: hunt for a non-obvious cross-domain link. Any question it seeds is
       // picked up like other autonomous missions on a later beat.
-      if (this.runsSinceAssociate >= ASSOCIATE_EVERY) {
+      if (!backlogged && this.runsSinceAssociate >= ASSOCIATE_EVERY) {
         this.runsSinceAssociate = 0;
         try {
           await this.o.aeon.findAssociation();

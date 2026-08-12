@@ -1035,6 +1035,8 @@ export class Aeon {
    */
   private generateFollowups(parent: ResearchMission, report: ResearchReport): void {
     if ((parent.generation ?? 0) >= MAX_GENERATION) return;
+    // Don't deepen the tree when the queue is already deep — drain the backlog first.
+    if (this.queue.pending() >= COGNITION.maxPendingBacklog) return;
     // Don't multiply weak research — only branch off missions that found solid,
     // well-sourced answers. This keeps the graph dense with quality, not noise.
     if ((report.confidence ?? 0) < FOLLOWUP_MIN_CONFIDENCE) return;

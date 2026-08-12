@@ -1,4 +1,4 @@
-import { useState, type ReactNode } from "react";
+import { useMemo, useState, type ReactNode } from "react";
 import type { ResearchMission, ResearchReport, ImprovementProposal, Contradiction, Understanding, Hypothesis, Insight, Focus, SelfEvent } from "@sable/core";
 import { GraphView } from "./GraphView";
 
@@ -82,6 +82,14 @@ export function ResearchView({ available, online, missions, reports, vault, busy
   const trustedSet = new Set(mind.trustedClaimIds);
   const isTrusted = (u: Understanding) => u.claimIds.length > 0 && u.claimIds.every((id) => trustedSet.has(id));
   const [repairing, setRepairing] = useState(false);
+  // O(1) report lookup by mission (was an O(reports) scan per mission → O(missions×reports)).
+  const reportByMission = useMemo(() => {
+    const m = new Map<string, ResearchReport>();
+    for (const r of reports) if (!m.has(r.missionId)) m.set(r.missionId, r);
+    return m;
+  }, [reports]);
+  // Cap how many subject folders render at once, so a huge backlog can't flood the DOM.
+  const subjectGroups = useMemo(() => groupBySubject(missions), [missions]);
   const repairGraph = async () => {
     setRepairing(true);
     try {
@@ -444,28 +452,50 @@ export function ResearchView({ available, online, missions, reports, vault, busy
         {missions.length > 0 && (
           <div style={{ marginTop: 20 }}>
             <div className="group-label">Subjects</div>
-            {groupBySubject(missions).map((g) => {
-              const done = g.missions.filter((m) => m.status === "done").length;
-              return (
-                <details key={g.rootId} className="research-folder" open={g.missions.length <= 6}>
-                  <summary className="research-folder-head">
-                    <span className="research-folder-title">{g.title}</span>
-                    <span className="research-folder-meta mono">
-                      {g.missions.length} mission{g.missions.length === 1 ? "" : "s"} · {done} done
-                    </span>
-                  </summary>
-                  <div className="research-folder-body">
-                    {g.missions.map((m) => (
-                      <MissionRow key={m.id} mission={m} report={reports.find((r) => r.missionId === m.id)} />
-                    ))}
-                  </div>
-                </details>
-              );
-            })}
+            {subjectGroups.slice(0, MAX_FOLDERS).map((g) => (
+              <ResearchFolder key={g.rootId} group={g} reportByMission={reportByMission} />
+            ))}
+            {subjectGroups.length > MAX_FOLDERS && (
+              <p className="help" style={{ marginTop: 8 }}>+{subjectGroups.length - MAX_FOLDERS} more subject folders not shown</p>
+            )}
           </div>
         )}
       </div>
     </>
+  );
+}
+
+/** Bounds so a large research backlog can't flood the DOM (the cause of Research-tab lag). */
+const MAX_FOLDERS = 40;
+const MAX_ROWS_PER_FOLDER = 40;
+
+/**
+ * One subject folder. Renders its mission rows ONLY when open — a closed folder (the common
+ * case with a deep queue) costs zero rows in the DOM. With hundreds of pending missions this
+ * is the difference between smooth scrolling and a frozen tab.
+ */
+function ResearchFolder({ group, reportByMission }: { group: { rootId: string; title: string; missions: ResearchMission[] }; reportByMission: Map<string, ResearchReport> }) {
+  const [open, setOpen] = useState(group.missions.length <= 6);
+  const done = group.missions.filter((m) => m.status === "done").length;
+  return (
+    <details className="research-folder" open={open} onToggle={(e) => setOpen((e.currentTarget as HTMLDetailsElement).open)}>
+      <summary className="research-folder-head">
+        <span className="research-folder-title">{group.title}</span>
+        <span className="research-folder-meta mono">
+          {group.missions.length} mission{group.missions.length === 1 ? "" : "s"} · {done} done
+        </span>
+      </summary>
+      {open && (
+        <div className="research-folder-body">
+          {group.missions.slice(0, MAX_ROWS_PER_FOLDER).map((m) => (
+            <MissionRow key={m.id} mission={m} report={reportByMission.get(m.id)} />
+          ))}
+          {group.missions.length > MAX_ROWS_PER_FOLDER && (
+            <p className="help">+{group.missions.length - MAX_ROWS_PER_FOLDER} more in this subject</p>
+          )}
+        </div>
+      )}
+    </details>
   );
 }
 
