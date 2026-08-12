@@ -30,7 +30,7 @@ export function RightCore({ status, activity, tasksActive }: Props) {
       k: "Core",
       v: (
         <>
-          <span className={`dot ${coreDot} live`} /> {state.toUpperCase()}
+          <span className={`dot ${coreDot} live`} /> {state === "connected" ? "Connected" : state === "offline" ? "Offline" : "Demo"}
         </>
       ),
     },
@@ -47,7 +47,7 @@ export function RightCore({ status, activity, tasksActive }: Props) {
       k: "Memory",
       v: (
         <>
-          <span className="dot ok" /> READY
+          <span className="dot ok" /> Ready
         </>
       ),
       sub: `${status?.memory.facts ?? 0} learned`,
@@ -72,7 +72,7 @@ export function RightCore({ status, activity, tasksActive }: Props) {
       k: "Tasks",
       v: (
         <>
-          <span className={`dot ${tasksActive ? "warn" : "idle"}`} /> {tasksActive} ACTIVE
+          <span className={`dot ${tasksActive ? "warn" : "idle"}`} /> {tasksActive} active
         </>
       ),
     },
@@ -80,7 +80,7 @@ export function RightCore({ status, activity, tasksActive }: Props) {
       k: "System",
       v: (
         <>
-          <span className="dot ok" /> OPTIMAL
+          <span className="dot ok" /> Healthy
         </>
       ),
       sub: `v${status?.system.version ?? "0.1.0"} · ${uptime(status?.system.uptimeMs ?? 0)}`,
@@ -90,7 +90,7 @@ export function RightCore({ status, activity, tasksActive }: Props) {
   return (
     <aside className="core">
       <div className="core-head">
-        <span className="t">SABLE CORE</span>
+        <span className="t">Sable Core</span>
         <span className={`dot ${coreDot} live`} />
       </div>
 
@@ -106,10 +106,11 @@ export function RightCore({ status, activity, tasksActive }: Props) {
         ))}
       </div>
 
-      <div className="core-activity">
-        <h5>Activity</h5>
+      {/* Raw activity is secondary — behind a disclosure, collapsed by default. */}
+      <details className="core-activity">
+        <summary>Activity details{activity.length > 0 ? ` · ${activity.length}` : ""}</summary>
         {activity.length === 0 ? (
-          <div className="act-empty">Awaiting events…</div>
+          <div className="act-empty">No recent activity.</div>
         ) : (
           <div className="act">
             {activity.slice(0, 40).map((a) => (
@@ -121,7 +122,7 @@ export function RightCore({ status, activity, tasksActive }: Props) {
             ))}
           </div>
         )}
-      </div>
+      </details>
     </aside>
   );
 }
