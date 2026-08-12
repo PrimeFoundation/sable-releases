@@ -7610,18 +7610,14 @@ ${sourceBlock}`;
     }
     const sourceBlock = sources.map((s, i) => `[${i + 1}] (${s.title})
 ${evidence[i]}`).join("\n\n");
-    const prompt = `You are Aeon, a research intelligence. Answer the QUESTION using ONLY the numbered SOURCES (already reduced to their key facts). Never invent facts. Cite every finding by source number, e.g. [1] or [2][3].
+    const prompt = `You are Aeon, a research intelligence. Answer the QUESTION using ONLY the numbered SOURCES (already reduced to their key facts). Never invent facts. Cite every finding by source number in brackets.
 
-Respond EXACTLY in this format:
-CONCLUSION: <one short paragraph>
-FINDINGS:
-- <finding> [n]
-- <finding> [n]
-UNCERTAINTY: <what remains unverified or unclear>
-OPEN QUESTIONS:
-- <question raised but not answered>
-NEXT:
-- <a worthwhile follow-up research direction>
+Use these labels, each on its own line. Write real content on every line \u2014 do NOT copy the wording of the instructions, and do NOT leave any placeholder text:
+CONCLUSION: one short paragraph that directly answers the question.
+FINDINGS: 2 to 5 bullet lines below this label. Each bullet is ONE complete factual sentence drawn from the sources, ending with its source number(s) in brackets. Example of the shape (not the content): '- Worker ants prefer stronger pheromone trails. [1]'
+UNCERTAINTY: one sentence on what remains unverified or unclear.
+OPEN QUESTIONS: bullet lines of specific questions the sources raise but do not answer.
+NEXT: bullet lines of worthwhile follow-up research directions.
 
 QUESTION: ${mission.question}
 
@@ -7637,25 +7633,40 @@ ${sourceBlock}`;
   }
 };
 function parseSynthesis(raw, sourceCount, question) {
-  const text = (raw || "").trim();
-  const conclusion = /CONCLUSION:\s*([\s\S]*?)(?:\nFINDINGS:|\nUNCERTAINTY:|\nOPEN QUESTIONS:|\nNEXT:|$)/i.exec(text)?.[1]?.trim() || "";
-  const findingsBlock = /FINDINGS:\s*([\s\S]*?)(?:\nUNCERTAINTY:|\nOPEN QUESTIONS:|\nNEXT:|$)/i.exec(text)?.[1] ?? "";
-  const uncertainty = /UNCERTAINTY:\s*([\s\S]*?)(?:\nOPEN QUESTIONS:|\nNEXT:|$)/i.exec(text)?.[1]?.trim() || void 0;
-  const openQuestions = bulletList(/OPEN QUESTIONS:\s*([\s\S]*?)(?:\nNEXT:|$)/i.exec(text)?.[1]);
-  const recommendedNext = bulletList(/NEXT:\s*([\s\S]*?)$/i.exec(text)?.[1]);
+  const text = (raw || "").trim().replace(/\*\*|__/g, "");
+  const clip = (s) => {
+    const t = (s ?? "").trim();
+    return isPlaceholder(t) ? "" : t;
+  };
+  const conclusion = clip(/CONCLUSION\s*:\s*([\s\S]*?)(?:\nFINDINGS\s*:|\nUNCERTAINTY\s*:|\nOPEN QUESTIONS\s*:|\nNEXT\s*:|$)/i.exec(text)?.[1]);
+  const findingsBlock = /FINDINGS\s*:\s*([\s\S]*?)(?:\nUNCERTAINTY\s*:|\nOPEN QUESTIONS\s*:|\nNEXT\s*:|$)/i.exec(text)?.[1] ?? "";
+  const uncertainty = clip(/UNCERTAINTY\s*:\s*([\s\S]*?)(?:\nOPEN QUESTIONS\s*:|\nNEXT\s*:|$)/i.exec(text)?.[1]) || void 0;
+  const openQuestions = bulletList(/OPEN QUESTIONS\s*:\s*([\s\S]*?)(?:\nNEXT\s*:|$)/i.exec(text)?.[1]);
+  const recommendedNext = bulletList(/NEXT\s*:\s*([\s\S]*?)$/i.exec(text)?.[1]);
   const findings = [];
   for (const line of findingsBlock.split("\n")) {
-    const m = line.match(/^\s*[-*]\s*(.+)$/);
+    const m = line.match(/^\s*(?:[-*•]|\d+[.)])\s*(.+)$/);
     if (!m) continue;
     const body = m[1].trim();
     const cites = [...body.matchAll(/\[(\d+)\]/g)].map((c) => Number(c[1])).filter((n) => n >= 1 && n <= sourceCount);
     const clean = body.replace(/\[(\d+)\]/g, "").replace(/\s+/g, " ").trim();
-    if (clean) findings.push({ text: clean, cites: [...new Set(cites)] });
+    if (isRealFinding(clean)) findings.push({ text: clean, cites: [...new Set(cites)] });
   }
-  if (findings.length === 0) {
-    findings.push({ text: `Gathered sources relevant to "${question}".`, cites: Array.from({ length: sourceCount }, (_, i) => i + 1) });
-  }
-  return { conclusion: conclusion || `Findings gathered for: ${question}`, findings, uncertainty, openQuestions, recommendedNext };
+  const finalConclusion = conclusion || (findings.length ? findings.slice(0, 3).map((f) => f.text).join(" ") : `No usable findings for: ${question}`);
+  return { conclusion: finalConclusion, findings, uncertainty, openQuestions, recommendedNext };
+}
+function isRealFinding(s) {
+  const t = s.trim();
+  if (t.length < 3) return false;
+  if (!/[a-z]/i.test(t)) return false;
+  if (/^<.*>$/.test(t)) return false;
+  if (/^\(?(none|n\/?a|nothing|no findings?|placeholder|finding|fact|point)\)?\s*\d*\.?$/i.test(t)) return false;
+  return true;
+}
+function isPlaceholder(t) {
+  if (!t) return true;
+  if (/^<.*>$/.test(t)) return true;
+  return /^\(?(one short paragraph|what remains|a worthwhile|question raised|finding|n\/?a|none)\b/i.test(t);
 }
 function bulletList(block) {
   if (!block) return void 0;

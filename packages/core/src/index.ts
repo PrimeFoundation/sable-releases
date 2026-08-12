@@ -117,7 +117,7 @@ export { SearchKnowledgeTool } from "./rag/tools.js";
 
 // Aeon — the brother research intelligence (see docs/AEON.md).
 export { Aeon } from "./research/Aeon.js";
-export type { AeonOptions, AeonSnapshot, DispatchInput, Understanding } from "./research/Aeon.js";
+export type { AeonOptions, AeonSnapshot, DispatchInput, Understanding, Hypothesis, Insight, Focus } from "./research/Aeon.js";
 export { KnowledgeVault, SOURCE_QUALITY, epistemicFor, isStale, FRESHNESS_HORIZON_MS } from "./research/KnowledgeVault.js";
 export type {
   Source,

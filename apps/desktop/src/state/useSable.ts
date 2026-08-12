@@ -18,7 +18,18 @@ import type {
   ResearchReport,
   ImprovementProposal,
   Contradiction,
+  Understanding,
+  Hypothesis,
+  Insight,
+  Focus,
 } from "@sable/core";
+
+export interface MindState {
+  focus?: Focus;
+  understandings: Understanding[];
+  hypotheses: Hypothesis[];
+  insights: Insight[];
+}
 
 export type PendingPermission = PermissionRequest & { resolve: (granted: boolean) => void };
 
@@ -588,6 +599,7 @@ export function useSable() {
   const [researchContradictions, setResearchContradictions] = useState<Contradiction[]>([]);
   const [researchInterests, setResearchInterestsState] = useState<string[]>([]);
   const [researchGraph, setResearchGraph] = useState<{ nodes: { id: string; statement: string; epistemic: string; confidence: number; freshness?: string; evidence?: string; sources?: { title: string; url?: string; type?: string }[] }[]; edges: { from: string; to: string; kind: "related" | "corroborates" | "contradicts" }[] }>({ nodes: [], edges: [] });
+  const [researchMind, setResearchMind] = useState<MindState>({ understandings: [], hypotheses: [], insights: [] });
   const setResearchInterests = useCallback(
     async (list: string[]) => {
       await sable.setResearchInterests(list);
@@ -605,6 +617,13 @@ export function useSable() {
     setResearchInterestsState(sable.listResearchInterests());
     setResearchGraph(sable.researchGraph(40));
     setVaultCounts(sable.researchVaultCounts());
+    // Aeon's inner life — his train of thought, understandings, conjectures, insights.
+    setResearchMind({
+      focus: sable.currentFocus(),
+      understandings: sable.listUnderstandings(),
+      hypotheses: sable.listHypotheses(),
+      insights: sable.listInsights(),
+    });
     const st = sable.autonomousResearchStatus();
     setResearchAutonomousState(st?.enabled ?? false);
     setResearchStatus(st ? { enabled: st.enabled, pending: st.pending, runsInWindow: st.runsInWindow, maxPerWindow: st.maxPerWindow } : null);
@@ -1056,6 +1075,7 @@ export function useSable() {
     researchContradictions,
     researchInterests,
     researchGraph,
+    researchMind,
     setResearchInterests,
     researchProposals,
     proposeImprovement,

@@ -1,6 +1,31 @@
-import { useState } from "react";
-import type { ResearchMission, ResearchReport, ImprovementProposal, Contradiction } from "@sable/core";
+import { useState, type ReactNode } from "react";
+import type { ResearchMission, ResearchReport, ImprovementProposal, Contradiction, Understanding, Hypothesis, Insight, Focus } from "@sable/core";
 import { GraphView } from "./GraphView";
+
+/** Verdict colors for Aeon's hypotheses — supported (good), refuted (owned), open/unsure. */
+const HYP_COLOR: Record<string, string> = {
+  open: "var(--warn)",
+  supported: "var(--ok)",
+  refuted: "var(--crimson-bright)",
+  inconclusive: "var(--text-mute)",
+};
+
+/** One card in Aeon's mind panel — a titled, counted list that degrades to an empty note. */
+function MindCard({ title, count, empty, children }: { title: string; count: number; empty: string; children: ReactNode }) {
+  return (
+    <div style={{ flex: "1 1 240px", minWidth: 220, background: "var(--panel)", border: "1px solid var(--line)", borderRadius: "var(--r)", padding: "10px 12px" }}>
+      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "baseline", marginBottom: 8 }}>
+        <span style={{ fontWeight: 600, fontSize: 13 }}>{title}</span>
+        <span style={{ color: "var(--text-dim)", fontSize: 12 }}>{count}</span>
+      </div>
+      {count === 0 ? (
+        <p style={{ color: "var(--text-mute)", fontSize: 12, margin: 0 }}>{empty}</p>
+      ) : (
+        <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>{children}</div>
+      )}
+    </div>
+  );
+}
 
 interface Props {
   available: boolean;
@@ -17,6 +42,7 @@ interface Props {
   contradictions: Contradiction[];
   interests: string[];
   graph: { nodes: { id: string; statement: string; epistemic: string; confidence: number; freshness?: string; evidence?: string; sources?: { title: string; url?: string; type?: string }[] }[]; edges: { from: string; to: string; kind: "related" | "corroborates" | "contradicts" }[] };
+  mind: { focus?: Focus; understandings: Understanding[]; hypotheses: Hypothesis[]; insights: Insight[] };
   onSetInterests: (list: string[]) => Promise<void>;
   onSetAutonomous: (on: boolean) => Promise<void>;
   onDispatch: (input: { objective: string; question: string; depth?: number }) => Promise<ResearchReport | null>;
@@ -38,7 +64,7 @@ const STATUS_COLOR: Record<string, string> = {
  * intelligence. Phase 1 runs a dispatched mission immediately and shows the
  * cited report; autonomous background research arrives in a later phase.
  */
-export function ResearchView({ available, online, missions, reports, vault, busy, autonomous, active, status, proposals, flow, contradictions, interests, graph, onSetInterests, onSetAutonomous, onDispatch, onPropose, onProposalStatus }: Props) {
+export function ResearchView({ available, online, missions, reports, vault, busy, autonomous, active, status, proposals, flow, contradictions, interests, graph, mind, onSetInterests, onSetAutonomous, onDispatch, onPropose, onProposalStatus }: Props) {
   const [objective, setObjective] = useState("");
   const [question, setQuestion] = useState("");
   const [depth, setDepth] = useState(2);
@@ -143,6 +169,51 @@ export function ResearchView({ available, online, missions, reports, vault, busy
             )}
           </div>
         )}
+
+        <div style={{ marginBottom: 18 }}>
+          <div className="switch-title" style={{ marginBottom: 6 }}>Aeon's mind</div>
+          <p className="help" style={{ marginBottom: 10 }}>
+            Not just what he's stored — what he's <i>done</i> with it: the thread he's on now, the topics he's
+            distilled into understanding, the conjectures he's tested, and the links he's drawn across domains.
+          </p>
+          {mind.focus ? (
+            <div style={{ display: "flex", alignItems: "center", gap: 10, marginBottom: 12, fontSize: 13 }}>
+              <span style={{ color: "var(--text-dim)" }}>Thinking about</span>
+              <b>{mind.focus.topic}</b>
+              <span style={{ flex: "0 0 90px", height: 5, background: "var(--line)", borderRadius: 3, overflow: "hidden" }}>
+                <span style={{ display: "block", height: "100%", width: `${Math.min(100, (mind.focus.intensity / 5) * 100)}%`, background: "var(--crimson-bright)" }} />
+              </span>
+            </div>
+          ) : (
+            <p style={{ color: "var(--text-mute)", fontSize: 12, marginBottom: 12 }}>No active train of thought right now — he's between threads.</p>
+          )}
+          <div style={{ display: "flex", flexWrap: "wrap", gap: 12 }}>
+            <MindCard title="Understandings" count={mind.understandings.length} empty="Nothing distilled yet.">
+              {mind.understandings.slice(0, 4).map((u) => (
+                <div key={u.id} style={{ fontSize: 12 }}>
+                  <b>{u.topic}</b>
+                  <p style={{ margin: "2px 0 0", color: "var(--text-dim)" }}>{u.summary.length > 170 ? `${u.summary.slice(0, 170)}…` : u.summary}</p>
+                </div>
+              ))}
+            </MindCard>
+            <MindCard title="Hypotheses" count={mind.hypotheses.length} empty="No conjectures yet.">
+              {mind.hypotheses.slice(0, 4).map((h) => (
+                <div key={h.id} style={{ fontSize: 12 }}>
+                  <span style={{ color: HYP_COLOR[h.status] ?? "var(--text-mute)", fontSize: 11, textTransform: "uppercase", letterSpacing: "0.03em", marginRight: 6 }}>{h.status}</span>
+                  <span>{h.statement}</span>
+                </div>
+              ))}
+            </MindCard>
+            <MindCard title="Insights" count={mind.insights.length} empty="No cross-domain links yet.">
+              {mind.insights.slice(0, 4).map((i) => (
+                <div key={i.id} style={{ fontSize: 12 }}>
+                  <p style={{ margin: 0 }}>{i.statement}</p>
+                  {i.question && <span style={{ color: "var(--text-dim)", fontStyle: "italic" }}>↳ {i.question}</span>}
+                </div>
+              ))}
+            </MindCard>
+          </div>
+        </div>
 
         <div style={{ maxWidth: 620, marginBottom: 16 }}>
           <div className="switch-title" style={{ marginBottom: 6 }}>Standing interests</div>
