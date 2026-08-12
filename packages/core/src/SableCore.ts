@@ -543,9 +543,28 @@ export class SableCore {
       // reflection counter; when enough has accumulated, the mind reflects on its own
       // — the self-narrative grows on its own, not just when asked.
       this.events.onAny((e) => {
-        const p = (e.payload ?? {}) as { understanding?: boolean; topic?: string };
+        const p = (e.payload ?? {}) as {
+          understanding?: boolean;
+          topic?: string;
+          hypothesis?: boolean;
+          statement?: string;
+          verdict?: string;
+        };
         if (e.type === "RESEARCH_FINDING" && p.understanding) {
           this.history.record("aeon", "learned", `I came to understand ${p.topic ?? "a topic"}.`);
+          void this.persistHistory();
+          this.nudgeReflection("aeon");
+        } else if (e.type === "RESEARCH_FINDING" && p.hypothesis) {
+          // Aeon confronted one of his own conjectures with evidence. Being REFUTED is
+          // as much a part of his growth as being right — a mind that can be wrong.
+          const s = (p.statement ?? "a hypothesis").slice(0, 140);
+          const summary =
+            p.verdict === "refuted"
+              ? `I hypothesized that ${s} — the evidence refuted it. I was wrong, and I updated.`
+              : p.verdict === "supported"
+                ? `I hypothesized that ${s} — the evidence supported it.`
+                : `I hypothesized that ${s} — the evidence was inconclusive.`;
+          this.history.record("aeon", p.verdict === "refuted" ? "notable" : "learned", summary);
           void this.persistHistory();
           this.nudgeReflection("aeon");
         } else if (e.type === "SELF_MOD_APPLIED") {
@@ -764,6 +783,10 @@ export class SableCore {
   /** Aeon's consolidated understandings — the distilled, connected knowledge. */
   listUnderstandings() {
     return this.aeon?.listUnderstandings() ?? [];
+  }
+  /** Aeon's hypotheses — the conjectures he's formed and how the evidence resolved them. */
+  listHypotheses() {
+    return this.aeon?.listHypotheses() ?? [];
   }
 
   private async persistHistory(): Promise<void> {

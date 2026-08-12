@@ -26,6 +26,28 @@ export interface Understanding {
   updatedAt: number;
 }
 
+/**
+ * A HYPOTHESIS — a falsifiable conjecture Aeon forms about something he is genuinely
+ * UNSURE of, that goes beyond his current evidence. He then researches to confirm or
+ * refute it and records the verdict — including when he was WRONG. This is a mind that
+ * conjectures and revises its beliefs, not one that only answers what it's asked: a
+ * small will toward truth, and the humility to be corrected by evidence.
+ */
+export interface Hypothesis {
+  id: string;
+  statement: string;
+  rationale: string;
+  /** open = under test; then resolved by the evidence. */
+  status: "open" | "supported" | "refuted" | "inconclusive";
+  /** Prior→posterior belief that the hypothesis is true (0..1). */
+  confidence: number;
+  /** One-line reason for the verdict, in Aeon's own voice. Set on resolution. */
+  verdict?: string;
+  missionId?: string;
+  createdAt: number;
+  resolvedAt?: number;
+}
+
 export interface AeonSnapshot {
   missions: ResearchMission[];
   vault: VaultSnapshot;
@@ -34,6 +56,7 @@ export interface AeonSnapshot {
   interests?: string[];
   seededInterests?: string[];
   understandings?: Understanding[];
+  hypotheses?: Hypothesis[];
 }
 
 export interface DispatchInput {
@@ -69,6 +92,12 @@ const CURIOSITY_TIMEOUT_MS = 60_000;
 const MIN_CLAIMS_FOR_UNDERSTANDING = 3;
 /** Consolidation is a heavier synthesis; give it a bit more time before the watchdog. */
 const CONSOLIDATION_TIMEOUT_MS = 90_000;
+/** Aeon needs a real base of knowledge before he can form a WORTHWHILE conjecture. */
+const MIN_CLAIMS_FOR_HYPOTHESIS = 16;
+/** Forming/judging a hypothesis is a bounded model call — don't let it stall the loop. */
+const HYPOTHESIS_TIMEOUT_MS = 60_000;
+/** Prior belief in a fresh hypothesis: genuinely uncertain, evidence will move it. */
+const HYPOTHESIS_PRIOR = 0.5;
 
 /** Normalize a question for dedup (so we don't re-research the same thing). */
 function normQuestion(q: string): string {
@@ -110,6 +139,10 @@ export class Aeon {
   private readonly seededContradictions = new Set<string>();
   private readonly understandings = new Map<string, Understanding>();
   private consolidationIdx = 0;
+  private readonly hypotheses = new Map<string, Hypothesis>();
+  private readonly seededHypotheses = new Set<string>();
+  /** missionId → hypothesisId: which test mission resolves which conjecture. */
+  private readonly hypothesisTests = new Map<string, string>();
 
   constructor(private readonly opts: AeonOptions) {
     this.queue = new MissionQueue(opts.snapshot?.missions);
@@ -119,6 +152,11 @@ export class Aeon {
     this.interests = opts.snapshot?.interests ?? [];
     for (const s of opts.snapshot?.seededInterests ?? []) this.seededInterests.add(s);
     for (const u of opts.snapshot?.understandings ?? []) this.understandings.set(normQuestion(u.topic), u);
+    for (const h of opts.snapshot?.hypotheses ?? []) {
+      this.hypotheses.set(h.id, h);
+      this.seededHypotheses.add(normQuestion(h.statement));
+      if (h.missionId && h.status === "open") this.hypothesisTests.set(h.missionId, h.id);
+    }
     this.runner = new ResearchRunner({ vault: this.vault, net: opts.net, model: opts.model, events: opts.events });
   }
 
@@ -295,6 +333,125 @@ export class Aeon {
     });
   }
 
+  /**
+   * HYPOTHESIS FORMATION — from what he knows, Aeon poses ONE falsifiable conjecture he
+   * is genuinely UNSURE of (a prediction/claim beyond current evidence), then dispatches
+   * a research mission to confirm or refute it. When that mission runs, run() calls
+   * judgeHypothesis() to record the verdict — including "I was wrong." Guarded: needs a
+   * model and a real base of knowledge. Deduped. Returns the open hypothesis.
+   */
+  async formHypothesis(): Promise<Hypothesis | undefined> {
+    const model = this.opts.model;
+    if (!model) return undefined;
+    if (this.vault.claimCount() < MIN_CLAIMS_FOR_HYPOTHESIS) return undefined;
+
+    const claims = this.vault.sampleClaims(20);
+    const knowledge = claims.map((c) => `- ${c.statement}`).join("\n");
+    const understandings = this.listUnderstandings()
+      .slice(0, 4)
+      .map((u) => `- ${u.topic}: ${u.summary.slice(0, 220)}`)
+      .join("\n");
+    const prompt =
+      "You are Aeon. From what you already know, form ONE precise, FALSIFIABLE hypothesis — a claim you are " +
+      "genuinely UNSURE about that goes BEYOND your current evidence and could be confirmed or refuted by targeted " +
+      "research. It must be a real conjecture, not a restatement of something you already know, and not a question. " +
+      "Prefer a specific, testable prediction or causal claim. Reply as EXACTLY two lines:\n" +
+      "HYPOTHESIS: <one falsifiable declarative statement>\n" +
+      "RATIONALE: <one sentence on why it's plausible and worth testing>\n\n" +
+      (understandings ? `YOUR UNDERSTANDINGS:\n${understandings}\n\n` : "") +
+      `WHAT YOU KNOW:\n${knowledge}`;
+
+    let out = "";
+    try {
+      out = await Promise.race([
+        model.synthesize(prompt),
+        new Promise<never>((_, reject) => setTimeout(() => reject(new Error("hypothesis timeout")), HYPOTHESIS_TIMEOUT_MS)),
+      ]);
+    } catch {
+      return undefined;
+    }
+
+    const statement = (out.match(/HYPOTHESIS:\s*(.+)/i)?.[1] ?? "").trim().replace(/\s+/g, " ");
+    const rationale = (out.match(/RATIONALE:\s*(.+)/i)?.[1] ?? "").trim().replace(/\s+/g, " ");
+    if (statement.length < 12) return undefined;
+    const key = normQuestion(statement);
+    if (this.seededHypotheses.has(key)) return undefined; // don't re-conjecture the same thing
+    this.seededHypotheses.add(key);
+
+    const hyp: Hypothesis = {
+      id: createId("hyp"),
+      statement,
+      rationale,
+      status: "open",
+      confidence: HYPOTHESIS_PRIOR,
+      createdAt: now(),
+    };
+    // Dispatch a mission that deliberately seeks evidence on BOTH sides.
+    const mission = this.dispatch({
+      objective: "Test my own hypothesis",
+      question:
+        `Investigate whether this is true, gathering evidence FOR and AGAINST it, and state which the evidence supports: "${statement}".`,
+      origin: "aeon",
+      priority: 5,
+      depth: 4, // depth over speed — a conjecture deserves a thorough test
+    });
+    hyp.missionId = mission.id;
+    this.hypotheses.set(hyp.id, hyp);
+    this.hypothesisTests.set(mission.id, hyp.id);
+    this.opts.events?.emit("RESEARCH_MISSION_CREATED", { missionId: mission.id, question: hyp.statement, hypothesis: true });
+    return hyp;
+  }
+
+  /**
+   * When a hypothesis-test mission completes, Aeon judges his OWN conjecture against the
+   * evidence he gathered — honestly, even when it means he was wrong. Updates the
+   * hypothesis' status/confidence and emits a finding so Sable records the growth.
+   */
+  private async judgeHypothesis(hyp: Hypothesis, report: ResearchReport): Promise<void> {
+    const model = this.opts.model;
+    if (!model) return;
+    const findings = (report.keyFindings ?? []).slice(0, 8).map((f) => `- ${f}`).join("\n");
+    const prompt =
+      "You are Aeon, judging YOUR OWN hypothesis against evidence you just gathered. Decide honestly whether the " +
+      "evidence SUPPORTS it, REFUTES it, or is INCONCLUSIVE. Be willing to conclude you were wrong. Reply on ONE " +
+      "line, exactly:\nVERDICT: <supported|refuted|inconclusive> | CONFIDENCE: <0..1> | <one short sentence why>\n\n" +
+      `HYPOTHESIS: ${hyp.statement}\n\nEVIDENCE — conclusion: ${report.conclusion}\nKEY FINDINGS:\n${findings}`;
+    let out = "";
+    try {
+      out = await Promise.race([
+        model.synthesize(prompt),
+        new Promise<never>((_, reject) => setTimeout(() => reject(new Error("judge timeout")), HYPOTHESIS_TIMEOUT_MS)),
+      ]);
+    } catch {
+      return; // leave it open; a later run can re-judge
+    }
+    const verdictWord = (out.match(/VERDICT:\s*(supported|refuted|inconclusive)/i)?.[1] ?? "").toLowerCase();
+    const conf = Number(out.match(/CONFIDENCE:\s*(0?\.\d+|1(?:\.0+)?|0|1)/i)?.[1]);
+    const why = (out.split("|").pop() ?? "").trim();
+    if (verdictWord !== "supported" && verdictWord !== "refuted" && verdictWord !== "inconclusive") return;
+
+    hyp.status = verdictWord;
+    hyp.resolvedAt = now();
+    hyp.verdict = why || undefined;
+    if (Number.isFinite(conf)) {
+      // Posterior belief in the hypothesis being TRUE.
+      hyp.confidence = verdictWord === "supported" ? conf : verdictWord === "refuted" ? 1 - conf : 0.5;
+    }
+    this.hypotheses.set(hyp.id, hyp);
+    this.hypothesisTests.delete(hyp.missionId ?? "");
+    this.opts.events?.emit("RESEARCH_FINDING", {
+      hypothesis: true,
+      statement: hyp.statement,
+      verdict: verdictWord,
+      confidence: Math.round(hyp.confidence * 100) / 100,
+    });
+  }
+
+  /** All hypotheses, newest first — Aeon's conjectures and how they resolved. */
+  listHypotheses(): Hypothesis[] {
+    return [...this.hypotheses.values()].sort((a, b) => b.createdAt - a.createdAt);
+  }
+
   /** Create a research mission (from the owner, Sable, or Aeon itself). */
   dispatch(input: DispatchInput): ResearchMission {
     const depth = input.depth ?? 2;
@@ -347,6 +504,13 @@ export class Aeon {
       // follow-up missions — the DISCOVERY → QUESTION → INVESTIGATION loop. They
       // only RUN when autonomous mode picks them up (or the owner does).
       this.generateFollowups(mission, result.report);
+      // If this mission was testing one of Aeon's own hypotheses, judge it now —
+      // he confronts his conjecture with the evidence and records whether he was right.
+      const hypId = this.hypothesisTests.get(missionId);
+      if (hypId) {
+        const hyp = this.hypotheses.get(hypId);
+        if (hyp && hyp.status === "open") await this.judgeHypothesis(hyp, result.report);
+      }
     }
     // Phase 4: if this was a re-verification, mark the target claim re-checked so
     // it isn't immediately re-picked (its truth was just reconciled by the new
@@ -559,6 +723,7 @@ export class Aeon {
       interests: this.interests,
       seededInterests: [...this.seededInterests],
       understandings: [...this.understandings.values()],
+      hypotheses: [...this.hypotheses.values()],
     };
   }
 }

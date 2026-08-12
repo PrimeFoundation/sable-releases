@@ -52,12 +52,16 @@ const CURIOSITY_EVERY = 4;
 // Less often, Aeon CONSOLIDATES ("sleep") — distilling accumulated claims on a topic
 // into one connected understanding. Heavier, so rarer than curiosity.
 const CONSOLIDATE_EVERY = 8;
+// Occasionally Aeon forms a HYPOTHESIS — a falsifiable conjecture he then tests by
+// research and judges honestly. A mind that predicts and revises, not just answers.
+const HYPOTHESIZE_EVERY = 10;
 
 export class ResearchScheduler {
   private enabled = false;
   private lastRunAt = 0;
   private runsSinceCuriosity = 0;
   private runsSinceConsolidate = 0;
+  private runsSinceHypothesis = 0;
   private runs: number[] = [];
   private running = false;
 
@@ -137,6 +141,16 @@ export class ResearchScheduler {
           /* ignore */
         }
       }
+      // Hypothesis: occasionally form a falsifiable conjecture and queue its test.
+      // The test mission is then picked up like any other and judged in run().
+      if (this.runsSinceHypothesis >= HYPOTHESIZE_EVERY) {
+        this.runsSinceHypothesis = 0;
+        try {
+          await this.o.aeon.formHypothesis();
+        } catch {
+          /* ignore */
+        }
+      }
 
       // Priority when idle: queued follow-ups → re-verify a stale claim → seed a
       // standing interest → (fallback) Aeon's self-directed curiosity. Nothing → sleep.
@@ -156,6 +170,7 @@ export class ResearchScheduler {
 
       this.runsSinceCuriosity++;
       this.runsSinceConsolidate++;
+      this.runsSinceHypothesis++;
       this.lastRunAt = nowMs;
       this.runs.push(nowMs);
       this.o.events?.emit("RESEARCH_STARTED", { missionId: mission.id, question: mission.question, autonomous: true });
