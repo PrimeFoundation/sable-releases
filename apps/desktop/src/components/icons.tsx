@@ -44,7 +44,9 @@ type IconName =
   | "create"
   | "execute"
   | "notes"
-  | "bell";
+  | "bell"
+  | "eye"
+  | "eyeoff";
 
 const P: Record<IconName, JSX.Element> = {
   plus: <path d="M12 5v14M5 12h14" />,
@@ -95,6 +97,13 @@ const P: Record<IconName, JSX.Element> = {
   execute: <path d="M7 5l11 7-11 7z" />,
   notes: <path d="M6 3h9l3 3v15H6zM14 3v4h4M9 12h6M9 16h6" />,
   bell: <path d="M6 9a6 6 0 0112 0c0 5 2 6 2 6H4s2-1 2-6M10.5 20a1.6 1.6 0 003 0" />,
+  eye: (
+    <>
+      <path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7-10-7-10-7z" />
+      <circle cx="12" cy="12" r="2.6" />
+    </>
+  ),
+  eyeoff: <path d="M2 12s3.5-7 10-7c2 0 3.7.6 5.2 1.5M22 12s-3.5 7-10 7c-2 0-3.7-.6-5.2-1.5M9.5 9.5a3 3 0 004.2 4.2M3 3l18 18" />,
 };
 
 export function Icon({ name, size = 16 }: { name: IconName; size?: number }) {

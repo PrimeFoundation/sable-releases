@@ -3171,3 +3171,54 @@ textarea {
 .core-activity summary::before { content: "▸ "; color: var(--text-faint); }
 .core-activity[open] summary::before { content: "▾ "; }
 .core-activity summary:hover { color: var(--text-dim); }
+
+/* Fix: profile menu must anchor to the profile foot, not float to the page top. */
+.nav-foot { position: relative; }
+
+/* Conversation header controls: back (left), New chat (primary), Delete (quiet, separated). */
+.head-back {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 5px 10px 5px 6px;
+  border-radius: var(--r-sm);
+  color: var(--text-dim);
+  font-size: 13px;
+  cursor: pointer;
+  transition: background 0.14s, color 0.14s;
+}
+.head-back:hover { background: var(--hover); color: var(--text); }
+.head-del {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 30px;
+  height: 30px;
+  border-radius: var(--r-sm);
+  color: var(--text-mute);
+  cursor: pointer;
+  transition: background 0.14s, color 0.14s;
+}
+.head-del:hover { background: rgba(255, 59, 48, 0.12); color: var(--crimson-bright); }
+
+/* Eyes toggle in the top chrome, grouped next to voice. */
+.tb-eyes {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  height: 100%;
+  padding: 0 12px;
+  font-size: 11px;
+  letter-spacing: 0.02em;
+  color: var(--text-mute);
+  border-left: 1px solid var(--line);
+  cursor: pointer;
+  -webkit-app-region: no-drag;
+  transition: color 0.14s, background 0.14s;
+}
+.tb-eyes svg { opacity: 0.6; }
+.tb-eyes:hover { color: var(--text-dim); background: var(--hover); }
+.tb-eyes.on { color: var(--crimson-bright); }
+.tb-eyes.on svg { opacity: 1; }
+/* Let the health-detail wrap instead of being clipped. */
+.health-detail { white-space: normal; overflow-wrap: anywhere; }

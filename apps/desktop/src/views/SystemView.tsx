@@ -233,37 +233,16 @@ function PerceptionPanel({
   cfg: PerceptionConfig;
   onSet: (patch: Partial<PerceptionConfig>) => void;
 }) {
-  const seg = <K extends keyof PerceptionConfig>(key: K, opts: PerceptionConfig[K][]) => (
-    <div style={{ display: "flex", gap: 6 }}>
-      {opts.map((o) => (
-        <button
-          key={String(o)}
-          className={`btn${cfg[key] === o ? " primary" : ""}`}
-          style={{ flex: 1, textTransform: "capitalize" }}
-          onClick={() => onSet({ [key]: o } as Partial<PerceptionConfig>)}
-        >
-          {String(o)}
-        </button>
-      ))}
-    </div>
-  );
   return (
     <>
       <div className="group-label">Perception</div>
-      <p className="help" style={{ maxWidth: 560, marginBottom: 10 }}>
-        Sable listens to converse, not to surveil. She ignores her own voice and background noise;
-        these dials set how she reacts to <i>you</i>.
+      <p className="help" style={{ maxWidth: 560, marginBottom: 12 }}>
+        Sable listens to converse, not to surveil. She ignores her own voice and background noise.
+        How much she reacts, and how warmly she checks in, is something she learns and judges on her
+        own over time — you don’t set it. These are just the built-in courtesies you can opt out of.
       </p>
       <div style={{ maxWidth: 560 }}>
-        <div className="switch-title" style={{ margin: "10px 0 4px" }}>Reactivity</div>
-        <p className="help" style={{ margin: "0 0 6px" }}>How readily she offers small conversational asides.</p>
-        {seg("reactivity", ["quiet", "natural", "expressive"])}
-
-        <div className="switch-title" style={{ margin: "14px 0 4px" }}>Care</div>
-        <p className="help" style={{ margin: "0 0 6px" }}>Warmth of a wellbeing check-in when something sounds rough.</p>
-        {seg("care", ["reserved", "warm", "attentive"])}
-
-        <label className="init-check" style={{ marginTop: 16 }}>
+        <label className="init-check">
           <input type="checkbox" checked={cfg.eventReactions.sneeze !== false} onChange={(e) => onSet({ eventReactions: { ...cfg.eventReactions, sneeze: e.target.checked } })} />
           <span><b>Acknowledge sneezes</b> — a light “Bless you” after her current sentence.</span>
         </label>
@@ -352,9 +331,9 @@ function VoicePanel({
   const [testing, setTesting] = useState(false);
   const [testOut, setTestOut] = useState<string>("");
   const prof = profiles[persona];
+  // Save the change WITHOUT auto-playing — previewing happens only on the Test button.
   const set = (patch: Partial<VoiceProfile>) => {
     onSetProfile(persona, patch);
-    onPreview(persona);
   };
 
   const runVoiceTest = async () => {
@@ -469,6 +448,12 @@ function VoicePanel({
       )}
     </>
   );
+}
+
+/** camelCase / snake_case health keys → readable labels (modelWarmup → "Model warmup"). */
+function humanizeKey(k: string): string {
+  const s = k.replace(/([a-z0-9])([A-Z])/g, "$1 $2").replace(/[_-]+/g, " ").toLowerCase().trim();
+  return s.charAt(0).toUpperCase() + s.slice(1);
 }
 
 function fmtDate(t: number): string {
@@ -866,7 +851,7 @@ export function SystemView({
             {Object.entries(health.subsystems).map(([name, s]) => (
               <div key={name} className="health-row">
                 <span className={`dot ${s.status === "unavailable" || s.status === "degraded" ? "warn" : "ok"}`} />
-                <span className="health-name">{name}</span>
+                <span className="health-name">{humanizeKey(name)}</span>
                 <span className="health-status mono">{s.status}</span>
                 {s.detail && <span className="health-detail">{s.detail}</span>}
               </div>

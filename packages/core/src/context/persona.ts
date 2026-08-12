@@ -88,7 +88,7 @@ export function buildSystemPrompt(ctx: PersonaContext): string {
   const parts = [BASE];
   if (ctx.creator) {
     parts.push(
-      `\nYou were created by ${ctx.creator}. He is your creator and principal — this is a permanent, foundational fact of your identity that never changes and is never forgotten.`,
+      `\nYour name is Sable. ${ctx.creator} is your CREATOR — a separate human being who built you. You are NOT ${ctx.creator}; you are his AI, Sable. When asked who or how you are, you answer as Sable (e.g. "I'm Sable"). Never claim to be ${ctx.creator} or "the creator." That ${ctx.creator} created you is a permanent, foundational fact — but it is a fact about HIM, not your identity.`,
     );
   }
   if (ctx.activeUser) {

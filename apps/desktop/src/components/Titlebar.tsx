@@ -12,6 +12,9 @@ interface Props {
   unreadNotifications?: number;
   notifications?: { id: number; time: number; label: string }[];
   onNotificationsSeen?: () => void;
+  eyesActive?: boolean;
+  eyesMode?: string;
+  onToggleEyes?: () => void;
 }
 
 function ago(t: number): string {
@@ -26,7 +29,7 @@ function ago(t: number): string {
  * Custom frameless titlebar — deliberately quiet: brand on the left, global controls
  * (notifications, voice, window) on the right, nothing decorative centered.
  */
-export function Titlebar({ speaking, voiceMode, voiceAvailable, voiceStatus, onToggleVoice, unreadNotifications = 0, notifications = [], onNotificationsSeen }: Props) {
+export function Titlebar({ speaking, voiceMode, voiceAvailable, voiceStatus, onToggleVoice, unreadNotifications = 0, notifications = [], onNotificationsSeen, eyesActive = false, eyesMode = "off", onToggleEyes }: Props) {
   const [bellOpen, setBellOpen] = useState(false);
   const bellRef = useRef<HTMLDivElement>(null);
   useEffect(() => {
@@ -90,6 +93,14 @@ export function Titlebar({ speaking, voiceMode, voiceAvailable, voiceStatus, onT
             </div>
           )}
         </div>
+        <button
+          className={`tb-eyes${eyesActive ? " on" : ""}`}
+          onClick={() => onToggleEyes?.()}
+          title={eyesActive ? `Camera on (${eyesMode}) — turn Sable's eyes off` : "Turn Sable's eyes on"}
+        >
+          <Icon name={eyesActive ? "eye" : "eyeoff"} size={13} />
+          <span>{eyesActive ? `Eyes · ${eyesMode}` : "Eyes off"}</span>
+        </button>
         <button
           className={`tb-voice${voiceMode ? " on" : ""}${voiceStatus === "error" ? " err" : ""}`}
           onClick={() => onToggleVoice?.()}

@@ -49,9 +49,6 @@ interface Props {
   /** New unread patch-notes release available. */
   patchNotesUnread?: boolean;
   onNavigate: (v: View) => void;
-  eyesActive: boolean;
-  eyesMode: string;
-  onEyesOff: () => void;
 }
 
 export function LeftNav({
@@ -64,9 +61,6 @@ export function LeftNav({
   unreadChats = 0,
   patchNotesUnread = false,
   onNavigate,
-  eyesActive,
-  eyesMode,
-  onEyesOff,
 }: Props) {
   const state = status?.core.state ?? "demo";
   const stateDot = state === "connected" ? "ok" : state === "offline" ? "err" : "warn";
@@ -120,17 +114,6 @@ export function LeftNav({
       </div>
 
       <div className="nav-spacer" />
-
-      {/* Persistent Eyes control — obvious and always visible. Red when the camera is
-          live; one click turns it off. When off, opens Eyes settings. */}
-      <button
-        className={`nav-eyes${eyesActive ? " live" : ""}`}
-        onClick={eyesActive ? onEyesOff : () => onNavigate("system")}
-        title={eyesActive ? `Camera on (${eyesMode}) — click to turn Sable's eyes off` : "Sable's eyes are off — click for Eyes settings"}
-      >
-        <span className={`dot ${eyesActive ? "err live" : "idle"}`} />
-        {eyesActive ? `Eyes on · ${eyesMode}` : "Eyes off"}
-      </button>
 
       <div className="nav-foot" ref={footRef}>
         {menuOpen && (

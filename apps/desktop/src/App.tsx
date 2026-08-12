@@ -159,9 +159,6 @@ export function App() {
         isOwner={s.activeProfile?.isOwner ?? false}
         patchNotesUnread={patchNotesUnread}
         onNavigate={navigate}
-        eyesActive={s.eyesState.cameraActive}
-        eyesMode={s.eyesState.mode}
-        onEyesOff={() => s.setEyesMode("off")}
       />
 
       <main className="work">
@@ -182,6 +179,7 @@ export function App() {
             status={s.status}
             onSend={s.send}
             onDelete={s.deleteConversation}
+            onExit={newSession}
             onCaptureScreen={s.native ? s.captureScreen : undefined}
             onCaptureCamera={s.captureCamera}
             screenAttached={s.pendingImage}
@@ -346,6 +344,9 @@ export function App() {
         unreadNotifications={s.unreadNotifications}
         notifications={s.notifications}
         onNotificationsSeen={s.markNotificationsSeen}
+        eyesActive={s.eyesState.cameraActive}
+        eyesMode={s.eyesState.mode}
+        onToggleEyes={() => s.setEyesMode(s.eyesState.cameraActive ? "off" : "conversation")}
       />
       <div className="app-body">{content}</div>
       {paletteOpen && <CommandPalette commands={paletteCommands} onClose={() => setPaletteOpen(false)} />}

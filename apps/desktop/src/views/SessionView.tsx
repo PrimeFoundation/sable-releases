@@ -11,6 +11,7 @@ interface Props {
   status: SystemStatus | null;
   onSend: (text: string) => void;
   onDelete: (id: string) => void;
+  onExit: () => void;
   onCaptureScreen?: () => void;
   onCaptureCamera?: () => void;
   screenAttached?: boolean;
@@ -25,6 +26,7 @@ export function SessionView({
   status,
   onSend,
   onDelete,
+  onExit,
   onCaptureScreen,
   onCaptureCamera,
   screenAttached,
@@ -37,26 +39,21 @@ export function SessionView({
     bodyRef.current?.scrollTo({ top: bodyRef.current.scrollHeight, behavior: "smooth" });
   }, [messages, streaming, sending]);
 
-  const state = status?.core.state ?? "demo";
-  const connDot = state === "connected" ? "ok" : state === "offline" ? "err" : "warn";
-  const connLabel = state === "connected" ? "Connected" : state === "offline" ? "Offline" : "Demo";
-
   return (
     <>
       <header className="work-head">
+        <button className="head-back" title="Back to Chats" onClick={onExit}>‹ Chats</button>
         <span className="title">{conversation?.title ?? "New chat"}</span>
-        <span className="pill" style={{ marginLeft: "auto" }}>
-          <span className={`dot ${connDot} live`} /> {connLabel}
-        </span>
-        {conversation && (
-          <button
-            className="head-action"
-            title="Delete this session"
-            onClick={() => onDelete(conversation.id)}
-          >
-            Delete
-          </button>
-        )}
+        <div style={{ marginLeft: "auto", display: "flex", alignItems: "center", gap: 10 }}>
+          <button className="btn" onClick={onExit} title="Start a new chat">+ New chat</button>
+          {conversation && (
+            <button className="head-del" title="Delete this chat" onClick={() => onDelete(conversation.id)}>
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round">
+                <path d="M4 7h16M9 7V5h6v2M6 7l1 13h10l1-13" />
+              </svg>
+            </button>
+          )}
+        </div>
       </header>
 
       <div className="work-body" ref={bodyRef}>
