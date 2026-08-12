@@ -1,6 +1,7 @@
 import type { EmbeddingProvider } from "../embeddings/EmbeddingProvider.js";
 import { SemanticIndex } from "../embeddings/SemanticIndex.js";
 import type { StoredVector } from "../embeddings/VectorStore.js";
+import { type Reranker, rerankByRelevance, RERANK_DEFAULTS } from "../embeddings/Reranker.js";
 import { chunkText, type ChunkOptions } from "./chunk.js";
 
 /**
@@ -29,9 +30,17 @@ export class KnowledgeBase {
   private readonly index: SemanticIndex<ChunkRef>;
   private readonly docs = new Set<string>();
 
-  constructor(embedder: EmbeddingProvider, snapshot?: StoredVector<ChunkRef>[]) {
+  private reranker?: Reranker;
+
+  constructor(embedder: EmbeddingProvider, snapshot?: StoredVector<ChunkRef>[], reranker?: Reranker) {
     this.index = snapshot ? SemanticIndex.restore(embedder, snapshot) : new SemanticIndex(embedder);
+    this.reranker = reranker;
     for (const v of snapshot ?? []) this.docs.add(v.payload.docId);
+  }
+
+  /** Attach (or replace) the precision-stage reranker used by search(). */
+  setReranker(reranker: Reranker | undefined): void {
+    this.reranker = reranker;
   }
 
   /** Chunk, embed, and index a document. Re-ingesting a docId replaces it. */
@@ -50,10 +59,16 @@ export class KnowledgeBase {
     return chunks.length;
   }
 
-  /** The passages most relevant to a query, best first. */
+  /** The passages most relevant to a query, best first. Two-stage when a reranker is set:
+   *  a wider bi-encoder recall pass, then the reranker sharpens the top few. */
   async search(query: string, topK = 5, minScore = -Infinity): Promise<Passage[]> {
-    const hits = await this.index.search(query, topK, minScore);
-    return hits.map((h) => ({ text: h.payload.text, source: h.payload.source, docId: h.payload.docId, score: h.score }));
+    const candidateK = this.reranker ? Math.max(topK, RERANK_DEFAULTS.candidates) : topK;
+    const hits = await this.index.search(query, candidateK, minScore);
+    let passages: Passage[] = hits.map((h) => ({ text: h.payload.text, source: h.payload.source, docId: h.payload.docId, score: h.score }));
+    if (this.reranker && passages.length > 1) {
+      passages = await rerankByRelevance(this.reranker, query, passages, (p) => p.text, (p) => p.score, (p, score) => ({ ...p, score }));
+    }
+    return passages.slice(0, topK);
   }
 
   removeDoc(docId: string): number {

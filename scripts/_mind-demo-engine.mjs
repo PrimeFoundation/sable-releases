@@ -7148,6 +7148,23 @@ var KnowledgeVault = class {
   getClaim(id) {
     return this.claims.get(id);
   }
+  /**
+   * Set a claim's belief TIER — the graduation lever (directive §21). Autonomous research
+   * is capped at "validated" (see clampTier); this is how the OWNER elevates vetted
+   * knowledge to "trusted" / "integrated" (or revokes it). Belief, unlike evidence
+   * strength (confidence), is a decision — so it's set explicitly, never derived.
+   */
+  setTier(id, tier) {
+    const c = this.claims.get(id);
+    if (!c) return void 0;
+    c.tier = tier;
+    return c;
+  }
+  /** Claims at or above a given belief tier — e.g. everything the owner has trusted. */
+  claimsAtTier(...tiers) {
+    const want = new Set(tiers);
+    return [...this.claims.values()].filter((c) => want.has(c.tier));
+  }
   getContradictions() {
     return [...this.contradictions.values()];
   }
@@ -7689,24 +7706,47 @@ function classifySource(url) {
   return "unknown";
 }
 
+// packages/core/src/research/cognition.ts
+var COGNITION = {
+  /** How often each reflective act is attempted, in autonomous runs (lower = more often). */
+  cadence: {
+    curiosity: 4,
+    associate: 7,
+    consolidate: 8,
+    hypothesize: 10,
+    forget: 12
+  },
+  /** Minimum claims in the Vault before an act is worth doing. */
+  minClaims: {
+    understanding: 3,
+    // a single topic needs only a few claims to distill
+    curiosity: 12,
+    // ask good questions once there's a base to ask about
+    association: 12,
+    // cross-domain links need breadth across domains
+    hypothesis: 14
+    // a conjecture needs the most grounding — just above association
+  }
+};
+
 // packages/core/src/research/Aeon.ts
 var MAX_GENERATION = 2;
 var MAX_FOLLOWUP_WIDTH = 2;
 var FOLLOWUP_MIN_CONFIDENCE = 0.45;
 var MAX_TERMINAL_MISSIONS = 600;
 var MAX_REPORTS = 600;
-var MIN_CLAIMS_FOR_CURIOSITY = 12;
+var MIN_CLAIMS_FOR_CURIOSITY = COGNITION.minClaims.curiosity;
+var MIN_CLAIMS_FOR_UNDERSTANDING = COGNITION.minClaims.understanding;
+var MIN_CLAIMS_FOR_HYPOTHESIS = COGNITION.minClaims.hypothesis;
+var MIN_CLAIMS_FOR_ASSOCIATION = COGNITION.minClaims.association;
 var MAX_CURIOSITY_PER_GEN = 3;
 var CURIOSITY_TIMEOUT_MS = 6e4;
-var MIN_CLAIMS_FOR_UNDERSTANDING = 3;
 var CONSOLIDATION_TIMEOUT_MS = 9e4;
-var MIN_CLAIMS_FOR_HYPOTHESIS = 16;
 var HYPOTHESIS_TIMEOUT_MS = 6e4;
 var HYPOTHESIS_PRIOR = 0.5;
 var FOCUS_CAP = 5;
 var FOCUS_BOOST = 2;
 var FOCUS_DECAY = 1;
-var MIN_CLAIMS_FOR_ASSOCIATION = 12;
 var ASSOCIATION_TIMEOUT_MS = 6e4;
 function normQuestion(q) {
   return q.toLowerCase().replace(/[^a-z0-9 ]+/g, "").replace(/\s+/g, " ").trim();
@@ -7936,18 +7976,20 @@ ${knowledge}`;
     }
     const statement = (out.match(/HYPOTHESIS:\s*(.+)/i)?.[1] ?? "").trim().replace(/\s+/g, " ");
     const rationale = (out.match(/RATIONALE:\s*(.+)/i)?.[1] ?? "").trim().replace(/\s+/g, " ");
+    return this.seedHypothesis(statement, rationale);
+  }
+  /**
+   * Register a falsifiable conjecture and dispatch a mission to test it (seeking evidence
+   * on BOTH sides). Shared by formHypothesis (from what he knows) and findAssociation (a
+   * prediction implied by a cross-domain analogy). Deduped by statement; returns the open
+   * hypothesis, or undefined if the statement is empty or already conjectured.
+   */
+  seedHypothesis(statement, rationale) {
     if (statement.length < 12) return void 0;
     const key = normQuestion(statement);
     if (this.seededHypotheses.has(key)) return void 0;
     this.seededHypotheses.add(key);
-    const hyp = {
-      id: createId("hyp"),
-      statement,
-      rationale,
-      status: "open",
-      confidence: HYPOTHESIS_PRIOR,
-      createdAt: now()
-    };
+    const hyp = { id: createId("hyp"), statement, rationale, status: "open", confidence: HYPOTHESIS_PRIOR, createdAt: now() };
     const mission = this.dispatch({
       objective: "Test my own hypothesis",
       question: `Investigate whether this is true, gathering evidence FOR and AGAINST it, and state which the evidence supports: "${statement}".`,
@@ -8071,9 +8113,10 @@ ${findings}`;
 A: ${pair.a.statement}
 B: ${pair.b.statement}
 
-If \u2014 and ONLY if \u2014 there is a real, novel, TESTABLE connection between them, reply as EXACTLY two lines:
+If \u2014 and ONLY if \u2014 there is a real, novel, TESTABLE connection between them, reply as EXACTLY three lines:
 INSIGHT: <one sentence naming the shared principle or analogy>
 QUESTION: <one specific question worth researching to test or exploit it>
+PREDICTION: <one falsifiable claim this connection implies that research could confirm or refute, or the word none>
 If the link would be forced or trivial, reply with exactly: NONE`;
     let out = "";
     try {
@@ -8108,12 +8151,37 @@ If the link would be forced or trivial, reply with exactly: NONE`;
       });
       this.opts.events?.emit("RESEARCH_MISSION_CREATED", { missionId: m.id, question, insight: true });
     }
+    const prediction = (out.match(/PREDICTION:\s*(.+)/i)?.[1] ?? "").trim().replace(/\s+/g, " ");
+    if (prediction && !/^none\b/i.test(prediction)) {
+      this.seedHypothesis(prediction, `Predicted by the cross-domain insight: ${statement}`);
+    }
     this.opts.events?.emit("RESEARCH_FINDING", { insight: true, statement });
     return insight;
   }
   /** Aeon's cross-domain insights, newest first — the links he drew across what he knows. */
   listInsights() {
     return [...this.insights.values()].sort((a, b) => b.createdAt - a.createdAt);
+  }
+  /**
+   * BELIEF GRADUATION (owner decision — gated in SableCore). Aeon's autonomous research
+   * caps at "validated"; only the owner elevates a claim to "trusted" / "integrated" (or
+   * revokes it). Aeon carries out the promotion but never initiates it — he discovers and
+   * verifies; belief is the owner's to grant.
+   */
+  promoteClaim(id, tier) {
+    return !!this.vault.setTier(id, tier);
+  }
+  /** Promote every claim underpinning an understanding — "I trust this whole picture." */
+  promoteUnderstanding(id, tier) {
+    const u = [...this.understandings.values()].find((x) => x.id === id);
+    if (!u) return 0;
+    let n = 0;
+    for (const cid of u.claimIds) if (this.vault.setTier(cid, tier)) n++;
+    return n;
+  }
+  /** Claims the owner has graduated to a given belief tier (e.g. trusted/integrated). */
+  claimsAtTier(...tiers) {
+    return this.vault.claimsAtTier(...tiers);
   }
   /**
    * Stay on the train of thought: if a thread currently holds attention, dispatch ONE
@@ -8504,11 +8572,13 @@ var QueryKnowledgeVaultTool = class {
 // packages/core/src/research/ResearchScheduler.ts
 var DEFAULTS = { cooldownMs: 15e3, maxPerWindow: 30, windowMs: 36e5 };
 var MISSION_TIMEOUT_MS = 15 * 6e4;
-var CURIOSITY_EVERY = 4;
-var CONSOLIDATE_EVERY = 8;
-var HYPOTHESIZE_EVERY = 10;
-var FORGET_EVERY = 12;
-var ASSOCIATE_EVERY = 7;
+var {
+  curiosity: CURIOSITY_EVERY,
+  associate: ASSOCIATE_EVERY,
+  consolidate: CONSOLIDATE_EVERY,
+  hypothesize: HYPOTHESIZE_EVERY,
+  forget: FORGET_EVERY
+} = COGNITION.cadence;
 var ResearchScheduler = class {
   constructor(o) {
     this.o = o;
@@ -9757,9 +9827,19 @@ var SableCore = class {
             });
           }
           for (const h of await this.aeon.queryVault(query, 5)) {
-            const src = h.sources.map((s) => s.title).join(", ") || "Aeon research";
-            const ev = h.claim.evidence ? ` (evidence: ${h.claim.evidence})` : "";
-            out.push({ text: `${h.claim.statement}${ev}`, source: src, docId: h.claim.id, score: h.score });
+            const t = h.claim.tier;
+            if (t === "trusted" || t === "integrated") {
+              out.push({
+                text: h.claim.statement,
+                source: t === "integrated" ? "established knowledge (owner-integrated)" : "owner-trusted knowledge",
+                docId: h.claim.id,
+                score: h.score + (t === "integrated" ? 0.6 : 0.4)
+              });
+            } else {
+              const src = h.sources.map((s) => s.title).join(", ") || "Aeon research";
+              const ev = h.claim.evidence ? ` (evidence: ${h.claim.evidence})` : "";
+              out.push({ text: `${h.claim.statement}${ev}`, source: src, docId: h.claim.id, score: h.score });
+            }
           }
         }
         return out.sort((a, b) => b.score - a.score);
@@ -10107,6 +10187,35 @@ var SableCore = class {
   /** Aeon's cross-domain insights — the novel links he's drawn across what he knows. */
   listInsights() {
     return this.aeon?.listInsights() ?? [];
+  }
+  /**
+   * OWNER-ONLY belief graduation. Autonomous research caps at "validated"; only the owner
+   * elevates a claim to "trusted" / "integrated" — the point at which Sable may state it
+   * plainly and act on it with confidence — or revokes that trust. Non-owners are denied,
+   * so trust can never be self-granted by the system or by a guest profile.
+   */
+  promoteBelief(claimId, tier) {
+    if (!this.activeProfile.isOwner || !this.aeon) return false;
+    const ok = this.aeon.promoteClaim(claimId, tier);
+    if (ok) {
+      this.logger.info("sable.belief_promoted", { claimId, tier });
+      this.schedulePersistAeon();
+    }
+    return ok;
+  }
+  /** Owner-only: graduate every claim behind one of Aeon's understandings. Returns the count. */
+  promoteUnderstanding(understandingId, tier) {
+    if (!this.activeProfile.isOwner || !this.aeon) return 0;
+    const n = this.aeon.promoteUnderstanding(understandingId, tier);
+    if (n > 0) {
+      this.logger.info("sable.belief_promoted", { understandingId, tier, claims: n });
+      this.schedulePersistAeon();
+    }
+    return n;
+  }
+  /** Claims the owner has graduated to trusted/integrated belief — Sable's settled knowledge. */
+  trustedKnowledge() {
+    return this.aeon?.claimsAtTier("trusted", "integrated") ?? [];
   }
   /**
    * A compact snapshot of Aeon's inner life for the UI — his current train of thought,

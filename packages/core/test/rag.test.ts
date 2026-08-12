@@ -61,6 +61,17 @@ describe("KnowledgeBase", () => {
     expect(first).toBeGreaterThan(0);
   });
 
+  it("reranks document passages when a reranker is attached", async () => {
+    // Flat embedder → the bi-encoder can't rank; the reranker's lexical match must.
+    const flat: EmbeddingProvider = { id: "flat", async embed(t) { return t.map(() => [1, 0, 0]); } };
+    const { LexicalReranker } = await import("../src/embeddings/Reranker.js");
+    const kb = new KnowledgeBase(flat, undefined, new LexicalReranker());
+    await kb.ingest("a", "The mitochondria produce ATP through cellular respiration.", { source: "bio" });
+    await kb.ingest("b", "Photosynthesis converts sunlight into chemical energy in chloroplasts.", { source: "bio2" });
+    const hits = await kb.search("photosynthesis chloroplasts sunlight", 1);
+    expect(hits[0]!.docId).toBe("b"); // the on-topic passage, surfaced by the reranker
+  });
+
   it("survives a snapshot/restore round-trip", async () => {
     const kb = new KnowledgeBase(bagEmbedder());
     await kb.ingest("x", "engine piston torque", { source: "s" });

@@ -2,7 +2,7 @@ import { createId, now } from "@sable/shared";
 import type { EmbeddingProvider } from "../embeddings/EmbeddingProvider.js";
 import { SemanticIndex } from "../embeddings/SemanticIndex.js";
 import type { StoredVector } from "../embeddings/VectorStore.js";
-import type { Reranker } from "../embeddings/Reranker.js";
+import { type Reranker, rerankByRelevance } from "../embeddings/Reranker.js";
 
 /**
  * The Knowledge Vault — Aeon's store of world-knowledge WITH provenance. This is
@@ -363,23 +363,16 @@ export class KnowledgeVault {
    * Bounded and fail-safe — on error or timeout it returns the embedding order untouched,
    * so retrieval never gets worse or slower than the bi-encoder alone.
    */
-  private async applyRerank(question: string, hits: VaultHit[]): Promise<VaultHit[]> {
-    try {
-      const scores = await Promise.race([
-        this.reranker!.rerank(question, hits.map((h) => h.claim.statement)),
-        new Promise<never>((_, reject) => setTimeout(() => reject(new Error("rerank timeout")), RERANK_TIMEOUT_MS)),
-      ]);
-      if (!Array.isArray(scores) || scores.length !== hits.length) return hits;
-      const embs = hits.map((h) => h.score);
-      const lo = Math.min(...embs);
-      const hi = Math.max(...embs);
-      const norm = (s: number) => (hi > lo ? (s - lo) / (hi - lo) : 1);
-      return hits
-        .map((h, i) => ({ ...h, score: RERANK_BLEND * scores[i]! + (1 - RERANK_BLEND) * norm(h.score) }))
-        .sort((a, b) => b.score - a.score);
-    } catch {
-      return hits; // fall back to embedding order — never worse than stage one
-    }
+  private applyRerank(question: string, hits: VaultHit[]): Promise<VaultHit[]> {
+    return rerankByRelevance(
+      this.reranker!,
+      question,
+      hits,
+      (h) => h.claim.statement,
+      (h) => h.score,
+      (h, score) => ({ ...h, score }),
+      { blend: RERANK_BLEND, timeoutMs: RERANK_TIMEOUT_MS },
+    );
   }
 
   getSource(id: string): Source | undefined {

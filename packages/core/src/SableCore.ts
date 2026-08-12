@@ -450,7 +450,7 @@ export class SableCore {
       // Knowledge base (RAG): restore indexed docs + expose the search tool.
       if (this.embedder) {
         const snapshot = (await this.memory.recall("kb:snapshot")) as StoredVector<ChunkRef>[] | undefined;
-        this.knowledge = new KnowledgeBase(this.embedder, snapshot);
+        this.knowledge = new KnowledgeBase(this.embedder, snapshot, this.reranker);
         this.tools.register(new SearchKnowledgeTool(this.knowledge));
       }
     } catch (e) {

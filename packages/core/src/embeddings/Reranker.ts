@@ -19,6 +19,46 @@ export interface Reranker {
   rerank(query: string, documents: string[]): Promise<number[]>;
 }
 
+/** Shared reranking defaults, so every two-stage retrieval paces the same way. */
+export const RERANK_DEFAULTS = { candidates: 30, blend: 0.6, timeoutMs: 8_000 };
+
+/**
+ * Two-stage helper used by every retrieval path (the Vault, the document KnowledgeBase):
+ * re-score `items` with the reranker and blend that with their (normalized) first-stage
+ * score, returning them best-first. Bounded and FAIL-SAFE — on error, timeout, or a
+ * shape mismatch it returns the input order untouched, so retrieval is never worse or
+ * slower than stage one. Items with <2 entries are returned as-is (nothing to reorder).
+ */
+export async function rerankByRelevance<T>(
+  reranker: Reranker,
+  query: string,
+  items: T[],
+  getText: (t: T) => string,
+  getScore: (t: T) => number,
+  withScore: (t: T, score: number) => T,
+  opts?: { blend?: number; timeoutMs?: number },
+): Promise<T[]> {
+  if (items.length < 2) return items;
+  const blend = opts?.blend ?? RERANK_DEFAULTS.blend;
+  const timeoutMs = opts?.timeoutMs ?? RERANK_DEFAULTS.timeoutMs;
+  try {
+    const scores = await Promise.race([
+      reranker.rerank(query, items.map(getText)),
+      new Promise<never>((_, reject) => setTimeout(() => reject(new Error("rerank timeout")), timeoutMs)),
+    ]);
+    if (!Array.isArray(scores) || scores.length !== items.length) return items;
+    const embs = items.map(getScore);
+    const lo = Math.min(...embs);
+    const hi = Math.max(...embs);
+    const norm = (s: number) => (hi > lo ? (s - lo) / (hi - lo) : 1);
+    return items
+      .map((it, i) => withScore(it, blend * scores[i]! + (1 - blend) * norm(getScore(it))))
+      .sort((a, b) => getScore(b) - getScore(a));
+  } catch {
+    return items; // fall back to first-stage order — never worse
+  }
+}
+
 const STOP = new Set([
   "the", "a", "an", "of", "to", "in", "on", "for", "and", "or", "is", "are", "was", "were",
   "be", "been", "it", "its", "this", "that", "these", "those", "with", "as", "at", "by",
