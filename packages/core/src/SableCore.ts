@@ -814,6 +814,49 @@ export class SableCore {
     return this.aeon?.listInsights() ?? [];
   }
 
+  /**
+   * A compact snapshot of Aeon's inner life for the UI — his current train of thought,
+   * and how much he's understood / conjectured / connected, with the latest of each.
+   * This is the mind made legible. Undefined when Aeon isn't available (no embedder).
+   */
+  mindSnapshot():
+    | {
+        focus?: { topic: string; intensity: number };
+        understandings: { count: number; latest?: { topic: string; summary: string } };
+        hypotheses: { count: number; open: number; supported: number; refuted: number; inconclusive: number; latest?: { statement: string; status: string } };
+        insights: { count: number; latest?: { statement: string } };
+      }
+    | undefined {
+    if (!this.aeon) return undefined;
+    const understandings = this.aeon.listUnderstandings();
+    const hyps = this.aeon.listHypotheses();
+    const insights = this.aeon.listInsights();
+    const focus = this.aeon.currentFocus();
+    const by = (s: string) => hyps.filter((h) => h.status === s).length;
+    const u0 = understandings[0];
+    const h0 = hyps[0];
+    const i0 = insights[0];
+    return {
+      focus: focus ? { topic: focus.topic, intensity: focus.intensity } : undefined,
+      understandings: {
+        count: understandings.length,
+        latest: u0 ? { topic: u0.topic, summary: u0.summary } : undefined,
+      },
+      hypotheses: {
+        count: hyps.length,
+        open: by("open"),
+        supported: by("supported"),
+        refuted: by("refuted"),
+        inconclusive: by("inconclusive"),
+        latest: h0 ? { statement: h0.statement, status: h0.status } : undefined,
+      },
+      insights: {
+        count: insights.length,
+        latest: i0 ? { statement: i0.statement } : undefined,
+      },
+    };
+  }
+
   private async persistHistory(): Promise<void> {
     try {
       await this.memory.remember("self:history", this.history.snapshot());

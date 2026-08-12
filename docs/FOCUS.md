@@ -1,0 +1,95 @@
+# Sable — Focus List
+
+A living, prioritized view of **what to work on next**, kept separate from the
+historical version plan in [ROADMAP.md](ROADMAP.md). Updated 2026-08-12, after the
+0.2.12 cognition line (Aeon's mind) and the retrieval reranker.
+
+Legend: 🔴 high · 🟡 medium · 🟢 nice-to-have · ⏸ blocked/needs-owner.
+
+---
+
+## 1. Strategic focus (where the product goes)
+
+### 🔴 Make the mind VISIBLE
+Aeon now consolidates, conjectures, focuses, forgets, and draws cross-domain
+insights — but almost none of it is surfaced in the UI. The inner life is the
+product's soul; it should be legible.
+- A "Mind" panel: current train of thought, latest understandings, open
+  hypotheses (with their verdicts), recent cross-domain insights, and Aeon's
+  self-history timeline.
+- Sable should reference these in conversation ("Aeon's been preoccupied with X",
+  "he hypothesized Y and found he was wrong").
+
+### 🔴 Prove the mind works end-to-end on real models
+Everything is unit-tested with stubs. Run a long autonomous session on real
+Ollama (qwen2.5 + nomic-embed) and watch curiosity → hypothesis → association →
+consolidation actually fire, then tune the cadences/thresholds against reality.
+
+### 🟡 Voice as the primary interface
+Home is voice-first by design. Finish the loop: speaker audition + parameter
+tuning (needs owner's ears), barge-in robustness, and wake-word reliability.
+
+### 🟡 Trust & belief graduation
+Autonomous research caps at "validated." Design the owner-gated path from
+validated → trusted → integrated, so vetted knowledge can become belief Sable
+acts on with confidence.
+
+### 🟢 Association → hypothesis loop
+Today an insight seeds a curiosity question. Close the loop: let a strong
+cross-domain insight seed a *hypothesis* directly, so Aeon tests his own analogies.
+
+---
+
+## 2. Polish checklist (making what exists feel finished)
+
+### Cognition surfacing
+- [ ] `mindSnapshot()` on Core → counts + latest of understandings / hypotheses /
+      insights / focus, for the UI and health view. *(started this pass)*
+- [ ] Show Aeon's current focus as a subtle live indicator in the HUD.
+
+### Retrieval
+- [ ] Verify the BGE cross-encoder path on a real model pull
+      (`VITE_SABLE_RERANKER=bge`); confirm the lexical fallback triggers cleanly
+      when the download is blocked.
+- [ ] Extend the reranker to KnowledgeBase (document RAG) and to research source
+      selection — same seam, more precision where it matters.
+
+### UI / HUD
+- [ ] Right-hand panel pass (density, spacing, empty states).
+- [ ] Consistent empty/loading/error states across panels (no raw errors, no
+      dead space).
+- [ ] Verify collapsible sidebars never black-screen at any width (regression
+      guard for the grid-placement fix).
+
+### Voice / conversation
+- [ ] Confirm "new topic" / "branch off" feel right in live voice (shipped in
+      0.2.12; needs real-ear validation).
+- [ ] Make sure mechanical failures never leak into speech (persona rule shipped;
+      validate under real research load).
+
+### Robustness
+- [ ] Audit every background subsystem for graceful degradation when Ollama /
+      embedder / net is absent (spot-check: no red errors on a fresh machine).
+- [ ] Confirm autonomous research truly yields to live turns under load.
+
+---
+
+## 3. Deferred / blocked (owner action or external)
+
+- ⏸ **Code-signing certificate** — production auto-updates stay DISABLED until the
+  owner provides the signing cert + private-key workflow. (Architecture ready.)
+- ⏸ **Discord bot go-live** — needs the owner to create the Discord app and place
+  the token in `%APPDATA%\@sable\desktop\.sable-discord.json`. (Code ready.)
+- ⏸ **Voice speaker audition** — needs the owner's ears to pick from the 904
+  LibriTTS voices and tune parameters.
+- 🟢 **SearXNG** private meta-search — optional backend already supported via
+  `SABLE_SEARXNG_URL`; document a one-command local setup.
+
+---
+
+## Done recently (0.2.12 line)
+
+Topic-reset + blocked-research fix · hypothesis formation & belief revision ·
+train of thought / focus · selective forgetting · cross-domain association ·
+two-stage retrieval reranker. All committed; 358 core tests green. Not yet
+packaged into an installer.
