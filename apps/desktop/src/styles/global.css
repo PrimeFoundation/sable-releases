@@ -3085,3 +3085,47 @@ textarea {
 }
 .empty-state-title { font-size: 15px; font-weight: 600; color: var(--text); }
 .empty-state-text { font-size: 13px; color: var(--text-dim); line-height: 1.6; max-width: 420px; margin: 0; }
+
+/* Notifications bell + anchored panel (top-right chrome). */
+.tb-bell-wrap { position: relative; -webkit-app-region: no-drag; }
+.tb-bell { position: relative; }
+.tb-bell-badge {
+  position: absolute;
+  top: 1px;
+  right: 1px;
+  min-width: 14px;
+  height: 14px;
+  padding: 0 3px;
+  border-radius: 8px;
+  background: var(--accent);
+  color: #fff;
+  font-size: 9px;
+  font-weight: 700;
+  line-height: 14px;
+  text-align: center;
+}
+.tb-notif-panel {
+  position: absolute;
+  top: calc(100% + 6px);
+  right: 0;
+  width: 300px;
+  background: var(--panel-2);
+  border: 1px solid var(--line-2);
+  border-radius: var(--r);
+  box-shadow: 0 14px 36px rgba(0, 0, 0, 0.55);
+  z-index: 50;
+  overflow: hidden;
+}
+.tb-notif-head {
+  padding: 12px 14px;
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--text);
+  border-bottom: 1px solid var(--line);
+}
+.tb-notif-empty {
+  padding: 28px 14px;
+  text-align: center;
+  font-size: 12.5px;
+  color: var(--text-mute);
+}

@@ -1,10 +1,6 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { SableMark, Icon } from "./icons";
 import type { STTStatus } from "../voice/whisper";
-
-function clock(): string {
-  return new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
-}
 
 interface Props {
   speaking?: boolean;
@@ -12,15 +8,25 @@ interface Props {
   voiceAvailable?: boolean;
   voiceStatus?: STTStatus;
   onToggleVoice?: () => void;
+  /** Genuinely unread, actionable notifications (0 hides the badge). */
+  unreadNotifications?: number;
 }
 
-/** Custom frameless titlebar: brand, live clock, voice switch, window controls. */
-export function Titlebar({ speaking, voiceMode, voiceAvailable, voiceStatus, onToggleVoice }: Props) {
-  const [time, setTime] = useState(clock());
+/**
+ * Custom frameless titlebar — deliberately quiet: brand on the left, global controls
+ * (notifications, voice, window) on the right, nothing decorative centered.
+ */
+export function Titlebar({ speaking, voiceMode, voiceAvailable, voiceStatus, onToggleVoice, unreadNotifications = 0 }: Props) {
+  const [bellOpen, setBellOpen] = useState(false);
+  const bellRef = useRef<HTMLDivElement>(null);
   useEffect(() => {
-    const t = setInterval(() => setTime(clock()), 10_000);
-    return () => clearInterval(t);
-  }, []);
+    if (!bellOpen) return;
+    const onDown = (e: MouseEvent) => {
+      if (bellRef.current && !bellRef.current.contains(e.target as Node)) setBellOpen(false);
+    };
+    document.addEventListener("mousedown", onDown);
+    return () => document.removeEventListener("mousedown", onDown);
+  }, [bellOpen]);
   const w = window.sableNative;
 
   const label = !voiceAvailable
@@ -45,8 +51,23 @@ export function Titlebar({ speaking, voiceMode, voiceAvailable, voiceStatus, onT
         </span>
         <span className="tb-word">SABLE</span>
       </div>
-      <div className="tb-center mono">{time}</div>
       <div className="tb-right">
+        <div className="tb-bell-wrap" ref={bellRef}>
+          <button
+            className="tb-btn tb-bell"
+            title="Notifications"
+            onClick={() => setBellOpen((o) => !o)}
+          >
+            <Icon name="bell" size={14} />
+            {unreadNotifications > 0 && <span className="tb-bell-badge">{unreadNotifications > 9 ? "9+" : unreadNotifications}</span>}
+          </button>
+          {bellOpen && (
+            <div className="tb-notif-panel">
+              <div className="tb-notif-head">Notifications</div>
+              <div className="tb-notif-empty">You’re all caught up.</div>
+            </div>
+          )}
+        </div>
         <button
           className={`tb-voice${voiceMode ? " on" : ""}${voiceStatus === "error" ? " err" : ""}`}
           onClick={() => onToggleVoice?.()}
