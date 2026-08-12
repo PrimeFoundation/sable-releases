@@ -569,14 +569,10 @@ export function SystemView({
   return (
     <>
       <header className="work-head">
-        <span className="crumb">System</span>
-        <span className="title">Control Center</span>
+        <span className="title">System &amp; Settings</span>
       </header>
       <div className="work-body">
         <div className="page">
-          <div className="page-title">System</div>
-          <p className="page-lead">Configure the intelligence, memory, and behavior of your Sable.</p>
-
           <div className="group-label">Sable Identity</div>
           <div className="kv">
             <span className="k">Creator</span>

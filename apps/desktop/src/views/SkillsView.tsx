@@ -24,13 +24,11 @@ export function SkillsView({ skills }: { skills: Skill[] }) {
   return (
     <>
       <header className="work-head">
-        <span className="crumb">Skills</span>
-        <span className="title">Skills & Personas</span>
+        <span className="title">Skills</span>
         <span className="pill" style={{ marginLeft: "auto" }}>{skills.length} loaded</span>
       </header>
       <div className="work-body">
         <div className="page">
-          <div className="page-title">Skills & Personas</div>
           <p className="page-lead">
             Reusable, data-driven capabilities. Sable automatically applies the most relevant ones to
             each request — pulling in a specialist's approach without new code. Add more by dropping{" "}

@@ -22,8 +22,8 @@ export function TasksView({ tasks }: { tasks: Task[] }) {
   return (
     <>
       <header className="work-head">
-        <span className="crumb">Tasks</span>
-        <span className="title">Task Workspace</span>
+        <span className="title">Tasks</span>
+        <span className="subtitle">Everything Sable does runs as a tracked task.</span>
         {active.length > 0 && (
           <span className="pill" style={{ marginLeft: "auto" }}>
             <span className="dot warn live" /> {active.length} active
@@ -31,13 +31,13 @@ export function TasksView({ tasks }: { tasks: Task[] }) {
         )}
       </header>
       <div className="work-body">
-        <div className="page">
-          <div className="page-title">Tasks</div>
-          <p className="page-lead">
-            Everything Sable does runs as a tracked task with a live timeline of steps and tools.
-          </p>
-
-          {tasks.length === 0 && <div className="empty-state">No tasks yet. Start a conversation.</div>}
+        <div className="page page-narrow">
+          {tasks.length === 0 && (
+            <div className="empty-state-block">
+              <div className="empty-state-title">No tasks yet</div>
+              <p className="empty-state-text">Tasks appear here as Sable works — model calls, tool use, and approvals, each with a live timeline.</p>
+            </div>
+          )}
 
           {active.length > 0 && <div className="group-label">Active</div>}
           {active.map((t) => (

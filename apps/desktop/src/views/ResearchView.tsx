@@ -139,8 +139,8 @@ export function ResearchView({ available, online, missions, reports, vault, busy
   return (
     <>
       <header className="work-head" style={{ flexWrap: "wrap", rowGap: 8 }}>
-        <span className="crumb">Research</span>
-        <span className="title">Aeon</span>
+        <span className="title">Research</span>
+        <span className="subtitle">Aeon — Sable's research intelligence.</span>
         <span className="pill" title="Aeon's Knowledge Vault">
           {vault.claims} claims · {vault.sources} sources · {vault.links} links
           {vault.contradictions > 0 ? ` · ${vault.contradictions} contradiction${vault.contradictions === 1 ? "" : "s"}` : ""}

@@ -20,12 +20,10 @@ export function AgentsView({ agents }: { agents: AgentInfo[] }) {
   return (
     <>
       <header className="work-head">
-        <span className="crumb">Agents</span>
-        <span className="title">Capabilities</span>
+        <span className="title">Agents</span>
       </header>
       <div className="work-body">
         <div className="page">
-          <div className="page-title">Agents</div>
           <p className="page-lead">
             Agents are Sable's capabilities — one intelligence expressed through many specialized
             skills, not separate chatbots.

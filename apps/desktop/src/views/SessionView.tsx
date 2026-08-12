@@ -44,8 +44,7 @@ export function SessionView({
   return (
     <>
       <header className="work-head">
-        <span className="crumb">Session</span>
-        <span className="title">{conversation?.title ?? "Session"}</span>
+        <span className="title">{conversation?.title ?? "New chat"}</span>
         <span className="pill" style={{ marginLeft: "auto" }}>
           <span className={`dot ${connDot} live`} /> {connLabel}
         </span>

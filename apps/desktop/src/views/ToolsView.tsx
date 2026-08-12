@@ -8,15 +8,13 @@ export function ToolsView({ tools }: { tools: ToolInfo[] }) {
   return (
     <>
       <header className="work-head">
-        <span className="crumb">Tools</span>
-        <span className="title">Tool Registry</span>
+        <span className="title">Tools</span>
         <span className="pill" style={{ marginLeft: "auto" }}>
           {tools.length} registered
         </span>
       </header>
       <div className="work-body">
         <div className="page">
-          <div className="page-title">Tools</div>
           <p className="page-lead">
             Tools are Sable's ability to act. Every tool declares the permissions it needs up front;
             the permission system enforces them before any tool runs. Nothing inherits unrestricted

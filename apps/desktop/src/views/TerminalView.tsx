@@ -43,8 +43,7 @@ export function TerminalView({ lines, onClear }: { lines: TerminalLine[]; onClea
   return (
     <>
       <header className="work-head" style={{ flexWrap: "wrap", rowGap: 8 }}>
-        <span className="crumb">Terminal</span>
-        <span className="title">Developer Console</span>
+        <span className="title">Terminal</span>
         <span className="pill" title="Only you, the owner, can see this">
           {lines.length} events{errorCount > 0 ? ` · ${errorCount} err` : ""}
         </span>
