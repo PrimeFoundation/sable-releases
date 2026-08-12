@@ -1111,6 +1111,11 @@ export class Aeon {
   graphNeedsRepair(): boolean {
     return this.vault.graphNeedsRepair();
   }
+  /** Rebuild ONLY the embeddings index (the rebuildable cache) — no edge rebuild. Used on
+   *  load to restore the index (which is no longer persisted) without touching saved links. */
+  reindexVault(): Promise<number> {
+    return this.vault.reindex();
+  }
   pendingMissions(): number {
     return this.queue.pending();
   }

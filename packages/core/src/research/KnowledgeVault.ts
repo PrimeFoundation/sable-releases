@@ -713,6 +713,9 @@ export class KnowledgeVault {
       claims: [...this.claims.values()],
       contradictions: [...this.contradictions.values()],
       relationships: [...this.relationships.values()],
+      // Full snapshot INCLUDES the index (in-memory restore + tests need it). The DISK
+      // persist strips it (see SableCore.persistAeon) because it's a rebuildable ~50 MB
+      // cache that broke saving over IPC — it's re-embedded in the background on load.
       index: this.index.snapshot(),
     };
   }

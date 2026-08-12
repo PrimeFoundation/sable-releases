@@ -190,6 +190,8 @@ export class SableCore {
   private researchScheduler?: ResearchScheduler;
   private researchTimer?: ReturnType<typeof setInterval>;
   private aeonPersistTimer?: ReturnType<typeof setTimeout>;
+  private aeonPersistTimer2?: ReturnType<typeof setInterval>;
+  private lastPersistedClaims = -1;
   /** True while a user turn is being handled — the research scheduler yields to it. */
   private turnInFlight = false;
   private readonly netProvider?: NetProvider;
@@ -576,21 +578,43 @@ export class SableCore {
         const autoOn = !this.safeMode && (await this.memory.recall("research:autonomous")) === true;
         this.researchScheduler.setEnabled(autoOn);
         this.researchTimer = setInterval(() => void this.researchScheduler?.tick(), 10_000);
-        // Self-heal the knowledge graph on startup. Prior versions only rebuilt EDGES,
-        // but a Vault whose semantic index is stale/empty (claims added before indexing,
-        // or the index lost) rebuilds 0 edges — the real cause of "thousands of claims,
-        // 0 links". repairGraph() RE-INDEXES first, then rebuilds edges. One-time, in the
-        // background so it never blocks startup; persist + refresh when done.
-        if (this.aeon.graphNeedsRepair()) {
-          this.logger.info("aeon.graph_repair_start", this.aeon.vaultCounts());
-          void this.aeon
-            .repairGraph()
-            .then((r) => {
-              this.logger.info("aeon.graph_repaired", { indexed: r.indexed, links: r.links });
-              void this.persistAeon();
-              this.refreshState();
-            })
-            .catch((e) => this.logger.warn("aeon.graph_repair_failed", { error: String(e) }));
+        // Durability safety net: persist Aeon's mind on a steady cadence, regardless of
+        // events or how the app closes. The snapshot no longer carries the huge index, so
+        // this is a small, cheap write — but it guarantees a growing Vault is never stuck
+        // unsaved (the "4735 in memory, 361 on disk" bug). Only writes when claims changed.
+        this.aeonPersistTimer2 = setInterval(() => {
+          const n = this.aeon?.vaultCounts().claims ?? 0;
+          if (this.aeon && n !== this.lastPersistedClaims) {
+            this.lastPersistedClaims = n;
+            void this.persistAeon();
+          }
+        }, 30_000);
+        // Restore Aeon's graph on startup — in the BACKGROUND so it never delays the app.
+        // The embeddings index is no longer persisted (it ballooned the snapshot and broke
+        // saving), so it's rebuilt here from the claims. If links were already built, they
+        // were persisted and shown immediately — we only re-embed to enable future linking
+        // (no heavy edge rebuild). If there are no links yet, we build them once, then the
+        // small result persists reliably.
+        const gc = this.aeon.vaultCounts();
+        if (gc.claims >= 8) {
+          if (gc.links > 0) {
+            // Links persisted → just restore the embedding cache, quietly.
+            void this.aeon
+              .reindexVault()
+              .then((n) => this.logger.info("aeon.reindexed", { indexed: n, links: gc.links }))
+              .catch((e) => this.logger.warn("aeon.reindex_failed", { error: String(e) }));
+          } else {
+            // No links yet → build them once (reindex + rebuild), then persist the result.
+            this.logger.info("aeon.graph_repair_start", gc);
+            void this.aeon
+              .repairGraph()
+              .then((r) => {
+                this.logger.info("aeon.graph_repaired", { indexed: r.indexed, links: r.links });
+                void this.persistAeon();
+                this.refreshState();
+              })
+              .catch((e) => this.logger.warn("aeon.graph_repair_failed", { error: String(e) }));
+          }
         }
       }
     } catch (e) {
@@ -1101,7 +1125,19 @@ export class SableCore {
   private async persistAeon(): Promise<void> {
     // Never let a snapshot write bring anything down during an unattended run.
     try {
-      if (this.aeon) await this.memory.remember("aeon:snapshot", this.aeon.snapshot());
+      if (this.aeon) {
+        const snap = this.aeon.snapshot();
+        // Strip the embeddings index before writing to disk. It's a rebuildable ~50 MB
+        // cache; including it produced a ~72 MB snapshot that couldn't cross IPC, so saves
+        // silently failed (the "4735 in memory, 361 on disk" bug). The real mind — claims,
+        // hypotheses, understandings, links — is small and now saves reliably; the index is
+        // re-embedded in the background on load.
+        const toSave = { ...snap, vault: { ...snap.vault, index: [] } };
+        await this.memory.remember("aeon:snapshot", toSave);
+        // Visible confirmation that Aeon's mind actually saved (claim count) — so a
+        // persistence regression is obvious in the log, not silent.
+        this.logger.info("aeon.persisted", { claims: snap.vault.claims.length, links: snap.vault.relationships?.length ?? 0 });
+      }
       if (this.knowledgeRefs) await this.memory.remember("knowledge:refs", this.knowledgeRefs.snapshot());
     } catch (e) {
       this.logger.warn("sable.aeon_persist_failed", { error: String(e) });
@@ -1638,6 +1674,7 @@ export class SableCore {
     if (this.schedulerTimer) clearInterval(this.schedulerTimer);
     if (this.sentinelTimer) clearInterval(this.sentinelTimer);
     if (this.researchTimer) clearInterval(this.researchTimer);
+    if (this.aeonPersistTimer2) clearInterval(this.aeonPersistTimer2);
     if (this.aeonPersistTimer) {
       clearTimeout(this.aeonPersistTimer);
       void this.persistAeon(); // flush any pending research state on shutdown
