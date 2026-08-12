@@ -43,7 +43,10 @@ export interface SableNative {
    */
   tts: {
     status(): Promise<{ engine: "piper"; available: boolean; voice?: string; dir: string; detail?: string; speakers?: number }>;
-    synthesize(text: string, opts?: { rate?: number; speaker?: number }): Promise<{ ok: boolean; wav?: string; error?: string }>;
+    synthesize(
+      text: string,
+      opts?: { rate?: number; speaker?: number; noiseScale?: number; noiseW?: number; sentenceSilence?: number },
+    ): Promise<{ ok: boolean; wav?: string; error?: string }>;
   };
   /** Extract text from a PDF (base64) in the main process for ingestion. Fully local. */
   readPdf(base64: string): Promise<{ ok: boolean; text?: string; pages?: number; error?: string }>;

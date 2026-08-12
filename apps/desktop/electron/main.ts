@@ -341,7 +341,7 @@ ipcMain.handle("forge:selfmod:deploy", (_e, branch: string) => selfmod.deployBra
 // sandboxed); nothing spoken ever leaves the machine. Reports unavailable until
 // a piper binary + voice model are present, so the UI can fall back gracefully.
 ipcMain.handle("tts:status", () => ttsStatus());
-ipcMain.handle("tts:synthesize", (_e, text: string, opts?: { rate?: number }) => synthesize(text, opts));
+ipcMain.handle("tts:synthesize", (_e, text: string, opts?: Parameters<typeof synthesize>[1]) => synthesize(text, opts));
 
 // PDF text extraction (main-process, local). The renderer sends bytes; we return
 // plain text it can ingest into the knowledge base.

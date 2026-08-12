@@ -59,7 +59,10 @@ function isBrowserTTSAvailable(): boolean {
  * fails to start, falls back to the browser voice. Always calls onEnd (even on
  * error) so callers — chiefly the mic gate — never stall.
  */
-export function speak(text: string, opts: { rate?: number; speaker?: number; onEnd?: () => void } = {}): void {
+export function speak(
+  text: string,
+  opts: { rate?: number; speaker?: number; noiseScale?: number; noiseW?: number; sentenceSilence?: number; onEnd?: () => void } = {},
+): void {
   // Prefer Piper whenever the native bridge exists — NOT gated on a cached status
   // flag, which can go stale (HMR, load ordering) and wrongly force the robotic
   // browser voice. piperSpeak falls back on any real failure, so trying is safe.
@@ -67,6 +70,9 @@ export function speak(text: string, opts: { rate?: number; speaker?: number; onE
     piperSpeak(text, {
       rate: opts.rate,
       speaker: opts.speaker,
+      noiseScale: opts.noiseScale,
+      noiseW: opts.noiseW,
+      sentenceSilence: opts.sentenceSilence,
       onEnd: opts.onEnd,
       // Neural synth couldn't start — fall back to the browser voice for this turn.
       onFail: () => browserSpeak(text, opts),

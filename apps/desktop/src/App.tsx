@@ -261,6 +261,8 @@ export function App() {
             voiceEngine={s.voiceEngine}
             voiceSpeaker={s.voiceSpeaker}
             onSetVoiceSpeaker={s.setVoiceSpeaker}
+            voiceProfiles={s.voiceProfiles}
+            onSetVoiceProfile={s.setVoiceProfile}
             onPreviewVoice={s.previewVoice}
             voiceDiag={s.voiceDiag}
             wakeWord={s.wakeWord}

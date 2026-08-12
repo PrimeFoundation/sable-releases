@@ -1,8 +1,9 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import type { IdentitySummary, MetricsSnapshot, ProviderId, SentinelStatus, SystemStatus } from "@sable/core";
 import type { NativeInfo, SelfModEvent } from "../state/useSable";
 import { KnowledgePanel } from "../components/KnowledgePanel";
 import type { PiperStatus } from "../voice/piper";
+import { DEFAULT_PROFILES, type Persona, type VoiceProfile } from "../voice/profiles";
 
 const PROVIDERS: { id: ProviderId; label: string; note: string }[] = [
   { id: "ollama", label: "Local · Ollama (recommended)", note: "Private on-device model. No key, no cost, fully offline." },
@@ -48,39 +49,91 @@ interface Props {
   voiceEngine: PiperStatus | null;
   voiceSpeaker: number;
   onSetVoiceSpeaker: (n: number) => void;
-  onPreviewVoice: (n?: number) => void;
+  voiceProfiles: Record<Persona, VoiceProfile>;
+  onSetVoiceProfile: (persona: Persona, patch: Partial<VoiceProfile>) => void;
+  onPreviewVoice: (p?: Persona | number) => void;
   voiceDiag: string;
   wakeWord: boolean;
   onSetWakeWord: (on: boolean) => void;
 }
 
-/** Voice-engine status: local neural (Piper) when installed, else browser fallback. */
+/** One labelled slider that commits + auditions on release. */
+function Knob({
+  label,
+  hint,
+  value,
+  min,
+  max,
+  step,
+  fmt,
+  onCommit,
+}: {
+  label: string;
+  hint: string;
+  value: number;
+  min: number;
+  max: number;
+  step: number;
+  fmt: (n: number) => string;
+  onCommit: (n: number) => void;
+}) {
+  const [draft, setDraft] = useState(value);
+  // Keep the slider in step when the profile changes underneath (persona switch/reset).
+  useEffect(() => setDraft(value), [value]);
+  return (
+    <div style={{ marginTop: 12 }}>
+      <div className="switch-title" style={{ marginBottom: 2, display: "flex", justifyContent: "space-between" }}>
+        <span>{label}</span>
+        <span className="mono" style={{ fontWeight: 400, color: "var(--text-dim)" }}>{fmt(draft)}</span>
+      </div>
+      <p className="help" style={{ margin: "0 0 6px" }}>{hint}</p>
+      <input
+        type="range"
+        min={min}
+        max={max}
+        step={step}
+        value={draft}
+        onChange={(e) => setDraft(Number(e.target.value))}
+        onMouseUp={(e) => onCommit(Number((e.target as HTMLInputElement).value))}
+        onKeyUp={(e) => onCommit(Number((e.target as HTMLInputElement).value))}
+        style={{ width: "100%", accentColor: "var(--crimson)" }}
+      />
+    </div>
+  );
+}
+
+/**
+ * Voice — local neural (Piper) when installed. Two minds, two voices: pick the
+ * persona, then tune the full control surface by ear (speaker, pace, expressiveness,
+ * cadence, pauses). Only the owner can judge "perfect," so every change auditions.
+ */
 function VoicePanel({
   engine,
-  speaker,
-  onSetSpeaker,
+  profiles,
+  onSetProfile,
   onPreview,
   diag,
   wakeWord,
   onSetWakeWord,
 }: {
   engine: PiperStatus | null;
-  speaker: number;
-  onSetSpeaker: (n: number) => void;
-  onPreview: (n?: number) => void;
+  profiles: Record<Persona, VoiceProfile>;
+  onSetProfile: (persona: Persona, patch: Partial<VoiceProfile>) => void;
+  onPreview: (p?: Persona | number) => void;
   diag: string;
   wakeWord: boolean;
   onSetWakeWord: (on: boolean) => void;
 }) {
   const active = engine?.available === true;
   const speakers = engine?.speakers ?? 1;
-  const [draft, setDraft] = useState(speaker);
-  const commit = (n: number) => {
-    const clamped = Math.max(0, Math.min(Math.floor(n) || 0, speakers - 1));
-    setDraft(clamped);
-    onSetSpeaker(clamped);
-    onPreview(clamped);
+  const [persona, setPersona] = useState<Persona>("sable");
+  const prof = profiles[persona];
+  // Commit a single field, then audition this persona so the owner hears the change.
+  const set = (patch: Partial<VoiceProfile>) => {
+    onSetProfile(persona, patch);
+    onPreview(persona);
   };
+
   return (
     <>
       <div className="group-label">Voice</div>
@@ -92,59 +145,90 @@ function VoicePanel({
         </span>
       </div>
 
-      {active && speakers > 1 && (
-        <div style={{ maxWidth: 560, marginTop: 12 }}>
-          <div className="switch-title" style={{ marginBottom: 6 }}>
-            Speaker · {draft} <span className="help" style={{ fontWeight: 400 }}>of {speakers - 1}</span>
+      {active && (
+        <div style={{ maxWidth: 560, marginTop: 14 }}>
+          {/* Persona selector — Sable and Aeon are two different minds, two voices. */}
+          <div style={{ display: "flex", gap: 6, marginBottom: 4 }}>
+            {(["sable", "aeon"] as Persona[]).map((p) => (
+              <button
+                key={p}
+                className={`btn${persona === p ? " primary" : ""}`}
+                style={{ flex: 1, textTransform: "capitalize" }}
+                onClick={() => setPersona(p)}
+              >
+                {p}
+              </button>
+            ))}
           </div>
-          <p className="help" style={{ marginBottom: 10 }}>
-            This model carries {speakers} voices. Scrub to a speaker and Sable previews it; the choice
-            is saved and used for everything she says. Use this to match your reference voice.
+          <p className="help" style={{ margin: "0 0 4px" }}>
+            {persona === "sable"
+              ? "Sable's voice — present and warm. This is the voice she speaks every reply in."
+              : "Aeon's voice — calmer and more measured. Used when Sable's brother speaks (e.g. reading his findings aloud)."}
           </p>
-          <div style={{ display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap" }}>
-            <button className="btn" onClick={() => commit(draft - 1)} disabled={draft <= 0}>‹ Prev</button>
-            <input
-              data-spk="1"
-              type="range"
+
+          {speakers > 1 && (
+            <Knob
+              label="Speaker"
+              hint={`Which of the model's ${speakers} voices. This is the single biggest lever on who ${persona === "aeon" ? "Aeon" : "Sable"} sounds like — scrub until it's them.`}
+              value={prof.speaker}
               min={0}
               max={speakers - 1}
-              value={draft}
-              onChange={(e) => setDraft(Number(e.target.value))}
-              onMouseUp={(e) => commit(Number((e.target as HTMLInputElement).value))}
-              onKeyUp={(e) => commit(Number((e.target as HTMLInputElement).value))}
-              style={{ flex: 1, minWidth: 160, accentColor: "var(--crimson)" }}
+              step={1}
+              fmt={(n) => `#${Math.round(n)} of ${speakers - 1}`}
+              onCommit={(n) => set({ speaker: Math.round(n) })}
             />
-            <button className="btn" onClick={() => commit(draft + 1)} disabled={draft >= speakers - 1}>Next ›</button>
-            <input
-              type="number"
-              min={0}
-              max={speakers - 1}
-              value={draft}
-              onChange={(e) => setDraft(Number(e.target.value))}
-              onBlur={(e) => commit(Number(e.target.value))}
-              onKeyDown={(e) => e.key === "Enter" && commit(Number((e.target as HTMLInputElement).value))}
-              style={{
-                width: 72,
-                padding: "7px 9px",
-                borderRadius: "var(--r)",
-                background: "var(--panel-2)",
-                border: "1px solid var(--line-2)",
-                color: "var(--text)",
-                outline: "none",
-              }}
-            />
-            <button className="btn primary" onClick={() => onPreview(draft)}>▶ Test</button>
+          )}
+          <Knob
+            label="Pace"
+            hint="Speaking rate. Lower is slower and more deliberate; higher is quicker."
+            value={prof.rate}
+            min={0.5}
+            max={1.5}
+            step={0.02}
+            fmt={(n) => `${n.toFixed(2)}×`}
+            onCommit={(n) => set({ rate: n })}
+          />
+          <Knob
+            label="Expressiveness"
+            hint="Voice variability (noise_scale). Lower is flatter and steadier; higher is livelier, with more inflection."
+            value={prof.noiseScale}
+            min={0}
+            max={1}
+            step={0.02}
+            fmt={(n) => n.toFixed(2)}
+            onCommit={(n) => set({ noiseScale: n })}
+          />
+          <Knob
+            label="Cadence"
+            hint="Rhythm naturalness (noise_w). Higher varies phrasing and timing more; lower is more even."
+            value={prof.noiseW}
+            min={0}
+            max={1}
+            step={0.02}
+            fmt={(n) => n.toFixed(2)}
+            onCommit={(n) => set({ noiseW: n })}
+          />
+          <Knob
+            label="Sentence pause"
+            hint="Silence inserted between sentences. Longer breaths read as calmer and more thoughtful."
+            value={prof.sentenceSilence}
+            min={0}
+            max={1.2}
+            step={0.05}
+            fmt={(n) => `${n.toFixed(2)}s`}
+            onCommit={(n) => set({ sentenceSilence: n })}
+          />
+
+          <div style={{ display: "flex", gap: 8, marginTop: 14, flexWrap: "wrap" }}>
+            <button className="btn primary" onClick={() => onPreview(persona)}>▶ Test {persona === "aeon" ? "Aeon" : "Sable"}</button>
+            <button className="btn" onClick={() => onSetProfile(persona, DEFAULT_PROFILES[persona])}>Reset to default</button>
           </div>
-        </div>
-      )}
 
-      {active && speakers <= 1 && (
-        <button className="btn" style={{ marginTop: 10 }} onClick={() => onPreview()}>▶ Test voice</button>
-      )}
-
-      {active && diag && (
-        <div className="help mono" style={{ marginTop: 10, color: diag.startsWith("✓") ? "var(--text)" : "var(--crimson-bright)" }}>
-          {diag}
+          {diag && (
+            <div className="help mono" style={{ marginTop: 10, color: diag.startsWith("✓") ? "var(--text)" : "var(--crimson-bright)" }}>
+              {diag}
+            </div>
+          )}
         </div>
       )}
 
@@ -236,8 +320,8 @@ export function SystemView({
   software,
   onCheckUpdates,
   voiceEngine,
-  voiceSpeaker,
-  onSetVoiceSpeaker,
+  voiceProfiles,
+  onSetVoiceProfile,
   onPreviewVoice,
   voiceDiag,
   wakeWord,
@@ -597,8 +681,8 @@ export function SystemView({
 
           <VoicePanel
             engine={voiceEngine}
-            speaker={voiceSpeaker}
-            onSetSpeaker={onSetVoiceSpeaker}
+            profiles={voiceProfiles}
+            onSetProfile={onSetVoiceProfile}
             onPreview={onPreviewVoice}
             diag={voiceDiag}
             wakeWord={wakeWord}

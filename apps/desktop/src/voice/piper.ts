@@ -59,15 +59,29 @@ function wavBlob(base64: string): Blob {
  * fires if synthesis/playback never gets off the ground, so the caller can fall
  * back to the browser voice — distinct from a normal end so we never double-speak.
  */
+export interface VoiceParams {
+  rate?: number;
+  speaker?: number;
+  noiseScale?: number;
+  noiseW?: number;
+  sentenceSilence?: number;
+}
+
 export function piperSpeak(
   text: string,
-  opts: { rate?: number; speaker?: number; onEnd?: () => void; onFail?: () => void } = {},
+  opts: VoiceParams & { onEnd?: () => void; onFail?: () => void } = {},
 ): void {
   const tts = window.sableNative?.tts;
   if (!tts) return opts.onFail?.();
   stopPiper();
   tts
-    .synthesize(text, { rate: opts.rate, speaker: opts.speaker })
+    .synthesize(text, {
+      rate: opts.rate,
+      speaker: opts.speaker,
+      noiseScale: opts.noiseScale,
+      noiseW: opts.noiseW,
+      sentenceSilence: opts.sentenceSilence,
+    })
     .then((res) => {
       if (!res.ok || !res.wav) return opts.onFail?.();
       objectUrl = URL.createObjectURL(wavBlob(res.wav));

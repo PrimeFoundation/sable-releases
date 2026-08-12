@@ -88,6 +88,7 @@ export interface SelfModEvent {
 }
 import { sable, nativeInfo } from "../bridge/sable";
 import { speak, stopSpeaking, pauseSpeaking, resumeSpeaking, isTTSAvailable, type Conversation as VoiceLoop } from "../voice/speech";
+import { loadProfiles, saveProfile, type Persona, type VoiceProfile } from "../voice/profiles";
 import { refreshPiperStatus, type PiperStatus } from "../voice/piper";
 import { startWhisperConversation, isWhisperSupported, type STTStatus } from "../voice/whisper";
 
@@ -212,30 +213,41 @@ export function useSable() {
   useEffect(() => {
     void refreshPiperStatus().then(setVoiceEngine);
   }, []);
-  // Selected speaker index for multi-speaker neural models (persisted). Threaded
-  // into every spoken reply so Sable keeps the voice the owner picked.
-  const [voiceSpeaker, setVoiceSpeakerState] = useState<number>(() => {
-    const v = Number(localStorage.getItem("sable:voiceSpeaker"));
-    return Number.isFinite(v) && v > 0 ? v : 0;
-  });
-  const voiceSpeakerRef = useRef(voiceSpeaker);
-  voiceSpeakerRef.current = voiceSpeaker;
-  const setVoiceSpeaker = useCallback((n: number) => {
-    setVoiceSpeakerState(n);
-    try {
-      localStorage.setItem("sable:voiceSpeaker", String(n));
-    } catch {
-      /* ignore */
-    }
+  // Per-persona voice profiles (Sable + Aeon), persisted. Each is the full Piper
+  // control surface the owner tunes by ear. Threaded into every spoken reply so
+  // each mind keeps the voice the owner dialed in.
+  const [voiceProfiles, setVoiceProfiles] = useState<Record<Persona, VoiceProfile>>(() => loadProfiles());
+  const voiceProfilesRef = useRef(voiceProfiles);
+  voiceProfilesRef.current = voiceProfiles;
+  const setVoiceProfile = useCallback((persona: Persona, patch: Partial<VoiceProfile>) => {
+    setVoiceProfiles((prev) => {
+      const next = { ...prev, [persona]: { ...prev[persona], ...patch } };
+      saveProfile(persona, next[persona]);
+      return next;
+    });
   }, []);
-  // Audition a voice/speaker on demand. Calls Piper DIRECTLY (not via the speak()
+  // Backward-compatible speaker accessors (Sable's speaker) for the simple UI path.
+  const voiceSpeaker = voiceProfiles.sable.speaker;
+  const setVoiceSpeaker = useCallback((n: number) => setVoiceProfile("sable", { speaker: n }), [setVoiceProfile]);
+
+  // Audition a voice on demand. Calls Piper DIRECTLY (not via the speak()
   // fallback chain) and reports the outcome, so the settings UI shows the truth:
-  // whether the neural voice actually rendered, or why it didn't.
+  // whether the neural voice actually rendered, or why it didn't. Auditions the
+  // given persona's full profile, or an ad-hoc speaker override for the scrubber.
   const [voiceDiag, setVoiceDiag] = useState("");
   const previewAudioRef = useRef<HTMLAudioElement | null>(null);
-  const previewVoice = useCallback((speaker?: number, text?: string) => {
-    const spk = speaker ?? voiceSpeakerRef.current;
-    const sample = text ?? "Hello. I'm Sable — this is how I sound with this voice.";
+  const previewVoice = useCallback((personaOrSpeaker?: Persona | number, text?: string) => {
+    const profiles = voiceProfilesRef.current;
+    // A number means "preview Sable at this speaker" (legacy scrubber); a persona
+    // name means "preview that mind's full profile".
+    const persona: Persona = typeof personaOrSpeaker === "string" ? personaOrSpeaker : "sable";
+    const base = profiles[persona];
+    const profile: VoiceProfile =
+      typeof personaOrSpeaker === "number" ? { ...base, speaker: personaOrSpeaker } : base;
+    const who = persona === "aeon" ? "Aeon" : "Sable";
+    const sample = text ?? (persona === "aeon"
+      ? "I'm Aeon. I study, I verify, and I keep the knowledge straight so Sable can act."
+      : "Hello. I'm Sable — this is how I sound with this voice.");
     const tts = window.sableNative?.tts;
     if (!tts) {
       setVoiceDiag("No Piper bridge found (window.sableNative.tts missing). Fully quit and reopen Sable.");
@@ -244,9 +256,15 @@ export function useSable() {
     // Stop any prior preview/browser speech.
     stopSpeaking();
     previewAudioRef.current?.pause();
-    setVoiceDiag(`Synthesizing speaker ${spk}…`);
+    setVoiceDiag(`Synthesizing ${who} · speaker ${profile.speaker}…`);
     void tts
-      .synthesize(sample, { speaker: spk })
+      .synthesize(sample, {
+        speaker: profile.speaker,
+        rate: profile.rate,
+        noiseScale: profile.noiseScale,
+        noiseW: profile.noiseW,
+        sentenceSilence: profile.sentenceSilence,
+      })
       .then((res) => {
         if (!res.ok || !res.wav) {
           setVoiceDiag(`Piper failed: ${res.error ?? "unknown error"}`);
@@ -261,7 +279,7 @@ export function useSable() {
           previewAudioRef.current = el;
           el.onended = () => URL.revokeObjectURL(url);
           void el.play().catch((e) => setVoiceDiag(`Rendered ${Math.round(bin.length / 1024)}KB but playback was blocked: ${e?.message ?? e}`));
-          setVoiceDiag(`✓ Piper · speaker ${spk} · ${Math.round(bin.length / 1024)}KB`);
+          setVoiceDiag(`✓ Piper · ${who} · speaker ${profile.speaker} · ${Math.round(bin.length / 1024)}KB`);
         } catch (e) {
           setVoiceDiag(`Playback error: ${e instanceof Error ? e.message : String(e)}`);
         }
@@ -287,7 +305,7 @@ export function useSable() {
         const part = h < 12 ? "morning" : h < 18 ? "afternoon" : "evening";
         setSpeaking(true);
         speak(`Good ${part}, ${greetNameRef.current}.`, {
-          speaker: voiceSpeakerRef.current,
+          ...voiceProfilesRef.current.sable,
           onEnd: () => setSpeaking(false),
         });
       }
@@ -889,7 +907,7 @@ export function useSable() {
         const estMs = Math.min(120_000, 3000 + reply.content.length * 100);
         const wd = setTimeout(finishSpeaking, estMs);
         speak(reply.content, {
-          speaker: voiceSpeakerRef.current,
+          ...voiceProfilesRef.current.sable,
           onEnd: () => {
             clearTimeout(wd);
             finishSpeaking();
@@ -1196,6 +1214,8 @@ export function useSable() {
     setWakeWord,
     voiceSpeaker,
     setVoiceSpeaker,
+    voiceProfiles,
+    setVoiceProfile,
     previewVoice,
     voiceDiag,
     newConversation,

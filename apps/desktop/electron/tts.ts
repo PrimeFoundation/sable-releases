@@ -145,7 +145,20 @@ export interface SynthResult {
  * text on stdin and reading a temp WAV back. Never throws — a failure returns
  * {ok:false} so the caller can fall back to the browser voice.
  */
-export function synthesize(text: string, opts?: { rate?: number; speaker?: number }): Promise<SynthResult> {
+export interface SynthOpts {
+  /** Speaking rate; 1 = normal, >1 faster, <1 slower (maps to length_scale). */
+  rate?: number;
+  /** Multi-speaker voice index. */
+  speaker?: number;
+  /** Voice variability / expressiveness (piper noise_scale). Higher = more varied. */
+  noiseScale?: number;
+  /** Cadence naturalness (piper noise_w). Higher = more rhythmic variation. */
+  noiseW?: number;
+  /** Seconds of silence inserted between sentences (piper sentence_silence). */
+  sentenceSilence?: number;
+}
+
+export function synthesize(text: string, opts?: SynthOpts): Promise<SynthResult> {
   return new Promise((resolve) => {
     const bin = resolveBin();
     const voice = resolveVoice();
@@ -157,6 +170,18 @@ export function synthesize(text: string, opts?: { rate?: number; speaker?: numbe
     const args = ["--model", voice, "--output_file", outFile];
     // length_scale < 1 speeds speech up; map an optional rate (1 = normal).
     if (opts?.rate && opts.rate > 0) args.push("--length_scale", String(1 / opts.rate));
+    // Expressiveness knobs — these are what get a voice from "fine" to "right".
+    // Passed straight through to piper; only when the caller sets them, else the
+    // model's own defaults apply.
+    if (opts?.noiseScale != null && Number.isFinite(opts.noiseScale) && opts.noiseScale >= 0) {
+      args.push("--noise_scale", String(opts.noiseScale));
+    }
+    if (opts?.noiseW != null && Number.isFinite(opts.noiseW) && opts.noiseW >= 0) {
+      args.push("--noise_w", String(opts.noiseW));
+    }
+    if (opts?.sentenceSilence != null && Number.isFinite(opts.sentenceSilence) && opts.sentenceSilence >= 0) {
+      args.push("--sentence_silence", String(opts.sentenceSilence));
+    }
     // Multi-speaker models (e.g. LibriTTS-R) pick a voice by index; clamp to range.
     if (opts?.speaker != null && Number.isFinite(opts.speaker)) {
       const n = speakerCount(voice);
