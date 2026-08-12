@@ -360,6 +360,18 @@ export class SableCore {
           }
         }
         if (this.aeon) {
+          // Aeon's CONSOLIDATED understandings first — the distilled, connected
+          // knowledge (score >1 so they outrank individual claims). This is the
+          // brother→sister link: Sable answers from what Aeon has come to UNDERSTAND,
+          // then from individual claims, before ever reaching outside for herself.
+          for (const u of this.aeon.matchUnderstandings(query).slice(0, 2)) {
+            out.push({
+              text: `Aeon's understanding of ${u.topic}: ${u.summary}`,
+              source: "Aeon (consolidated understanding)",
+              docId: u.id,
+              score: 1 + u.confidence,
+            });
+          }
           for (const h of await this.aeon.queryVault(query, 5)) {
             const src = h.sources.map((s) => s.title).join(", ") || "Aeon research";
             const ev = h.claim.evidence ? ` (evidence: ${h.claim.evidence})` : "";
@@ -703,6 +715,10 @@ export class SableCore {
   }
   listResearchProposals() {
     return this.aeon?.listProposals() ?? [];
+  }
+  /** Aeon's consolidated understandings — the distilled, connected knowledge. */
+  listUnderstandings() {
+    return this.aeon?.listUnderstandings() ?? [];
   }
   listResearchContradictions() {
     return this.aeon?.contradictions() ?? [];

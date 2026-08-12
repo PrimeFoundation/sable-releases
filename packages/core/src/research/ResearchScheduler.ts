@@ -49,11 +49,15 @@ const MISSION_TIMEOUT_MS = 15 * 60_000;
 // Every Nth autonomous run, let Aeon ask its OWN questions from what it knows
 // (self-direction), instead of only working the fixed interest list.
 const CURIOSITY_EVERY = 4;
+// Less often, Aeon CONSOLIDATES ("sleep") — distilling accumulated claims on a topic
+// into one connected understanding. Heavier, so rarer than curiosity.
+const CONSOLIDATE_EVERY = 8;
 
 export class ResearchScheduler {
   private enabled = false;
   private lastRunAt = 0;
   private runsSinceCuriosity = 0;
+  private runsSinceConsolidate = 0;
   private runs: number[] = [];
   private running = false;
 
@@ -123,6 +127,16 @@ export class ResearchScheduler {
           /* ignore */
         }
       }
+      // Consolidation ("sleep"): less often, distill accumulated claims on a topic
+      // into a connected understanding. Produces no mission — it deepens knowledge.
+      if (this.runsSinceConsolidate >= CONSOLIDATE_EVERY) {
+        this.runsSinceConsolidate = 0;
+        try {
+          await this.o.aeon.consolidate();
+        } catch {
+          /* ignore */
+        }
+      }
 
       // Priority when idle: queued follow-ups → re-verify a stale claim → seed a
       // standing interest → (fallback) Aeon's self-directed curiosity. Nothing → sleep.
@@ -140,6 +154,7 @@ export class ResearchScheduler {
       if (!mission) return;
 
       this.runsSinceCuriosity++;
+      this.runsSinceConsolidate++;
       this.lastRunAt = nowMs;
       this.runs.push(nowMs);
       this.o.events?.emit("RESEARCH_STARTED", { missionId: mission.id, question: mission.question, autonomous: true });

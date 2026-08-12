@@ -8,6 +8,24 @@ import { ResearchRunner, type ResearchNet, type ResearchModel } from "./Research
 import type { ResearchReport } from "./ResearchReport.js";
 import type { ImprovementProposal } from "./proposal.js";
 
+/**
+ * A CONSOLIDATED understanding — Aeon's synthesis of many individual claims on a
+ * topic into one connected mental model (how the facts fit together, the key
+ * mechanisms, what's established vs uncertain). This is the leap from a pile of
+ * facts to genuine expertise: it's what "sleep" does for memory. Refined over time
+ * as new claims land. Sable answers from these first — they're the distilled
+ * knowledge, richer than any single claim.
+ */
+export interface Understanding {
+  id: string;
+  topic: string;
+  summary: string;
+  claimIds: string[];
+  confidence: number;
+  createdAt: number;
+  updatedAt: number;
+}
+
 export interface AeonSnapshot {
   missions: ResearchMission[];
   vault: VaultSnapshot;
@@ -15,6 +33,7 @@ export interface AeonSnapshot {
   proposals?: ImprovementProposal[];
   interests?: string[];
   seededInterests?: string[];
+  understandings?: Understanding[];
 }
 
 export interface DispatchInput {
@@ -46,6 +65,10 @@ const MIN_CLAIMS_FOR_CURIOSITY = 12;
 const MAX_CURIOSITY_PER_GEN = 3;
 /** A curiosity model call that hangs must not stall the loop. */
 const CURIOSITY_TIMEOUT_MS = 60_000;
+/** A topic needs at least this many relevant claims before it's worth consolidating. */
+const MIN_CLAIMS_FOR_UNDERSTANDING = 3;
+/** Consolidation is a heavier synthesis; give it a bit more time before the watchdog. */
+const CONSOLIDATION_TIMEOUT_MS = 90_000;
 
 /** Normalize a question for dedup (so we don't re-research the same thing). */
 function normQuestion(q: string): string {
@@ -84,6 +107,8 @@ export class Aeon {
   private interests: string[] = [];
   private readonly seededInterests = new Set<string>();
   private readonly seededCuriosity = new Set<string>();
+  private readonly understandings = new Map<string, Understanding>();
+  private consolidationIdx = 0;
 
   constructor(private readonly opts: AeonOptions) {
     this.queue = new MissionQueue(opts.snapshot?.missions);
@@ -92,6 +117,7 @@ export class Aeon {
     for (const p of opts.snapshot?.proposals ?? []) this.proposals.set(p.id, p);
     this.interests = opts.snapshot?.interests ?? [];
     for (const s of opts.snapshot?.seededInterests ?? []) this.seededInterests.add(s);
+    for (const u of opts.snapshot?.understandings ?? []) this.understandings.set(normQuestion(u.topic), u);
     this.runner = new ResearchRunner({ vault: this.vault, net: opts.net, model: opts.model, events: opts.events });
   }
 
@@ -188,6 +214,78 @@ export class Aeon {
       if (!first) first = m;
     }
     return first;
+  }
+
+  /**
+   * CONSOLIDATION ("sleep") — Aeon distills the many claims it has gathered on a
+   * topic into ONE connected understanding: how the facts fit together, the key
+   * mechanisms, and what's established vs still uncertain. This is what turns a pile
+   * of facts into expertise, and it's what Sable reads first when answering. Rotates
+   * through topics (its interests), refining each understanding as knowledge grows.
+   * Guarded: needs a model + enough relevant claims. Returns the understanding.
+   */
+  async consolidate(): Promise<Understanding | undefined> {
+    const model = this.opts.model;
+    if (!model || this.interests.length === 0) return undefined;
+
+    const topic = this.interests[this.consolidationIdx % this.interests.length]!;
+    this.consolidationIdx++;
+    const hits = await this.vault.query(topic, 14);
+    if (hits.length < MIN_CLAIMS_FOR_UNDERSTANDING) return undefined;
+
+    const claimIds = hits.map((h) => h.claim.id);
+    const facts = hits.map((h, i) => `[${i + 1}] ${h.claim.statement}`).join("\n");
+    const prev = this.understandings.get(normQuestion(topic));
+    const prompt =
+      "You are Aeon, consolidating your knowledge into a connected UNDERSTANDING of a topic — the way memory " +
+      "consolidates during sleep: not a list of facts, but how they fit together. Using ONLY the FACTS you've " +
+      "gathered, write an integrated understanding of the TOPIC: the core principles/mechanisms, how the facts " +
+      "connect, what is well-established versus still uncertain, and the most important open threads. Be faithful " +
+      "to the facts; never invent. 2–4 tight paragraphs.\n\n" +
+      (prev ? `YOUR PRIOR UNDERSTANDING (refine and update it with the facts below):\n${prev.summary}\n\n` : "") +
+      `TOPIC: ${topic}\n\nFACTS:\n${facts}`;
+
+    let summary = "";
+    try {
+      summary = await Promise.race([
+        model.synthesize(prompt),
+        new Promise<never>((_, reject) => setTimeout(() => reject(new Error("consolidation timeout")), CONSOLIDATION_TIMEOUT_MS)),
+      ]);
+    } catch {
+      return undefined;
+    }
+    summary = summary.trim();
+    if (summary.length < 40) return undefined;
+
+    const confidence = hits.reduce((a, h) => a + h.claim.confidence, 0) / hits.length;
+    const u: Understanding = {
+      id: prev?.id ?? createId("und"),
+      topic,
+      summary,
+      claimIds,
+      confidence,
+      createdAt: prev?.createdAt ?? now(),
+      updatedAt: now(),
+    };
+    this.understandings.set(normQuestion(topic), u);
+    this.opts.events?.emit("RESEARCH_FINDING", { understanding: true, topic, id: u.id });
+    return u;
+  }
+
+  /** All consolidated understandings (the distilled knowledge). */
+  listUnderstandings(): Understanding[] {
+    return [...this.understandings.values()].sort((a, b) => b.updatedAt - a.updatedAt);
+  }
+
+  /** Understandings whose topic loosely matches a query — Sable's first, richest source. */
+  matchUnderstandings(query: string): Understanding[] {
+    const q = normQuestion(query);
+    const words = new Set(q.split(" ").filter((w) => w.length > 3));
+    return this.listUnderstandings().filter((u) => {
+      const t = normQuestion(u.topic);
+      if (q.includes(t) || t.includes(q)) return true;
+      return [...words].some((w) => t.includes(w));
+    });
   }
 
   /** Create a research mission (from the owner, Sable, or Aeon itself). */
@@ -431,6 +529,7 @@ export class Aeon {
       proposals: [...this.proposals.values()],
       interests: this.interests,
       seededInterests: [...this.seededInterests],
+      understandings: [...this.understandings.values()],
     };
   }
 }
