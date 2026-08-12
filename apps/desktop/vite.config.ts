@@ -33,7 +33,7 @@ export default defineConfig({
         vite: {
           build: {
             outDir: "dist-electron",
-            rollupOptions: { external: ["electron", /^pdfjs-dist/, /^discord\.js/, /^@discordjs\//, /^@xhayper\//] },
+            rollupOptions: { external: ["electron", /^pdfjs-dist/, /^discord\.js/, /^@discordjs\//, /^@xhayper\//, /^@mozilla\/readability/, /^linkedom/] },
           },
         },
       },

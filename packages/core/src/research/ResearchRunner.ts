@@ -44,7 +44,9 @@ export interface RunResult {
   patch: Partial<ResearchMission>;
 }
 
-const MAX_EXCERPT = 1200;
+// Clean article text (Readability strips boilerplate) is dense, so Aeon can use
+// more of it per source — richer evidence for claims. Depth over speed.
+const MAX_EXCERPT = 2500;
 
 /**
  * Executes ONE research mission (directive §3, Phase-1 depth): plan queries →

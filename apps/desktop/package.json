@@ -18,8 +18,10 @@
     "package:portable": "npm run package:dir; node build/finish-win.mjs"
   },
   "dependencies": {
+    "@mozilla/readability": "^0.6.0",
     "@xhayper/discord-rpc": "^1.3.4",
     "discord.js": "^14.27.0",
+    "linkedom": "^0.18.13",
     "pdfjs-dist": "^4.10.38"
   },
   "devDependencies": {
