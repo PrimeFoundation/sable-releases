@@ -51,6 +51,16 @@ describe("Aeon consolidation — claims into connected understanding ('sleep')",
     expect(aeon.matchUnderstandings("what do we know about memory?")).toHaveLength(1);
   });
 
+  it("consolidates dense vault clusters even with NO interests set (self-directed)", async () => {
+    const v = new KnowledgeVault(bagEmbedder());
+    const s = v.addSource({ title: "x", type: "primary" });
+    for (let i = 0; i < 6; i++) await v.addClaim({ statement: `fact ${i} about memory`, sourceIds: [s.id] });
+    const aeon = new Aeon({ embedder: bagEmbedder(), net: fakeNet(), model: consolidationModel, snapshot: { missions: [], vault: v.snapshot(), reports: [], interests: [] } });
+    const u = await aeon.consolidate();
+    expect(u).toBeDefined();
+    expect(u?.topic).toBe("memory"); // mined from what he actually accumulated, not an interest list
+  });
+
   it("guards: needs a model AND enough relevant claims", async () => {
     expect(await (await aeonForTopic("memory", 6)).consolidate()).toBeUndefined(); // no model
     expect(await (await aeonForTopic("memory", 1, consolidationModel)).consolidate()).toBeUndefined(); // too few

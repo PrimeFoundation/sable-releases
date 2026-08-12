@@ -141,6 +141,14 @@ const FOCUS_DECAY = 1; // attention lost per scheduler tick without reinforcemen
 /** Forming an insight is a bounded model call — don't let it stall the loop. */
 const ASSOCIATION_TIMEOUT_MS = 60_000;
 
+/** Common words to ignore when mining dense topics from claims (so topics are meaningful). */
+const CONSOLIDATE_STOP = new Set([
+  "which", "these", "those", "their", "there", "where", "while", "about", "would", "could",
+  "should", "based", "using", "between", "through", "within", "under", "over", "into", "such",
+  "than", "then", "them", "they", "this", "that", "with", "from", "have", "been", "were", "when",
+  "what", "will", "more", "most", "some", "other", "also", "because", "however", "therefore",
+]);
+
 /** Normalize a question for dedup (so we don't re-research the same thing). */
 function normQuestion(q: string): string {
   return q.toLowerCase().replace(/[^a-z0-9 ]+/g, "").replace(/\s+/g, " ").trim();
@@ -317,14 +325,54 @@ export class Aeon {
    * through topics (its interests), refining each understanding as knowledge grows.
    * Guarded: needs a model + enough relevant claims. Returns the understanding.
    */
+  /**
+   * The pool of topics worth consolidating: the owner's standing interests, PLUS the
+   * densest terms across recent claims — the subjects he has actually piled up knowledge
+   * on (even ones curiosity/association drifted into, never in the interest list). This is
+   * what lets understanding track what he really knows, not just what he was told to study.
+   */
+  private consolidationTopics(): string[] {
+    const topics = new Set<string>();
+    for (const i of this.interests) {
+      const t = i.trim();
+      if (t) topics.add(t);
+    }
+    const freq = new Map<string, number>();
+    for (const c of this.vault.sampleClaims(80)) {
+      for (const w of c.statement.toLowerCase().replace(/[^a-z0-9 ]+/g, " ").split(/\s+/)) {
+        if (w.length > 4 && !CONSOLIDATE_STOP.has(w)) freq.set(w, (freq.get(w) ?? 0) + 1);
+      }
+    }
+    for (const [w] of [...freq.entries()].sort((a, b) => b[1] - a[1]).slice(0, 6)) topics.add(w);
+    return [...topics];
+  }
+
   async consolidate(): Promise<Understanding | undefined> {
     const model = this.opts.model;
-    if (!model || this.interests.length === 0) return undefined;
+    if (!model) return undefined;
 
-    const topic = this.interests[this.consolidationIdx % this.interests.length]!;
-    this.consolidationIdx++;
-    const hits = await this.vault.query(topic, 14);
-    if (hits.length < MIN_CLAIMS_FOR_UNDERSTANDING) return undefined;
+    // Topics to distill: the owner's standing interests AND the dense clusters of what he
+    // has ACTUALLY accumulated — so self-directed research (curiosity, associations) that
+    // drifted beyond the interest list still gets understood, not left as loose claims.
+    const pool = this.consolidationTopics();
+    if (pool.length === 0) return undefined;
+    // Rotate through the pool; distill the first topic that has enough claims to connect.
+    let topic: string | undefined;
+    let hits: VaultHit[] = [];
+    for (let i = 0; i < pool.length; i++) {
+      const candidate = pool[(this.consolidationIdx + i) % pool.length]!;
+      const h = await this.vault.query(candidate, 14);
+      if (h.length >= MIN_CLAIMS_FOR_UNDERSTANDING) {
+        topic = candidate;
+        hits = h;
+        this.consolidationIdx += i + 1;
+        break;
+      }
+    }
+    if (!topic) {
+      this.consolidationIdx++;
+      return undefined;
+    }
 
     const claimIds = hits.map((h) => h.claim.id);
     const facts = hits.map((h, i) => `[${i + 1}] ${h.claim.statement}`).join("\n");
