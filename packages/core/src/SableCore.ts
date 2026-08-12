@@ -53,7 +53,8 @@ import { CreateTriggerTool } from "./tasks/triggerTool.js";
 import { KnowledgeBase, type ChunkRef } from "./rag/KnowledgeBase.js";
 import { SearchKnowledgeTool } from "./rag/tools.js";
 import { Aeon, type AeonSnapshot } from "./research/Aeon.js";
-import type { BeliefTier } from "./research/KnowledgeVault.js";
+import { type BeliefTier, isStale } from "./research/KnowledgeVault.js";
+import { KnowledgeRouter, type RouterHit } from "./research/KnowledgeRouter.js";
 import { DispatchResearchTool, QueryKnowledgeVaultTool, ProposeImprovementTool } from "./research/tools.js";
 import type { ResearchNet } from "./research/ResearchRunner.js";
 import { ResearchScheduler, type ResearchSchedulerStatus } from "./research/ResearchScheduler.js";
@@ -177,6 +178,7 @@ export class SableCore {
   private reranker?: Reranker;
   private knowledge?: KnowledgeBase;
   private aeon?: Aeon;
+  private knowledgeRouter?: KnowledgeRouter;
   private didInit = false;
   private readonly safeMode: boolean;
   private researchScheduler?: ResearchScheduler;
@@ -492,6 +494,23 @@ export class SableCore {
             },
           },
           snapshot,
+        });
+        // The router decides answer-from-Aeon vs new web research, keyed on CONFIDENCE and
+        // FRESHNESS (not just similarity) — recall from Aeon is free, so budget is spent
+        // only on genuine gaps or stale/weak knowledge.
+        this.knowledgeRouter = new KnowledgeRouter({
+          lookup: async (question) => {
+            const out: RouterHit[] = [];
+            if (!this.aeon) return out;
+            const nowMs = Date.now();
+            for (const u of this.aeon.matchUnderstandings(question).slice(0, 3)) {
+              out.push({ statement: u.summary, confidence: u.confidence, kind: "understanding", stale: false });
+            }
+            for (const h of await this.aeon.queryVault(question, 5)) {
+              out.push({ statement: h.claim.statement, confidence: h.claim.confidence, kind: "claim", stale: isStale(h.claim, nowMs) });
+            }
+            return out;
+          },
         });
         this.tools.register(new DispatchResearchTool(this.aeon));
         this.tools.register(new QueryKnowledgeVaultTool(this.aeon));
@@ -1593,28 +1612,36 @@ export class SableCore {
     return reply;
   }
 
-  /** When Sable can't answer from what Aeon knows, she asks him to go learn it. */
+  /**
+   * When Sable can't answer well from what Aeon knows, she asks him to go learn it. The
+   * ROUTER decides on confidence + freshness (not just similarity): dispatch research for a
+   * genuine GAP or clearly STALE knowledge; leave merely-weak-but-fresh knowledge to Aeon's
+   * autonomous understanding-gap drive (and Sable's own hedged answer). Recall is free, so
+   * this only ever spends the web-research budget when it's actually warranted.
+   */
   private async maybeHandGapToAeon(text: string): Promise<void> {
-    if (!this.aeon) return;
+    if (!this.aeon || !this.knowledgeRouter) return;
     const q = text.trim().replace(/\s+/g, " ");
     if (q.length < 12 || q.length > 300) return;
     // Only genuine knowledge questions — not commands or chit-chat.
     const knowledgeLike = /\?\s*$/.test(q) || /^(what|how|why|who|when|where|which|explain|describe|tell me|is |are |does |do |can )/i.test(q);
     if (!knowledgeLike) return;
     try {
-      // Already covered? Aeon's understanding, a strong vault claim, or a queued mission → no gap.
-      if (this.aeon.matchUnderstandings(q).length > 0) return;
-      if (this.aeon.hasQueued(q)) return;
-      const hits = await this.aeon.queryVault(q, 3);
-      if (hits.some((h) => h.score >= 0.55)) return;
+      if (this.aeon.hasQueued(q)) return; // already on it
+      const route = await this.knowledgeRouter.route(q);
+      if (route.decision === "answer") return; // Aeon already knows it, fresh + confident
+      // Research a real gap or a stale-but-known answer; skip merely-weak-but-fresh
+      // (the autonomous understanding-gap drive deepens that without owner prompting).
+      const gapOrStale = route.hits.length === 0 || route.hits.some((h) => h.stale);
+      if (!gapOrStale) return;
       this.aeon.dispatch({
-        objective: "A gap from a conversation with the owner — worth learning.",
+        objective: `From a conversation with the owner — ${route.reason}.`,
         question: q,
         origin: "sable",
         priority: 5,
         depth: 3,
       });
-      this.history.record("sable", "notable", `I asked Aeon to research something I couldn't answer: "${q.slice(0, 80)}".`);
+      this.history.record("sable", "notable", `I asked Aeon to research something (${route.reason}): "${q.slice(0, 80)}".`);
       void this.persistAeon();
       void this.persistHistory();
     } catch {
