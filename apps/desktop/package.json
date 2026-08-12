@@ -21,7 +21,9 @@
     "@mozilla/readability": "^0.6.0",
     "@xhayper/discord-rpc": "^1.3.4",
     "discord.js": "^14.27.0",
+    "kokoro-js": "^1.2.1",
     "linkedom": "^0.18.13",
+    "onnxruntime-node": "^1.27.0",
     "pdfjs-dist": "^4.10.38"
   },
   "devDependencies": {
@@ -53,7 +55,10 @@
       "dist-electron/**/*"
     ],
     "asarUnpack": [
-      "**/node_modules/pdfjs-dist/**"
+      "**/node_modules/pdfjs-dist/**",
+      "**/node_modules/onnxruntime-node/**",
+      "**/node_modules/kokoro-js/**",
+      "**/node_modules/@huggingface/**"
     ],
     "extraResources": [
       {

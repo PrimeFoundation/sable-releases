@@ -259,8 +259,6 @@ export function App() {
             health={s.health}
             onExportDiagnostics={s.exportDiagnostics}
             voiceEngine={s.voiceEngine}
-            voiceSpeaker={s.voiceSpeaker}
-            onSetVoiceSpeaker={s.setVoiceSpeaker}
             voiceProfiles={s.voiceProfiles}
             onSetVoiceProfile={s.setVoiceProfile}
             onPreviewVoice={s.previewVoice}

@@ -37,16 +37,33 @@ export interface SableNative {
   /** Capture the primary screen as raw base64 PNG (for a vision model). */
   captureScreen(): Promise<string | null>;
   /**
-   * Local neural voice (Piper), fully offline. `status` reports whether a piper
-   * binary + voice model are installed; `synthesize` returns a WAV as base64 for
-   * the renderer to play. Falls back to the browser voice when unavailable.
+   * Local neural voice, fully offline. Supertonic 3 primary, Kokoro-82M fallback.
+   * `status` reports engine health; `synthesize` returns a base64 WAV for the
+   * renderer to play. Falls back to the browser voice only if both engines are down.
    */
   tts: {
-    status(): Promise<{ engine: "piper"; available: boolean; voice?: string; dir: string; detail?: string; speakers?: number }>;
+    status(): Promise<{
+      engine: string;
+      available: boolean;
+      voice?: string;
+      dir: string;
+      detail?: string;
+      speakers?: number;
+      health?: {
+        available: boolean;
+        primary: string;
+        active: string | null;
+        engines: { id: string; ready: boolean; voices: string[]; detail?: string }[];
+        config: Record<string, unknown>;
+      };
+    }>;
     synthesize(
       text: string,
-      opts?: { rate?: number; speaker?: number; noiseScale?: number; noiseW?: number; sentenceSilence?: number },
-    ): Promise<{ ok: boolean; wav?: string; error?: string }>;
+      opts?: { voice?: string; speed?: number; rate?: number },
+    ): Promise<{ ok: boolean; wav?: string; error?: string; engine?: string; fellBack?: boolean }>;
+    voiceTest(line: string): Promise<{ engine: string; voice: string; ok: boolean; ms: number; samples?: number; error?: string }[]>;
+    voiceConfig(): Promise<Record<string, unknown>>;
+    setVoiceConfig(patch: Record<string, unknown>): Promise<Record<string, unknown>>;
   };
   /** Extract text from a PDF (base64) in the main process for ingestion. Fully local. */
   readPdf(base64: string): Promise<{ ok: boolean; text?: string; pages?: number; error?: string }>;
@@ -116,6 +133,9 @@ const api: SableNative = {
   tts: {
     status: () => ipcRenderer.invoke("tts:status"),
     synthesize: (text, opts) => ipcRenderer.invoke("tts:synthesize", text, opts),
+    voiceTest: (line) => ipcRenderer.invoke("tts:voiceTest", line),
+    voiceConfig: () => ipcRenderer.invoke("tts:voiceConfig"),
+    setVoiceConfig: (patch) => ipcRenderer.invoke("tts:setVoiceConfig", patch),
   },
   readPdf: (base64) => ipcRenderer.invoke("pdf:extract", base64),
   diagnostics: () => ipcRenderer.invoke("sable:diagnostics"),

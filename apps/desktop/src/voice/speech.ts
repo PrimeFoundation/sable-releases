@@ -61,25 +61,24 @@ function isBrowserTTSAvailable(): boolean {
  */
 export function speak(
   text: string,
-  opts: { rate?: number; speaker?: number; noiseScale?: number; noiseW?: number; sentenceSilence?: number; onEnd?: () => void } = {},
+  opts: { voice?: string; speed?: number; onEnd?: () => void } = {},
 ): void {
-  // Prefer Piper whenever the native bridge exists — NOT gated on a cached status
-  // flag, which can go stale (HMR, load ordering) and wrongly force the robotic
-  // browser voice. piperSpeak falls back on any real failure, so trying is safe.
+  // Prefer the neural engine whenever the native bridge exists — NOT gated on a
+  // cached status flag, which can go stale (HMR, load ordering) and wrongly force
+  // the robotic browser voice. piperSpeak falls back on any real failure, so trying
+  // is safe. (The bridge routes Supertonic→Kokoro; the browser voice is only the
+  // ultimate last resort, never Piper.)
   if (typeof window !== "undefined" && window.sableNative?.tts) {
     piperSpeak(text, {
-      rate: opts.rate,
-      speaker: opts.speaker,
-      noiseScale: opts.noiseScale,
-      noiseW: opts.noiseW,
-      sentenceSilence: opts.sentenceSilence,
+      voice: opts.voice,
+      speed: opts.speed,
       onEnd: opts.onEnd,
       // Neural synth couldn't start — fall back to the browser voice for this turn.
-      onFail: () => browserSpeak(text, opts),
+      onFail: () => browserSpeak(text, { rate: opts.speed, onEnd: opts.onEnd }),
     });
     return;
   }
-  browserSpeak(text, opts);
+  browserSpeak(text, { rate: opts.speed, onEnd: opts.onEnd });
 }
 
 /** Speak via the platform speechSynthesis (fallback engine). */

@@ -47,3 +47,5 @@ Thumbs.db
 # Sable runtime data (local persistence)
 .sable/
 sable-data/
+models/
+vendor/

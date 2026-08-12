@@ -6,7 +6,7 @@ import { fetchUrl, webSearch } from "./net.js";
 import * as forge from "./forge.js";
 import * as selfmod from "./selfmod.js";
 import { storeGet, storeSet, storeDelete, storeKeys, storePath } from "./store.js";
-import { ttsStatus, synthesize } from "./tts.js";
+import { ttsStatus, synthesize, preloadVoice, voiceTest, getVoiceConfig, setVoiceConfig } from "./tts.js";
 import { extractPdf } from "./pdf.js";
 import { log, logFilePath, lastLoggedError, closeLog } from "./log.js";
 import { updateStatus, checkForUpdates } from "./update.js";
@@ -342,6 +342,9 @@ ipcMain.handle("forge:selfmod:deploy", (_e, branch: string) => selfmod.deployBra
 // a piper binary + voice model are present, so the UI can fall back gracefully.
 ipcMain.handle("tts:status", () => ttsStatus());
 ipcMain.handle("tts:synthesize", (_e, text: string, opts?: Parameters<typeof synthesize>[1]) => synthesize(text, opts));
+ipcMain.handle("tts:voiceTest", (_e, line: string) => voiceTest(line));
+ipcMain.handle("tts:voiceConfig", () => getVoiceConfig());
+ipcMain.handle("tts:setVoiceConfig", (_e, patch: Parameters<typeof setVoiceConfig>[0]) => setVoiceConfig(patch));
 
 // PDF text extraction (main-process, local). The renderer sends bytes; we return
 // plain text it can ingest into the knowledge base.
@@ -407,6 +410,10 @@ app.whenReady().then(() => {
     cb(p === "media" || p === "microphone" || p === "audioCapture");
   });
   createWindow();
+  // Preload the neural voice engines (Supertonic + Kokoro) once, off the critical
+  // path — they stay resident so no reload happens per request. Startup health is
+  // logged inside preloadVoice(); failures degrade to the browser voice, never Piper.
+  void preloadVoice();
   // Discord integration — inert unless the owner has dropped a config in userData.
   // Never blocks startup; failures degrade to "disconnected".
   void initDiscord();

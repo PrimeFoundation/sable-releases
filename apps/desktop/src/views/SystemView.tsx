@@ -47,11 +47,9 @@ interface Props {
   software: { app: string; schema: number; dataAheadOfApp: boolean; update?: Record<string, unknown> };
   onCheckUpdates: () => Promise<Record<string, unknown> | undefined>;
   voiceEngine: PiperStatus | null;
-  voiceSpeaker: number;
-  onSetVoiceSpeaker: (n: number) => void;
   voiceProfiles: Record<Persona, VoiceProfile>;
   onSetVoiceProfile: (persona: Persona, patch: Partial<VoiceProfile>) => void;
-  onPreviewVoice: (p?: Persona | number) => void;
+  onPreviewVoice: (p?: Persona) => void;
   voiceDiag: string;
   wakeWord: boolean;
   onSetWakeWord: (on: boolean) => void;
@@ -103,9 +101,9 @@ function Knob({
 }
 
 /**
- * Voice — local neural (Piper) when installed. Two minds, two voices: pick the
- * persona, then tune the full control surface by ear (speaker, pace, expressiveness,
- * cadence, pauses). Only the owner can judge "perfect," so every change auditions.
+ * Voice — local neural, Supertonic 3 primary with Kokoro-82M fallback. Two minds,
+ * two voices: pick the persona, choose its engine voice and pace, and audition.
+ * Only the owner can judge "perfect," so every change auditions.
  */
 function VoicePanel({
   engine,
@@ -119,31 +117,56 @@ function VoicePanel({
   engine: PiperStatus | null;
   profiles: Record<Persona, VoiceProfile>;
   onSetProfile: (persona: Persona, patch: Partial<VoiceProfile>) => void;
-  onPreview: (p?: Persona | number) => void;
+  onPreview: (p?: Persona) => void;
   diag: string;
   wakeWord: boolean;
   onSetWakeWord: (on: boolean) => void;
 }) {
   const active = engine?.available === true;
-  const speakers = engine?.speakers ?? 1;
+  const engines = engine?.health?.engines ?? [];
+  const supertonic = engines.find((e) => e.id === "supertonic");
+  // The voices the owner can pick from: prefer Supertonic's, else whatever is ready.
+  const voiceList = (supertonic?.ready ? supertonic.voices : engines.find((e) => e.ready)?.voices) ?? [];
   const [persona, setPersona] = useState<Persona>("sable");
+  const [testing, setTesting] = useState(false);
+  const [testOut, setTestOut] = useState<string>("");
   const prof = profiles[persona];
-  // Commit a single field, then audition this persona so the owner hears the change.
   const set = (patch: Partial<VoiceProfile>) => {
     onSetProfile(persona, patch);
     onPreview(persona);
   };
 
+  const runVoiceTest = async () => {
+    const tts = window.sableNative?.tts;
+    if (!tts?.voiceTest) return;
+    setTesting(true);
+    setTestOut("Rendering the same line through Supertonic F1/F2/F3 and Kokoro af_heart…");
+    try {
+      const res = await tts.voiceTest("Hello. I'm Sable, and this is how I sound.");
+      setTestOut(res.map((r) => `${r.ok ? "✓" : "✗"} ${r.engine}/${r.voice} ${r.ok ? `${r.ms}ms` : (r.error ?? "failed")}`).join("   "));
+    } catch (e) {
+      setTestOut(`Voice test failed: ${e instanceof Error ? e.message : String(e)}`);
+    } finally {
+      setTesting(false);
+    }
+  };
+
   return (
     <>
       <div className="group-label">Voice</div>
+      {/* Per-engine health — Supertonic primary, Kokoro fallback. */}
       <div className="kv" style={{ maxWidth: 560 }}>
         <span className="k">Engine</span>
         <span className="v">
           <span className={`dot ${active ? "ok" : "idle"}`} />{" "}
-          {active ? `Local neural · Piper (${engine?.voice ?? "voice"})` : "Browser voice (fallback)"}
+          {active ? `Local neural · active: ${engine?.health?.active ?? engine?.engine}` : "Browser voice (fallback)"}
         </span>
       </div>
+      {engines.length > 0 && (
+        <div className="help mono" style={{ maxWidth: 560, marginTop: 4 }}>
+          {engines.map((e) => `${e.ready ? "●" : "○"} ${e.id}${e.id === engine?.health?.primary ? " (primary)" : ""}`).join("   ")}
+        </div>
+      )}
 
       {active && (
         <div style={{ maxWidth: 560, marginTop: 14 }}>
@@ -160,74 +183,51 @@ function VoicePanel({
               </button>
             ))}
           </div>
-          <p className="help" style={{ margin: "0 0 4px" }}>
+          <p className="help" style={{ margin: "0 0 8px" }}>
             {persona === "sable"
               ? "Sable's voice — present and warm. This is the voice she speaks every reply in."
               : "Aeon's voice — calmer and more measured. Used when Sable's brother speaks (e.g. reading his findings aloud)."}
           </p>
 
-          {speakers > 1 && (
-            <Knob
-              label="Speaker"
-              hint={`Which of the model's ${speakers} voices. This is the single biggest lever on who ${persona === "aeon" ? "Aeon" : "Sable"} sounds like — scrub until it's them.`}
-              value={prof.speaker}
-              min={0}
-              max={speakers - 1}
-              step={1}
-              fmt={(n) => `#${Math.round(n)} of ${speakers - 1}`}
-              onCommit={(n) => set({ speaker: Math.round(n) })}
-            />
-          )}
+          {/* Voice picker — the neural engine's female/male preset voices. */}
+          <div className="switch-title" style={{ marginBottom: 6 }}>Voice</div>
+          <div style={{ display: "flex", gap: 6, flexWrap: "wrap", marginBottom: 4 }}>
+            {voiceList.map((v) => (
+              <button
+                key={v}
+                className={`btn${prof.voice === v ? " primary" : ""}`}
+                style={{ minWidth: 52 }}
+                onClick={() => set({ voice: v })}
+              >
+                {v}
+              </button>
+            ))}
+          </div>
+
           <Knob
             label="Pace"
             hint="Speaking rate. Lower is slower and more deliberate; higher is quicker."
-            value={prof.rate}
+            value={prof.speed}
             min={0.5}
             max={1.5}
             step={0.02}
             fmt={(n) => `${n.toFixed(2)}×`}
-            onCommit={(n) => set({ rate: n })}
-          />
-          <Knob
-            label="Expressiveness"
-            hint="Voice variability (noise_scale). Lower is flatter and steadier; higher is livelier, with more inflection."
-            value={prof.noiseScale}
-            min={0}
-            max={1}
-            step={0.02}
-            fmt={(n) => n.toFixed(2)}
-            onCommit={(n) => set({ noiseScale: n })}
-          />
-          <Knob
-            label="Cadence"
-            hint="Rhythm naturalness (noise_w). Higher varies phrasing and timing more; lower is more even."
-            value={prof.noiseW}
-            min={0}
-            max={1}
-            step={0.02}
-            fmt={(n) => n.toFixed(2)}
-            onCommit={(n) => set({ noiseW: n })}
-          />
-          <Knob
-            label="Sentence pause"
-            hint="Silence inserted between sentences. Longer breaths read as calmer and more thoughtful."
-            value={prof.sentenceSilence}
-            min={0}
-            max={1.2}
-            step={0.05}
-            fmt={(n) => `${n.toFixed(2)}s`}
-            onCommit={(n) => set({ sentenceSilence: n })}
+            onCommit={(n) => set({ speed: n })}
           />
 
           <div style={{ display: "flex", gap: 8, marginTop: 14, flexWrap: "wrap" }}>
             <button className="btn primary" onClick={() => onPreview(persona)}>▶ Test {persona === "aeon" ? "Aeon" : "Sable"}</button>
             <button className="btn" onClick={() => onSetProfile(persona, DEFAULT_PROFILES[persona])}>Reset to default</button>
+            <button className="btn" disabled={testing} onClick={runVoiceTest}>Audition all voices</button>
           </div>
 
           {diag && (
             <div className="help mono" style={{ marginTop: 10, color: diag.startsWith("✓") ? "var(--text)" : "var(--crimson-bright)" }}>
               {diag}
             </div>
+          )}
+          {testOut && (
+            <div className="help mono" style={{ marginTop: 8 }}>{testOut}</div>
           )}
         </div>
       )}
@@ -241,11 +241,9 @@ function VoicePanel({
 
       {!active && (
         <p className="help" style={{ maxWidth: 560, marginTop: 10 }}>
-          Sable is using the built-in OS voice. For a natural, fully-offline neural voice, install
-          Piper: drop the <span className="mono">piper</span> executable and a voice model
-          (<span className="mono">*.onnx</span> + <span className="mono">*.onnx.json</span>) into{" "}
-          <span className="mono">{engine?.dir ?? "the Sable/piper folder"}</span>, then restart. See{" "}
-          <span className="mono">docs/VOICE.md</span> for exact links and steps. Everything stays on-device.
+          The neural voice engines aren't loaded yet — Sable is using the built-in OS voice.
+          {engine?.detail ? ` (${engine.detail})` : ""} Supertonic 3 + Kokoro-82M load at startup from the
+          local <span className="mono">models</span> folder; everything stays on-device.
         </p>
       )}
     </>

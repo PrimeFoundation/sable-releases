@@ -213,9 +213,8 @@ export function useSable() {
   useEffect(() => {
     void refreshPiperStatus().then(setVoiceEngine);
   }, []);
-  // Per-persona voice profiles (Sable + Aeon), persisted. Each is the full Piper
-  // control surface the owner tunes by ear. Threaded into every spoken reply so
-  // each mind keeps the voice the owner dialed in.
+  // Per-persona voice profiles (Sable + Aeon), persisted. Each picks a neural engine
+  // voice + pace; threaded into every spoken reply so each mind keeps its own voice.
   const [voiceProfiles, setVoiceProfiles] = useState<Record<Persona, VoiceProfile>>(() => loadProfiles());
   const voiceProfilesRef = useRef(voiceProfiles);
   voiceProfilesRef.current = voiceProfiles;
@@ -226,48 +225,31 @@ export function useSable() {
       return next;
     });
   }, []);
-  // Backward-compatible speaker accessors (Sable's speaker) for the simple UI path.
-  const voiceSpeaker = voiceProfiles.sable.speaker;
-  const setVoiceSpeaker = useCallback((n: number) => setVoiceProfile("sable", { speaker: n }), [setVoiceProfile]);
 
-  // Audition a voice on demand. Calls Piper DIRECTLY (not via the speak()
+  // Audition a voice on demand. Calls the neural engine DIRECTLY (not via the speak()
   // fallback chain) and reports the outcome, so the settings UI shows the truth:
-  // whether the neural voice actually rendered, or why it didn't. Auditions the
-  // given persona's full profile, or an ad-hoc speaker override for the scrubber.
+  // which engine rendered, or why it didn't.
   const [voiceDiag, setVoiceDiag] = useState("");
   const previewAudioRef = useRef<HTMLAudioElement | null>(null);
-  const previewVoice = useCallback((personaOrSpeaker?: Persona | number, text?: string) => {
-    const profiles = voiceProfilesRef.current;
-    // A number means "preview Sable at this speaker" (legacy scrubber); a persona
-    // name means "preview that mind's full profile".
-    const persona: Persona = typeof personaOrSpeaker === "string" ? personaOrSpeaker : "sable";
-    const base = profiles[persona];
-    const profile: VoiceProfile =
-      typeof personaOrSpeaker === "number" ? { ...base, speaker: personaOrSpeaker } : base;
+  const previewVoice = useCallback((persona: Persona = "sable", text?: string) => {
+    const profile = voiceProfilesRef.current[persona];
     const who = persona === "aeon" ? "Aeon" : "Sable";
     const sample = text ?? (persona === "aeon"
       ? "I'm Aeon. I study, I verify, and I keep the knowledge straight so Sable can act."
       : "Hello. I'm Sable — this is how I sound with this voice.");
     const tts = window.sableNative?.tts;
     if (!tts) {
-      setVoiceDiag("No Piper bridge found (window.sableNative.tts missing). Fully quit and reopen Sable.");
+      setVoiceDiag("No voice bridge found (window.sableNative.tts missing). Fully quit and reopen Sable.");
       return;
     }
-    // Stop any prior preview/browser speech.
     stopSpeaking();
     previewAudioRef.current?.pause();
-    setVoiceDiag(`Synthesizing ${who} · speaker ${profile.speaker}…`);
+    setVoiceDiag(`Synthesizing ${who} · ${profile.voice}…`);
     void tts
-      .synthesize(sample, {
-        speaker: profile.speaker,
-        rate: profile.rate,
-        noiseScale: profile.noiseScale,
-        noiseW: profile.noiseW,
-        sentenceSilence: profile.sentenceSilence,
-      })
+      .synthesize(sample, { voice: profile.voice, speed: profile.speed })
       .then((res) => {
         if (!res.ok || !res.wav) {
-          setVoiceDiag(`Piper failed: ${res.error ?? "unknown error"}`);
+          setVoiceDiag(`Voice failed: ${res.error ?? "unknown error"}`);
           return;
         }
         try {
@@ -279,7 +261,7 @@ export function useSable() {
           previewAudioRef.current = el;
           el.onended = () => URL.revokeObjectURL(url);
           void el.play().catch((e) => setVoiceDiag(`Rendered ${Math.round(bin.length / 1024)}KB but playback was blocked: ${e?.message ?? e}`));
-          setVoiceDiag(`✓ Piper · ${who} · speaker ${profile.speaker} · ${Math.round(bin.length / 1024)}KB`);
+          setVoiceDiag(`✓ ${res.engine ?? "neural"}${res.fellBack ? " (fallback)" : ""} · ${who} · ${profile.voice} · ${Math.round(bin.length / 1024)}KB`);
         } catch (e) {
           setVoiceDiag(`Playback error: ${e instanceof Error ? e.message : String(e)}`);
         }
@@ -1212,8 +1194,6 @@ export function useSable() {
     voiceEngine,
     wakeWord,
     setWakeWord,
-    voiceSpeaker,
-    setVoiceSpeaker,
     voiceProfiles,
     setVoiceProfile,
     previewVoice,

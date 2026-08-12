@@ -33,7 +33,17 @@ export default defineConfig({
         vite: {
           build: {
             outDir: "dist-electron",
-            rollupOptions: { external: ["electron", /^pdfjs-dist/, /^discord\.js/, /^@discordjs\//, /^@xhayper\//, /^@mozilla\/readability/, /^linkedom/] },
+            // onnxruntime-node is a NATIVE module (loads a .node binding) and
+            // kokoro-js/@huggingface/transformers pull it in — they must run from
+            // node_modules in the Node main process, never be bundled. Unpacked
+            // from the asar via electron-builder asarUnpack (see package.json).
+            rollupOptions: {
+              external: [
+                "electron",
+                /^pdfjs-dist/, /^discord\.js/, /^@discordjs\//, /^@xhayper\//, /^@mozilla\/readability/, /^linkedom/,
+                "onnxruntime-node", "kokoro-js", /^@huggingface\/transformers/,
+              ],
+            },
           },
         },
       },
