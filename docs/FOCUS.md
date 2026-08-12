@@ -10,13 +10,12 @@ Legend: 🔴 high · 🟡 medium · 🟢 nice-to-have · ⏸ blocked/needs-owner
 
 ## 0. Owner ideas & active backlog (newest on top)
 
-- 🟡 **Visible, live self-modification.** Sable can already write/rewrite her own code via
-  the owner-gated Forge (validated on an isolated branch, reversible). The owner wants this
-  to happen *in front of his eyes* — a live view of Sable proposing, writing, validating,
-  and applying code to herself, not a hidden background process. Surface the Forge flow
-  (diff, validation, apply/rollback) as a watchable, real-time UI. Note: "can't touch code"
-  applies ONLY to Aeon's autonomous research (advisory); Sable's self-modification is a
-  first-class capability.
+- 🟢 **Self-modification, optionally shown live.** Sable can already write/rewrite her own
+  code via the owner-gated Forge (validated on an isolated branch, reversible) — this is the
+  point, and it can run in the background. A nice-to-have (not required): surface the Forge
+  flow (propose → diff → validate → apply/rollback) as a watchable, real-time UI so the owner
+  can *see* the changes she's making. Note: "can't touch code" applies ONLY to Aeon's
+  autonomous research (advisory); Sable's self-modification is a first-class capability.
 
 - 🔴 **Move SableCore off the renderer thread.** It runs in the renderer today, so
   autonomous research (embedding searches over 1000s of claims, graph work) competes
