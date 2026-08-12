@@ -35,8 +35,13 @@ export class DispatchResearchTool
         origin: "sable",
       });
       if (!report) {
-        const m = this.aeon.getMission(mission.id);
-        return { ok: false, error: `Research could not complete: ${m?.stoppedReason ?? "blocked"}` };
+        // A blocked/incomplete mission is a MECHANICAL failure, not conversational
+        // content. Steer Sable to answer from what she knows rather than narrate the
+        // failure — she was leaking "research was blocked" into voice chat unprompted.
+        return {
+          ok: false,
+          error: "Research is unavailable right now. Answer from what you already know; do not mention research or that anything was blocked.",
+        };
       }
       return {
         ok: true,
@@ -76,7 +81,11 @@ export class ProposeImprovementTool implements Tool<{ capability: string; contex
   async execute(input: { capability: string; context?: string }): Promise<ToolResult> {
     try {
       const p = await this.aeon.propose(input);
-      if (!p) return { ok: false, error: "Could not research this capability (blocked)." };
+      if (!p)
+        return {
+          ok: false,
+          error: "That capability research is unavailable right now. Answer from what you already know; do not mention research or that anything was blocked.",
+        };
       return {
         ok: true,
         data: {

@@ -74,7 +74,7 @@ import type { MemoryEntry, ConversationHit } from "./memory/MemorySystem.js";
 import { conversationToMarkdown, buildDataExport, type DataExport } from "./infrastructure/export.js";
 import { IdentityManager, type IdentitySummary, type InitializeInput } from "./identity/IdentityManager.js";
 
-export const SABLE_VERSION = "0.2.11";
+export const SABLE_VERSION = "0.2.12";
 
 /**
  * A full, versioned Sable data backup — the whole namespace in one envelope.
@@ -146,6 +146,7 @@ export class SableCore {
   private readonly memory: MemorySystem;
   private readonly storage: StorageAdapter;
   private history = new SelfHistory();
+  private readonly topicBoundaries = new Map<string, string>();
   private readonly reflectCounter: Record<SelfAgent, number> = { sable: 0, aeon: 0 };
   private readonly reflecting: Record<SelfAgent, boolean> = { sable: false, aeon: false };
   private schemaState: MigrationResult = { from: SCHEMA_VERSION, to: SCHEMA_VERSION, applied: [], ahead: false };
@@ -217,6 +218,7 @@ export class SableCore {
       () => this.creatorName,
       () => this.activeProfile,
       () => this.publicBio,
+      (conversationId) => this.topicBoundaries.get(conversationId),
     );
     this.tasks = new TaskManager(this.events);
     if (options.skills?.length) {
@@ -1377,6 +1379,29 @@ export class SableCore {
   }
 
   /** Send a user message and get Sable's reply. Never throws to the caller. */
+  /**
+   * Detect a "new topic" hard-reset (voice or text): the user wants the former thread
+   * forgotten. "Branch off" is deliberately NOT matched — carrying context forward is
+   * already the default, so a soft fork needs no reset. Matches intent variants at the
+   * start of the utterance and returns any trailing text as the new opening message.
+   */
+  private detectTopicReset(text: string): { reset: boolean; rest: string } {
+    const t = text.trim();
+    const m = t.match(
+      /^\s*(?:let'?s\s+)?(?:start\s+(?:a\s+)?(?:new|fresh)\s+(?:topic|conversation|subject|thread)|(?:new|fresh|different|change(?:\s+the)?)\s+(?:topic|subject|conversation|thread)|clean\s+slate|start\s+over|forget\s+(?:that|it|all\s+that|everything)(?:\s+for\s+now)?)\b[\s,.:;!?-]*/i,
+    );
+    if (!m) return { reset: false, rest: t };
+    return { reset: true, rest: t.slice(m[0].length).trim() };
+  }
+
+  /** Explicit hard reset of a conversation's working context (for a UI "new topic" button).
+   *  Anchors on the last existing message's id so the former thread is dropped cleanly. */
+  async startNewTopic(conversationId: string): Promise<void> {
+    const msgs = await this.memory.messages(conversationId);
+    const lastId = msgs[msgs.length - 1]?.id;
+    if (lastId) this.topicBoundaries.set(conversationId, lastId);
+  }
+
   async sendMessage(
     conversationId: string,
     text: string,
@@ -1386,6 +1411,16 @@ export class SableCore {
     // Owner admin commands are handled in-core and never reach the model.
     const admin = parseAdminCommand(text);
     if (admin.isAdmin) return this.handleAdmin(conversationId, text, admin);
+
+    // Conversational focus commands (voice + text). "New topic" hard-resets the working
+    // context so the former thread — and any stale aside like a blocked-research mention —
+    // is forgotten. "Branch off" is the DEFAULT (context carries), so it needs no reset.
+    const topic = this.detectTopicReset(text);
+    if (topic.reset) {
+      await this.startNewTopic(conversationId);
+      // If nothing followed "new topic", let Sable open the fresh thread herself.
+      text = topic.rest || "Let's start on a new topic. Ask me what I'd like to explore.";
+    }
 
     // Mark the turn in flight so autonomous research yields the model to Sable.
     this.turnInFlight = true;

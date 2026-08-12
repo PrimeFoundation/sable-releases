@@ -23,6 +23,11 @@ export class ContextManager {
     private readonly creatorProvider?: () => string | undefined,
     private readonly activeProfileProvider?: () => ActiveProfileInfo | undefined,
     private readonly publicBioProvider?: () => string | undefined,
+    /** Per-conversation "new topic" boundary — the id of the last message that existed
+     *  when the owner said "new topic". Everything up to and including it is dropped from
+     *  working context (a hard reset, so a former thread is forgotten). Id, not timestamp,
+     *  so instant same-millisecond turns can't blur the boundary. */
+    private readonly topicBoundaryProvider?: (conversationId: string) => string | undefined,
     private readonly maxInjectedFacts = 120,
     /** Token budget for injected memory (the most relevant that fit are kept). */
     private readonly maxMemoryTokens = 2000,
@@ -35,7 +40,16 @@ export class ContextManager {
       isOwner: true,
     };
 
-    const recent = await this.memory.recent(conversationId, this.maxWorkingMessages);
+    let recent = await this.memory.recent(conversationId, this.maxWorkingMessages);
+    // "New topic": drop everything up to and including the boundary message so the former
+    // thread (and any stale aside, like a blocked-research mention) can't resurface. If the
+    // boundary has already scrolled out of the window, every message here is post-boundary,
+    // so keeping them all is correct.
+    const boundaryId = this.topicBoundaryProvider?.(conversationId);
+    if (boundaryId) {
+      const idx = recent.findIndex((m) => m.id === boundaryId);
+      if (idx >= 0) recent = recent.slice(idx + 1);
+    }
     // Retrieve the memories most RELEVANT to the current turn (semantic when an
     // embedder is available, else confidence-ranked) rather than blindly recent.
     const lastUser = [...recent].reverse().find((m) => m.role === "user")?.content ?? "";
