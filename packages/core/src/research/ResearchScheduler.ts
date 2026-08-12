@@ -142,6 +142,7 @@ export class ResearchScheduler {
       // standing interest → (fallback) Aeon's self-directed curiosity. Nothing → sleep.
       let mission =
         this.o.aeon.nextAutonomousMission() ??
+        this.o.aeon.enqueueContradictionResolution() ?? // a drive: resolve his own confusion first
         this.o.aeon.enqueueReverification(nowMs) ??
         this.o.aeon.enqueueFromInterest();
       if (!mission) {

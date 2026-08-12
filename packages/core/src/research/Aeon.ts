@@ -107,6 +107,7 @@ export class Aeon {
   private interests: string[] = [];
   private readonly seededInterests = new Set<string>();
   private readonly seededCuriosity = new Set<string>();
+  private readonly seededContradictions = new Set<string>();
   private readonly understandings = new Map<string, Understanding>();
   private consolidationIdx = 0;
 
@@ -445,6 +446,28 @@ export class Aeon {
       priority: 2,
       depth: 1,
       verifiesClaimId: claim.id,
+    });
+  }
+
+  /**
+   * A DRIVE, not a chore: an unresolved contradiction in Aeon's OWN knowledge bothers
+   * him, so he actively researches to RESOLVE it — which claim holds, under what
+   * conditions, and why. High priority; deduped by contradiction id so he doesn't
+   * chase the same one forever. This is a small proto-will: he wants his understanding
+   * to be coherent.
+   */
+  enqueueContradictionResolution(): ResearchMission | undefined {
+    const c = this.vault.getContradictions().find((x) => !this.seededContradictions.has(x.id));
+    if (!c) return undefined;
+    this.seededContradictions.add(c.id);
+    const q = `Resolve this apparent contradiction using current evidence: "${c.statementA}" versus "${c.statementB}". Which holds, under what conditions, and why?`;
+    if (this.hasQueued(q)) return undefined;
+    return this.dispatch({
+      objective: "Resolve a contradiction in my own knowledge",
+      question: q,
+      origin: "aeon",
+      priority: 6,
+      depth: 4,
     });
   }
 

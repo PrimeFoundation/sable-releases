@@ -146,6 +146,8 @@ export class SableCore {
   private readonly memory: MemorySystem;
   private readonly storage: StorageAdapter;
   private history = new SelfHistory();
+  private readonly reflectCounter: Record<SelfAgent, number> = { sable: 0, aeon: 0 };
+  private readonly reflecting: Record<SelfAgent, boolean> = { sable: false, aeon: false };
   private schemaState: MigrationResult = { from: SCHEMA_VERSION, to: SCHEMA_VERSION, applied: [], ahead: false };
   private readonly tools: ToolRegistry;
   private readonly agents = new AgentRegistry();
@@ -535,15 +537,19 @@ export class SableCore {
         this.history.record("aeon", "milestone", "I began accumulating knowledge in the Vault.");
       }
       // Ongoing growth (selective — milestones, not a log): Aeon forming a new
-      // understanding, and Sable changing her own code.
+      // understanding, and Sable changing her own code. Each growth event nudges a
+      // reflection counter; when enough has accumulated, the mind reflects on its own
+      // — the self-narrative grows on its own, not just when asked.
       this.events.onAny((e) => {
         const p = (e.payload ?? {}) as { understanding?: boolean; topic?: string };
         if (e.type === "RESEARCH_FINDING" && p.understanding) {
           this.history.record("aeon", "learned", `I came to understand ${p.topic ?? "a topic"}.`);
           void this.persistHistory();
+          this.nudgeReflection("aeon");
         } else if (e.type === "SELF_MOD_APPLIED") {
           this.history.record("sable", "milestone", "I changed part of my own code.");
           void this.persistHistory();
+          this.nudgeReflection("sable");
         }
       });
       await this.persistHistory();
@@ -769,6 +775,30 @@ export class SableCore {
   /** A mind's record of its OWN growth — milestones, learnings, reflections, over time. */
   selfHistory(agent?: SelfAgent): SelfEvent[] {
     return this.history.list(agent);
+  }
+
+  /**
+   * After enough growth, a mind reflects on itself unprompted — the self-narrative
+   * grows on its own. Throttled + guarded: only when the model is ready, Sable isn't
+   * mid-turn, and it isn't already reflecting. Background; never blocks anything.
+   */
+  private nudgeReflection(agent: SelfAgent): void {
+    const REFLECT_EVERY = 6;
+    this.reflectCounter[agent] += 1;
+    if (this.reflectCounter[agent] < REFLECT_EVERY) return;
+    if (this.turnInFlight || this.reflecting[agent] || this.safeMode) return;
+    let ready = false;
+    try {
+      ready = this.providers.active().isReady();
+    } catch {
+      ready = false;
+    }
+    if (!ready) return;
+    this.reflectCounter[agent] = 0;
+    this.reflecting[agent] = true;
+    void this.reflectOnSelf(agent).finally(() => {
+      this.reflecting[agent] = false;
+    });
   }
 
   /** Let Sable or Aeon record a milestone in their own story. */
