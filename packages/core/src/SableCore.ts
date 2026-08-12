@@ -79,7 +79,7 @@ import type { MemoryEntry, ConversationHit } from "./memory/MemorySystem.js";
 import { conversationToMarkdown, buildDataExport, type DataExport } from "./infrastructure/export.js";
 import { IdentityManager, type IdentitySummary, type InitializeInput } from "./identity/IdentityManager.js";
 
-export const SABLE_VERSION = "0.3.3";
+export const SABLE_VERSION = "0.3.4";
 
 /**
  * A full, versioned Sable data backup — the whole namespace in one envelope.
