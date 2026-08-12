@@ -223,3 +223,6 @@ export type { PersonaContext } from "./context/persona.js";
 export { TaskManager } from "./tasks/TaskManager.js";
 export type { Task, TaskStatus, TaskStep } from "./tasks/TaskManager.js";
 export { Orchestrator } from "./orchestrator/Orchestrator.js";
+
+// Perception — socially-intelligent turn-taking decision core (Phase 1: audio).
+export * from "./perception/index.js";
