@@ -226,7 +226,7 @@ export function App() {
             onProposalStatus={s.setProposalStatus}
           />
         )}
-        {view === "tasks" && <TasksView tasks={s.tasks} />}
+        {view === "tasks" && <TasksView scheduled={s.scheduledTasks} onRemove={s.removeScheduled} />}
         {view === "patchnotes" && <PatchNotesView />}
         {view === "agents" && <AgentsView agents={s.agents} />}
         {view === "tools" && <ToolsView tools={s.tools} />}

@@ -136,8 +136,8 @@ export class PerceptionController {
   /** Route a peripheral-vision cue through the engine (Phase 2). */
   observeVisionEvent(kind: VisionEventKind, confidence: number): void {
     const d = this.engine.observeVision({ kind, confidence, ts: this.nowFn() });
-    // Only log cues that actually resolve to an action — presence/quality spam stays quiet.
-    if (d.directive !== "continue" || d.aside) this.debug(d, `saw:${kind}`);
+    // Log EVERY cue so camera tracking is visible/verifiable in the Terminal.
+    this.hooks.onDebug?.(`saw ${kind} ${(confidence * 100) | 0}% → ${d.directive}`);
     if (d.directive === "clarify" && d.aside) this.hooks.onAside(d.aside.suggestion);
     else if (d.directive === "pause_at_boundary") this.hooks.onOfferFloor?.();
     else if (d.directive === "insert_aside" && d.aside) this.hooks.onAside(d.aside.suggestion);

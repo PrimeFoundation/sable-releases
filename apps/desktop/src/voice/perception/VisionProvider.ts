@@ -28,6 +28,7 @@ type GestureRec = {
 
 export class VisionProvider {
   ready = false;
+  detail?: string;
   private face: FaceLm | null = null;
   private gesture: GestureRec | null = null;
   // Short histories for oscillation (nod = vertical, shake = horizontal) detection.
@@ -40,17 +41,19 @@ export class VisionProvider {
       const base = new URL("./mediapipe-vision/", document.baseURI).href;
       const fileset = await vision.FilesetResolver.forVisionTasks(base);
       this.face = (await vision.FaceLandmarker.createFromOptions(fileset, {
-        baseOptions: { modelAssetPath: `${base}face_landmarker.task` },
+        baseOptions: { modelAssetPath: `${base}face_landmarker.task`, delegate: "CPU" },
         runningMode: "VIDEO",
         numFaces: 2, // enough to notice "multiple people", not to identify anyone
       })) as unknown as FaceLm;
       this.gesture = (await vision.GestureRecognizer.createFromOptions(fileset, {
-        baseOptions: { modelAssetPath: `${base}gesture_recognizer.task` },
+        baseOptions: { modelAssetPath: `${base}gesture_recognizer.task`, delegate: "CPU" },
         runningMode: "VIDEO",
         numHands: 2,
       })) as unknown as GestureRec;
       this.ready = true;
+      this.detail = undefined;
     } catch (e) {
+      this.detail = e instanceof Error ? `${e.name}: ${e.message}` : String(e);
       // eslint-disable-next-line no-console
       console.warn("[perception] vision unavailable:", e);
       this.ready = false;

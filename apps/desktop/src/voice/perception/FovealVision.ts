@@ -62,11 +62,20 @@ export class FovealVision {
         AutoTokenizer: { from_pretrained(id: string): Promise<Florence["tokenizer"]> };
         RawImage: Florence["RawImage"];
       };
-      const [model, processor, tokenizer] = await Promise.all([
-        mod.Florence2ForConditionalGeneration.from_pretrained(MODEL_ID, {
-          dtype: { embed_tokens: "fp16", vision_encoder: "fp16", encoder_model: "q4", decoder_model_merged: "q4" },
-          device: "webgpu",
-        }),
+      const dtype = { embed_tokens: "fp16" as const, vision_encoder: "fp16" as const, encoder_model: "q4" as const, decoder_model_merged: "q4" as const };
+      let model: Florence["model"];
+      try {
+        model = await mod.Florence2ForConditionalGeneration.from_pretrained(MODEL_ID, { dtype, device: "webgpu" });
+      } catch (gpuErr) {
+        // WebGPU can fail in Electron (fp16 support, driver) — fall back to wasm/CPU.
+        // eslint-disable-next-line no-console
+        console.warn("[perception] foveal WebGPU failed, using wasm:", gpuErr);
+        model = await mod.Florence2ForConditionalGeneration.from_pretrained(MODEL_ID, {
+          dtype: { ...dtype, vision_encoder: "q4" as const },
+          device: "wasm",
+        });
+      }
+      const [processor, tokenizer] = await Promise.all([
         mod.AutoProcessor.from_pretrained(MODEL_ID),
         mod.AutoTokenizer.from_pretrained(MODEL_ID),
       ]);

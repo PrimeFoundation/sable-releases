@@ -14,6 +14,7 @@ import type {
   SentinelStatus,
   SystemStatus,
   Task,
+  ScheduledTask,
   ResearchMission,
   ResearchReport,
   ImprovementProposal,
@@ -240,6 +241,7 @@ export function useSable() {
   const [selfModLog, setSelfModLog] = useState<SelfModEvent[]>([]);
   const [selfModEnabled, setSelfModEnabled] = useState<boolean | null>(null);
   const [tasks, setTasks] = useState<Task[]>([]);
+  const [scheduledTasks, setScheduledTasks] = useState<ScheduledTask[]>([]);
   const [profiles, setProfiles] = useState<Profile[]>([]);
   const [activeProfile, setActiveProfile] = useState<ActiveProfileInfo | null>(null);
   const [publicBio, setPublicBioState] = useState("");
@@ -392,7 +394,7 @@ export function useSable() {
   const [eyesState, setEyesState] = useState<EyesState>({ mode: "off", cameraActive: false });
   const eyesRef = useRef<EyesController | null>(null);
   if (!eyesRef.current) {
-    eyesRef.current = new EyesController(perceptionRef.current!, deviceManagerRef.current, setEyesState);
+    eyesRef.current = new EyesController(perceptionRef.current!, deviceManagerRef.current, setEyesState, (line) => pushTerminal("info", "EYES", line));
   }
   useEffect(() => {
     const dm = deviceManagerRef.current!;
@@ -503,6 +505,11 @@ export function useSable() {
 
   const refreshTasks = useCallback(() => {
     setTasks(sable.listTasks());
+    setScheduledTasks(sable.listScheduled());
+  }, []);
+  const removeScheduled = useCallback((id: string) => {
+    sable.removeScheduled(id);
+    setScheduledTasks(sable.listScheduled());
   }, []);
 
   const refreshProfiles = useCallback(async () => {
@@ -1061,7 +1068,7 @@ export function useSable() {
   }, [deviceSel.outputId, setDevice, setEyesMode, setPerceptionConfig]);
 
   const send = useCallback(
-    async (text: string, convId?: string) => {
+    async (text: string, convId?: string, spoken = false) => {
       const id = convId ?? activeIdRef.current;
       const trimmed = text.trim();
       if (!trimmed || sending) return;
@@ -1118,7 +1125,9 @@ export function useSable() {
       // Hands-free: Sable speaks its answer while STILL listening, so you can
       // barge in. The mic loop raises its gate during speech and confirms any
       // interruption in silence (pause-then-confirm) — see the loop wiring below.
-      if (reply && voiceRef.current && !reply.metadata?.error) {
+      // Speak the reply only when you SPOKE to her — typed messages get a text reply,
+      // not a redundant read-aloud. (Voice mode must also be on.)
+      if (reply && voiceRef.current && spoken && !reply.metadata?.error) {
         setSpeaking(true);
         convRef.current?.setSpeaking(true);
         perceptionRef.current?.sableSpeaking(true); // enter sable_speaking turn-state
@@ -1205,7 +1214,7 @@ export function useSable() {
             return;
           }
           pushTerminal("success", "VOICE", `sending: ${toSend}`);
-          void sendRef.current(toSend);
+          void sendRef.current(toSend, undefined, true);
         },
         (st) => setVoiceStatus(st),
         (detail) => {
@@ -1459,6 +1468,8 @@ export function useSable() {
     removeDocument,
     metrics,
     tasks,
+    scheduledTasks,
+    removeScheduled,
     profiles,
     activeProfile,
     switchProfile,

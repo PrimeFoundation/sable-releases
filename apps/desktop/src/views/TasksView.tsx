@@ -1,99 +1,72 @@
-import type { Task } from "@sable/core";
+import type { ScheduledTask } from "@sable/core";
 
-function ago(t: number): string {
-  const s = Math.floor((Date.now() - t) / 1000);
-  if (s < 60) return `${s}s ago`;
-  if (s < 3600) return `${Math.floor(s / 60)}m ago`;
-  return `${Math.floor(s / 3600)}h ago`;
+function scheduleLabel(s: ScheduledTask["schedule"]): string {
+  switch (s.kind) {
+    case "once":
+      return `Once · ${new Date(s.at).toLocaleString([], { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" })}`;
+    case "interval":
+      return `Every ${Math.round(s.everyMs / 60000)} min`;
+    case "daily":
+      return `Daily · ${String(s.hour).padStart(2, "0")}:${String(s.minute).padStart(2, "0")}`;
+    case "weekly": {
+      const days = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
+      return `Weekly · ${days[s.day] ?? "?"} ${String(s.hour).padStart(2, "0")}:${String(s.minute).padStart(2, "0")}`;
+    }
+  }
 }
-function ms(t: Task): string {
-  return `${((t.updatedAt - t.createdAt) / 1000).toFixed(1)}s`;
+
+function when(t: number): string {
+  const d = t - Date.now();
+  if (d < 0) return "due now";
+  const m = Math.round(d / 60000);
+  if (m < 60) return `in ${m}m`;
+  const h = Math.round(m / 60);
+  if (h < 48) return `in ${h}h`;
+  return new Date(t).toLocaleDateString([], { month: "short", day: "numeric" });
 }
 
 /**
- * The task workspace. Every unit of Sable's work — model calls, tool use,
- * approvals — is tracked here with a live step timeline. Longer multi-step
- * agent jobs will surface the same way as they arrive.
+ * Tasks = Sable's standing scheduled intentions (reminders, recurring work,
+ * monitoring). Ordinary back-and-forth conversation is NOT a task and never shows
+ * here. Ask her to "remind me…" or "every Sunday…" and it appears below.
  */
-export function TasksView({ tasks }: { tasks: Task[] }) {
-  const active = tasks.filter((t) => t.status === "running");
-  const past = tasks.filter((t) => t.status !== "running");
-
+export function TasksView({ scheduled, onRemove }: { scheduled: ScheduledTask[]; onRemove: (id: string) => void }) {
   return (
     <>
       <header className="work-head">
         <span className="title">Tasks</span>
-        <span className="subtitle">Everything Sable does runs as a tracked task.</span>
-        {active.length > 0 && (
-          <span className="pill" style={{ marginLeft: "auto" }}>
-            <span className="dot warn live" /> {active.length} active
-          </span>
-        )}
+        <span className="subtitle">Sable's scheduled and recurring work.</span>
       </header>
       <div className="work-body">
         <div className="page page-narrow">
-          {tasks.length === 0 && (
+          {scheduled.length === 0 ? (
             <div className="empty-state-block">
-              <div className="empty-state-title">No tasks yet</div>
-              <p className="empty-state-text">Tasks appear here as Sable works — model calls, tool use, and approvals, each with a live timeline.</p>
+              <div className="empty-state-title">No scheduled tasks</div>
+              <p className="empty-state-text">
+                Ask Sable to do something later or on a schedule — "remind me in an hour," or
+                "every Sunday, review the project" — and it will appear here.
+              </p>
+            </div>
+          ) : (
+            <div className="chat-list">
+              {scheduled.map((t) => (
+                <div className="sched-row" key={t.id}>
+                  <span className={`dot ${t.enabled ? "ok" : "idle"}`} />
+                  <div className="sched-main">
+                    <span className="sched-label">{t.label || t.prompt}</span>
+                    <span className="sched-meta">{scheduleLabel(t.schedule)} · next {when(t.nextRun)}</span>
+                  </div>
+                  <button className="head-del" title="Remove this scheduled task" onClick={() => onRemove(t.id)}>
+                    <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round">
+                      <path d="M4 7h16M9 7V5h6v2M6 7l1 13h10l1-13" />
+                    </svg>
+                  </button>
+                </div>
+              ))}
             </div>
           )}
-
-          {active.length > 0 && <div className="group-label">Active</div>}
-          {active.map((t) => (
-            <TaskCard key={t.id} task={t} active />
-          ))}
-
-          {past.length > 0 && <div className="group-label">Recent</div>}
-          {past.slice(0, 20).map((t) => (
-            <TaskCard key={t.id} task={t} />
-          ))}
         </div>
       </div>
     </>
-  );
-}
-
-function TaskCard({ task, active }: { task: Task; active?: boolean }) {
-  const dot = task.status === "running" ? "warn" : task.status === "failed" ? "err" : "ok";
-  return (
-    <div className={active ? "task-card" : "card"} style={{ marginBottom: 12 }}>
-      <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
-        <span className={`dot ${dot}${active ? " live" : ""}`} />
-        <span style={{ fontSize: active ? 15 : 14, fontWeight: 500, flex: 1 }}>{task.label}</span>
-        <span className="pill">{task.status === "running" ? "Running" : task.status === "failed" ? "Failed" : "Done"}</span>
-      </div>
-
-      <div className="task-grid" style={{ marginTop: active ? 18 : 12 }}>
-        <div>
-          <div className="k">Current action</div>
-          <div className="v">{task.currentAction}</div>
-        </div>
-        <div>
-          <div className="k">Tools</div>
-          <div className="v">{task.tools.length ? task.tools.join(" · ") : "—"}</div>
-        </div>
-        <div>
-          <div className="k">Steps</div>
-          <div className="v mono">{task.steps.length}</div>
-        </div>
-        <div>
-          <div className="k">{task.status === "running" ? "Started" : "Duration"}</div>
-          <div className="v mono">{task.status === "running" ? ago(task.createdAt) : ms(task)}</div>
-        </div>
-      </div>
-
-      {active && task.steps.length > 0 && (
-        <div style={{ marginTop: 16, borderTop: "1px solid var(--line)", paddingTop: 12 }}>
-          {task.steps.slice(-6).map((s, i) => (
-            <div key={i} className="act-line" style={{ marginBottom: 6 }}>
-              <span className="mk" />
-              <span className="tm">{new Date(s.at).toLocaleTimeString([], { hour12: false })}</span>
-              <span className="tx">{s.detail}</span>
-            </div>
-          ))}
-        </div>
-      )}
-    </div>
   );
 }

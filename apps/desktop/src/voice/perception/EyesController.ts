@@ -44,6 +44,7 @@ export class EyesController {
     private controller: PerceptionController,
     private devices: DeviceManager,
     private onState: (s: EyesState) => void,
+    private onDebug?: (line: string) => void,
   ) {
     this.mode = (localStorage.getItem(KEY) as EyesMode) || "off";
   }
@@ -91,6 +92,7 @@ export class EyesController {
         this.stream = await navigator.mediaDevices.getUserMedia({ video: this.devices.cameraConstraints(640), audio: false });
       } catch (e) {
         this.detail = `camera: ${e instanceof Error ? e.message : String(e)}`;
+        this.onDebug?.(`eyes: camera FAILED — ${this.detail}`);
         this.mode = "off";
         return;
       }
@@ -99,8 +101,11 @@ export class EyesController {
       this.video.playsInline = true;
       this.video.srcObject = this.stream;
       await this.video.play().catch(() => {});
+      const track = this.stream.getVideoTracks()[0];
+      this.onDebug?.(`eyes: camera on — ${track?.label || "camera"} ${JSON.stringify(track?.getSettings?.().width ?? "")}`);
     }
     if (!this.vision.ready) await this.vision.load();
+    this.onDebug?.(this.vision.ready ? "vision: face + gesture tracking ready" : `vision: models UNAVAILABLE — ${this.vision.detail ?? "unknown"}`);
     this.startLoop(frameRateHint);
   }
 
@@ -171,13 +176,25 @@ export class EyesController {
         await new Promise((r) => setTimeout(r, 350)); // let exposure settle
       }
       const shot = this.capture();
-      if (!shot) return { ask: "I couldn't get a clear frame — try again?" };
+      if (!shot) {
+        this.onDebug?.("look: no frame from camera");
+        return { ask: "I couldn't get a clear frame — try again?" };
+      }
+      this.onDebug?.(`look: frame brightness=${shot.brightness.toFixed(2)} sharpness=${shot.sharpness.toFixed(2)}`);
       const verdict = assessFrameQuality({ brightness: shot.brightness, sharpness: shot.sharpness, ageMs: 0 });
-      if (!verdict.ok) return { ask: verdict.ask };
-      if (!this.foveal.ready && !(await this.foveal.load())) {
-        return { ask: undefined, text: undefined, declined: false };
+      if (!verdict.ok) {
+        this.onDebug?.(`look: frame rejected (${verdict.reason})`);
+        return { ask: verdict.ask };
+      }
+      if (!this.foveal.ready) {
+        this.onDebug?.("look: loading vision-language model…");
+        if (!(await this.foveal.load())) {
+          this.onDebug?.(`look: VLM failed to load — ${this.foveal.detail ?? "unknown"}`);
+          return { ask: "My detailed vision isn't loading right now — I couldn't look properly." };
+        }
       }
       const answer = await this.foveal.answer(shot.canvas, kind);
+      this.onDebug?.(`look: VLM answered ${answer.text ? `"${answer.text.slice(0, 60)}"` : "(empty)"}`);
       return { text: answer.text };
     } catch (e) {
       this.detail = `look failed: ${e instanceof Error ? e.message : String(e)}`;

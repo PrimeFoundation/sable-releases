@@ -1,0 +1,39 @@
+# Sable — Owner Issue Tracker (0.3.x testing)
+
+Durable record of everything Marcus reported. Status: ✅ fixed · 🔧 in progress · ⏳ pending · 🔎 needs investigation. Do NOT drop any of these.
+
+## From the big screenshot batch (post-0.3.1)
+1. ✅ Profile menu popped a top "System & Settings" bar instead of opening; had to click the right side — fixed (nav-foot position:relative).
+2. ✅ Voice dead / no greeting / `_OrtGetInputOutputMetadata` error — fixed (synced ort wasm + auto-sync).
+3. ✅ Voice settings auto-play on select instead of waiting for Test — fixed (preview only on Test). ⏳ still ~2s synth lag on preview.
+4. ✅ Reactivity/Care dials removed — she learns/judges that herself; sneeze/wellbeing kept as built-in opt-outs.
+5. ✅ "ModelWarmup" label had no space + cut-off text — fixed (humanized + wraps).
+6. ⏳ Settings should be easier to scan + more pleasing (part of UI redesign).
+7. 🔎 Eyes: waved at camera, no response — investigate (see #24).
+8. ⏳ Devices/routing: Sable should control it by default; add a spoken "I'll take control of input/output routing" that hands control to the owner until they say otherwise.
+9. ⏳ UI overhaul needs a LOT more work — research proper web + app UI/UX design and redo, not off-the-cuff.
+10. ⏳ Redesign the Research tab (it's a mess).
+11. ⏳ Smooth the border/divider lines — make it feel more seamless.
+12. 🔧 Tasks tab is redundant → show ONLY scheduled tasks (not every conversation turn).
+13. ⏳ Connected-apps tab (Gmail, Discord, Twitch, any app) — lives in the profile MENU, not the sidebar. Future.
+14. ⏳ Pulsing status dots cut into the "Connected" line — fix spacing.
+15. ⏳ Sable Core rail needs to look clean/professional (design-tutorial quality, not ad-hoc).
+16. ✅ Eyes could be turned off from main screen but not on — fixed (toggle both ways).
+17. ✅ Eyes had no icon (unlike voice) — fixed (real eye icon) + moved to the top bar next to Voice.
+18. ⏳ On the Chats page, the page title "Chats" next to the sidebar "Chats" reads redundant/stranded — rework.
+19. ✅ Identity: said "I am Marcus, the creator" — fixed (persona hardened; she's Sable, not her creator).
+20. ✅ Create a new chat while in one + exit (back, non-destructive) + keep delete — fixed (‹ Chats + New chat + quiet Delete icon, repositioned).
+
+## Follow-ups (post-0.3.2)
+21. 🔎 "Can you see me?" → "I couldn't quite make that out" — foveal vision returns empty. Investigate (Florence local-load / webgpu / frame quality).
+22. ⏳ UI is laggy — clicking Notifications took a second to register. Reduce renderer churn (task/activity re-renders, perception loop contention).
+23. 🔧 Every conversation turn pops up as a Task — stop showing turns in the Tasks tab (ties to #12).
+24. ⏳ "I don't need a chat box for every conversation — Sable should just keep our conversations in her memory." Rethink the chats-as-sessions model toward continuous memory.
+25. ⏳ She feels "stale" — corporate replies like "How can I assist you today?" (the persona forbids this; small 3B model may be ignoring it — verify persona is applied / consider stronger model for chat).
+26. ⏳ When the owner TYPES a message, she speaks the reply aloud (redundant) — only speak replies to SPOKEN input.
+
+## Big directions (filed to memory, not immediate)
+- Self-operating & self-healing: hands (computer-use) + screen-sight + Sentinel test partners + self-detect/heal + owner-gated Forge.
+- Presence-gated delivery of completed tasks + assistant etiquette.
+- Bundle assets over size-optimizing (personal AI, optimize later).
+- Always paste content/checklists in chat (owner can't open doc links).
