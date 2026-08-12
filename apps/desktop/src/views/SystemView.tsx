@@ -58,6 +58,10 @@ interface Props {
   onSetWakeWord: (on: boolean) => void;
   perceptionConfig: PerceptionConfig;
   onSetPerceptionConfig: (patch: Partial<PerceptionConfig>) => void;
+  flushedConversations: { id: string; title: string; updatedAt: number }[];
+  onFlushChats: (scope: { olderThanDays?: number }) => void;
+  onRestoreChat: (id: string) => void;
+  onRestoreAllChats: () => void;
   eyesState: EyesState;
   onSetEyesMode: (mode: EyesMode) => void;
   deviceLists: DeviceLists;
@@ -72,6 +76,70 @@ const EYES_MODES: { mode: EyesMode; label: string; hint: string }[] = [
   { mode: "conversation", label: "Conversation", hint: "Adaptive awareness while you talk." },
   { mode: "active", label: "Active", hint: "Full awareness for a visual task." },
 ];
+
+/**
+ * Chats & History — non-destructive cleanup. Flushing hides chat entries from the
+ * Chats library to reduce clutter; it never deletes the questions asked, research,
+ * memory, knowledge, or files gathered from them. Reversible via the restore area.
+ */
+function ChatsHistoryPanel({
+  flushed,
+  onFlush,
+  onRestore,
+  onRestoreAll,
+}: {
+  flushed: { id: string; title: string; updatedAt: number }[];
+  onFlush: (scope: { olderThanDays?: number }) => void;
+  onRestore: (id: string) => void;
+  onRestoreAll: () => void;
+}) {
+  const [confirming, setConfirming] = useState(false);
+  return (
+    <>
+      <div className="group-label">Chats &amp; History</div>
+      <p className="help" style={{ maxWidth: 560, marginBottom: 10 }}>
+        Flushing clears old chats from your Chats library to reduce clutter. It is <b>not</b> deletion —
+        Sable keeps everything she learned from them: research, facts, memory, files, and citations all remain.
+      </p>
+      {!confirming ? (
+        <button className="btn" onClick={() => setConfirming(true)}>Flush chats…</button>
+      ) : (
+        <div className="confirm-card" style={{ maxWidth: 560 }}>
+          <p style={{ margin: "0 0 4px", color: "var(--text)", fontSize: 13, fontWeight: 550 }}>Flush chats from the library?</p>
+          <ul className="help" style={{ margin: "0 0 12px", paddingLeft: 18, lineHeight: 1.6 }}>
+            <li>Chat entries are removed from the Chats screen.</li>
+            <li>Sable’s retained knowledge, research, facts, and files stay preserved.</li>
+            <li>This does not erase anything Sable learned — and it’s reversible below.</li>
+          </ul>
+          <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
+            <button className="btn" onClick={() => { onFlush({}); setConfirming(false); }}>Flush all visible chats</button>
+            <button className="btn" onClick={() => { onFlush({ olderThanDays: 30 }); setConfirming(false); }}>Flush older than 30 days</button>
+            <button className="btn ghost" onClick={() => setConfirming(false)}>Cancel</button>
+          </div>
+        </div>
+      )}
+
+      {flushed.length > 0 && (
+        <div style={{ maxWidth: 560, marginTop: 16 }}>
+          <div className="switch-title" style={{ display: "flex", alignItems: "center" }}>
+            Flushed chats ({flushed.length})
+            <button className="btn ghost" style={{ marginLeft: "auto", fontSize: 12 }} onClick={onRestoreAll}>Restore all</button>
+          </div>
+          <div className="chat-list" style={{ marginTop: 8 }}>
+            {flushed.slice(0, 20).map((c) => (
+              <div className="chat-row" key={c.id} style={{ cursor: "default" }}>
+                <div className="chat-row-main">
+                  <span className="chat-row-title">{c.title || "Untitled chat"}</span>
+                </div>
+                <button className="btn ghost" style={{ fontSize: 12 }} onClick={() => onRestore(c.id)}>Restore</button>
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
+    </>
+  );
+}
 
 /**
  * Eyes & devices. The camera is opt-in and privacy-first: "off" is a true hard-off,
@@ -479,6 +547,10 @@ export function SystemView({
   onSetWakeWord,
   perceptionConfig,
   onSetPerceptionConfig,
+  flushedConversations,
+  onFlushChats,
+  onRestoreChat,
+  onRestoreAllChats,
   eyesState,
   onSetEyesMode,
   deviceLists,
@@ -851,6 +923,13 @@ export function SystemView({
             lists={deviceLists}
             sel={deviceSel}
             onSetDevice={onSetDevice}
+          />
+
+          <ChatsHistoryPanel
+            flushed={flushedConversations}
+            onFlush={onFlushChats}
+            onRestore={onRestoreChat}
+            onRestoreAll={onRestoreAllChats}
           />
 
           <div className="group-label">Your Data</div>

@@ -276,6 +276,10 @@ export function App() {
             onSetWakeWord={s.setWakeWord}
             perceptionConfig={s.perceptionConfig}
             onSetPerceptionConfig={s.setPerceptionConfig}
+            flushedConversations={s.flushedConversations}
+            onFlushChats={s.flushChats}
+            onRestoreChat={s.restoreChat}
+            onRestoreAllChats={s.restoreAllChats}
             eyesState={s.eyesState}
             onSetEyesMode={s.setEyesMode}
             deviceLists={s.deviceLists}

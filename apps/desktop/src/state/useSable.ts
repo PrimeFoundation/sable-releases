@@ -154,6 +154,50 @@ let activityCounter = 0;
 export function useSable() {
   const [ready, setReady] = useState(false);
   const [conversations, setConversations] = useState<Conversation[]>([]);
+  // Flushed = hidden from the visible Chats library (non-destructive: the underlying
+  // conversation, its knowledge, research, and memory are all preserved).
+  const [flushedIds, setFlushedIds] = useState<Set<string>>(() => {
+    try {
+      return new Set(JSON.parse(localStorage.getItem("sable:flushedChats") || "[]") as string[]);
+    } catch {
+      return new Set();
+    }
+  });
+  const persistFlushed = (s: Set<string>) => {
+    try {
+      localStorage.setItem("sable:flushedChats", JSON.stringify([...s]));
+    } catch {
+      /* best effort */
+    }
+  };
+  const flushChats = useCallback(
+    (scope: { olderThanDays?: number } = {}) => {
+      setFlushedIds((prev) => {
+        const next = new Set(prev);
+        const cutoff = scope.olderThanDays ? Date.now() - scope.olderThanDays * 86_400_000 : Infinity;
+        for (const c of conversations) {
+          if (scope.olderThanDays === undefined || c.updatedAt < cutoff) next.add(c.id);
+        }
+        persistFlushed(next);
+        return next;
+      });
+    },
+    [conversations],
+  );
+  const restoreChat = useCallback((id: string) => {
+    setFlushedIds((prev) => {
+      const next = new Set(prev);
+      next.delete(id);
+      persistFlushed(next);
+      return next;
+    });
+  }, []);
+  const restoreAllChats = useCallback(() => {
+    setFlushedIds(() => {
+      persistFlushed(new Set());
+      return new Set();
+    });
+  }, []);
   const [activeId, setActiveId] = useState<string | null>(null);
   const [messages, setMessages] = useState<Message[]>([]);
   const [status, setStatus] = useState<SystemStatus | null>(null);
@@ -1313,7 +1357,12 @@ export function useSable() {
 
   return {
     ready,
-    conversations,
+    // Chats library sees only non-flushed conversations; the rest are preserved.
+    conversations: conversations.filter((c) => !flushedIds.has(c.id)),
+    flushedConversations: conversations.filter((c) => flushedIds.has(c.id)),
+    flushChats,
+    restoreChat,
+    restoreAllChats,
     activeId,
     messages,
     status,

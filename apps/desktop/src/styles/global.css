@@ -3129,3 +3129,17 @@ textarea {
   font-size: 12.5px;
   color: var(--text-mute);
 }
+
+/* Non-destructive confirmation card (e.g. Flush chats). Calm, not threatening. */
+.confirm-card {
+  border: 1px solid var(--line-2);
+  border-radius: var(--r);
+  background: var(--surface-2);
+  padding: 14px 16px;
+}
+.btn.ghost {
+  background: transparent;
+  border-color: transparent;
+  color: var(--text-dim);
+}
+.btn.ghost:hover { background: var(--hover); color: var(--text); }
