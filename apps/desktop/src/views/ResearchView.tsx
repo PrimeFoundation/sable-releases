@@ -21,15 +21,17 @@ const HYP_COLOR: Record<string, string> = {
 /** One card in Aeon's mind panel — a titled, counted list that degrades to an empty note. */
 function MindCard({ title, count, empty, children }: { title: string; count: number; empty: string; children: ReactNode }) {
   return (
-    <div style={{ flex: "1 1 240px", minWidth: 220, background: "var(--panel)", border: "1px solid var(--line)", borderRadius: "var(--r)", padding: "10px 12px" }}>
-      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "baseline", marginBottom: 8 }}>
+    <div style={{ flex: "1 1 240px", minWidth: 220, display: "flex", flexDirection: "column", background: "var(--panel)", border: "1px solid var(--line)", borderRadius: "var(--r)", padding: "10px 12px" }}>
+      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "baseline", marginBottom: 8, flex: "none" }}>
         <span style={{ fontWeight: 600, fontSize: 13 }}>{title}</span>
         <span style={{ color: "var(--text-dim)", fontSize: 12 }}>{count}</span>
       </div>
       {count === 0 ? (
         <p style={{ color: "var(--text-mute)", fontSize: 12, margin: 0 }}>{empty}</p>
       ) : (
-        <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>{children}</div>
+        // Its own bounded "terminal": a fixed-height scroll region, so a long list scrolls
+        // inside the card instead of stretching the whole page (kinder to layout + scroll).
+        <div style={{ display: "flex", flexDirection: "column", gap: 8, maxHeight: 260, overflowY: "auto", overflowX: "hidden" }}>{children}</div>
       )}
     </div>
   );
@@ -221,7 +223,7 @@ export function ResearchView({ available, online, missions, reports, vault, busy
           )}
           <div style={{ display: "flex", flexWrap: "wrap", gap: 12 }}>
             <MindCard title="Understandings" count={mind.understandings.length} empty="Nothing distilled yet.">
-              {mind.understandings.slice(0, 4).map((u) => {
+              {mind.understandings.slice(0, 30).map((u) => {
                 const trusted = isTrusted(u);
                 return (
                   <div key={u.id} style={{ fontSize: 12 }}>
@@ -251,7 +253,7 @@ export function ResearchView({ available, online, missions, reports, vault, busy
               })}
             </MindCard>
             <MindCard title="Hypotheses" count={mind.hypotheses.length} empty="No conjectures yet.">
-              {mind.hypotheses.slice(0, 4).map((h) => (
+              {mind.hypotheses.slice(0, 30).map((h) => (
                 <div key={h.id} style={{ fontSize: 12 }}>
                   <span style={{ color: HYP_COLOR[h.status] ?? "var(--text-mute)", fontSize: 11, textTransform: "uppercase", letterSpacing: "0.03em", marginRight: 6 }}>{h.status}</span>
                   <span>{h.statement}</span>
@@ -259,7 +261,7 @@ export function ResearchView({ available, online, missions, reports, vault, busy
               ))}
             </MindCard>
             <MindCard title="Insights" count={mind.insights.length} empty="No cross-domain links yet.">
-              {mind.insights.slice(0, 4).map((i) => (
+              {mind.insights.slice(0, 30).map((i) => (
                 <div key={i.id} style={{ fontSize: 12 }}>
                   <p style={{ margin: 0 }}>{i.statement}</p>
                   {i.question && <span style={{ color: "var(--text-dim)", fontStyle: "italic" }}>↳ {i.question}</span>}
@@ -271,8 +273,8 @@ export function ResearchView({ available, online, missions, reports, vault, busy
           {mind.history.length > 0 && (
             <div style={{ marginTop: 12 }}>
               <div style={{ fontSize: 12, color: "var(--text-dim)", marginBottom: 6 }}>His growth — how he's changed over time</div>
-              <div style={{ display: "flex", flexDirection: "column", gap: 6, borderLeft: "1px solid var(--line)", paddingLeft: 12 }}>
-                {mind.history.slice(0, 6).map((e) => {
+              <div style={{ display: "flex", flexDirection: "column", gap: 6, borderLeft: "1px solid var(--line)", paddingLeft: 12, maxHeight: 240, overflowY: "auto" }}>
+                {mind.history.slice(0, 40).map((e) => {
                   const k = GROWTH_KIND[e.kind] ?? { color: "var(--text-mute)", label: e.kind };
                   return (
                     <div key={e.id} style={{ fontSize: 12, position: "relative" }}>

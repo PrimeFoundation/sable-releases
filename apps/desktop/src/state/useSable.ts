@@ -635,6 +635,27 @@ export function useSable() {
     setResearchAutonomousState(st?.enabled ?? false);
     setResearchStatus(st ? { enabled: st.enabled, pending: st.pending, runsInWindow: st.runsInWindow, maxPerWindow: st.maxPerWindow } : null);
   }, []);
+  // refreshResearch is HEAVY (rebuilds the graph, scans every claim for trusted ones,
+  // updates ~13 state slices → a full re-render of the Research view). Autonomous research
+  // fires many RESEARCH_* events per second, so calling it per event janks the UI. Throttle
+  // it: run at most once per 1.5s (leading edge, with a trailing catch-up) so bursts of
+  // events collapse into one refresh instead of dozens.
+  const lastResearchRefreshRef = useRef(0);
+  const researchRefreshTimerRef = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  const throttledRefreshResearch = useCallback(() => {
+    const MIN = 1500;
+    const since = Date.now() - lastResearchRefreshRef.current;
+    if (since >= MIN) {
+      lastResearchRefreshRef.current = Date.now();
+      refreshResearch();
+    } else if (!researchRefreshTimerRef.current) {
+      researchRefreshTimerRef.current = setTimeout(() => {
+        researchRefreshTimerRef.current = undefined;
+        lastResearchRefreshRef.current = Date.now();
+        refreshResearch();
+      }, MIN - since);
+    }
+  }, [refreshResearch]);
   const setResearchAutonomous = useCallback(
     async (on: boolean) => {
       await sable.setAutonomousResearch(on);
@@ -1009,19 +1030,19 @@ export function useSable() {
         if (p.conclusion) {
           setResearchFlow((prev) => [{ id: ++activityCounter, question: p.question ?? "", text: p.conclusion!, time: e.timestamp }, ...prev].slice(0, 25));
         }
-        refreshResearch();
+        throttledRefreshResearch();
       } else if (e.type === "RESEARCH_PROGRESS") {
         const p = e.payload as { missionId: string; question: string; stage: string; pct: number };
-        setActiveResearch(p);
+        setActiveResearch(p); // cheap + live; the heavy view refresh stays throttled
       } else if (e.type === "RESEARCH_STARTED") {
         const p = e.payload as { missionId: string; question: string };
         setActiveResearch({ ...p, stage: "starting", pct: 4 });
-        refreshResearch();
+        throttledRefreshResearch();
       } else if (e.type === "RESEARCH_COMPLETED" || e.type === "RESEARCH_BLOCKED") {
         setActiveResearch(null);
-        refreshResearch();
+        throttledRefreshResearch();
       } else if (e.type.startsWith("RESEARCH")) {
-        refreshResearch();
+        throttledRefreshResearch();
       }
       // MODEL_DELTA/STREAM_START already returned above, so this never runs per token.
       refreshTasks();
@@ -1064,7 +1085,7 @@ export function useSable() {
     const tick = setInterval(() => void refreshStatus(), 1000);
     // Live research pulse: keep budget/pending/queue fresh while autonomous mode
     // works (progress itself streams from events in real time).
-    const researchTick = setInterval(() => refreshResearch(), 2500);
+    const researchTick = setInterval(() => throttledRefreshResearch(), 4000);
     return () => {
       disposed = true;
       off();
