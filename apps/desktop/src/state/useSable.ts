@@ -944,11 +944,66 @@ export function useSable() {
     setPendingImage(false);
   }, []);
 
+  // Local spoken/typed commands handled by Sable directly (no model turn): audio
+  // routing, eyes control, and reactivity. Returns a confirmation to speak, or null
+  // if the text isn't one of these commands.
+  const handleLocalCommand = useCallback(async (text: string): Promise<string | null> => {
+    const t = text.toLowerCase().replace(/[.!?]+$/g, "").trim();
+    const said = (msg: string) => {
+      pushTerminal("success", "VOICE", `command: ${msg}`);
+      speak(msg, { ...voiceProfilesRef.current.sable });
+      return msg;
+    };
+    // --- Audio output routing ---
+    if (/\b(switch|change|use|route|move|send).*(external|speaker|headset|output|earbud|headphone)|external audio|to speakers?\b/.test(t)) {
+      const lists = await deviceManagerRef.current!.enumerate();
+      const want = /external|speaker/.test(t) ? /speaker|external/i : /headset|headphone|earbud/.test(t) ? /headset|headphone|earbud/i : null;
+      const pick = (want && lists.outputs.find((o) => want.test(o.label))) || lists.outputs.find((o) => o.deviceId !== "default" && o.deviceId !== deviceSel.outputId);
+      if (!pick) return said("I don't see that audio device connected right now.");
+      setDevice({ outputId: pick.deviceId });
+      return said(`Okay, switching audio to ${pick.label || "that device"}.`);
+    }
+    // --- Eyes control ---
+    if (/\b(eyes?|camera)\b/.test(t) && /\b(off|closed?|stop|disable|dark)\b/.test(t)) {
+      setEyesMode("off");
+      return said("Eyes off.");
+    }
+    if (/only look when (i|you) ask|look only when|on demand/.test(t)) {
+      setEyesMode("on_demand");
+      return said("I'll only look when you ask.");
+    }
+    if (/\b(eyes?|camera)\b/.test(t) && /\b(on|open|enable|watch)\b/.test(t)) {
+      setEyesMode("conversation");
+      return said("Eyes on.");
+    }
+    // --- Reactivity / etiquette ---
+    if (/less reactive|quieter|calm down|stop reacting/.test(t)) {
+      setPerceptionConfig({ reactivity: "quiet" });
+      return said("I'll be less reactive.");
+    }
+    if (/more reactive|more expressive|notice more/.test(t)) {
+      setPerceptionConfig({ reactivity: "expressive" });
+      return said("I'll notice a bit more.");
+    }
+    if (/don'?t comment on my sneez|ignore my sneez|stop saying bless/.test(t)) {
+      setPerceptionConfig({ eventReactions: { ...perceptionRef.current!.config().eventReactions, sneeze: false } });
+      return said("I won't comment on your sneezes.");
+    }
+    if (/pause when i raise my hand|watch for my hand/.test(t)) {
+      setPerceptionConfig({ handRaisedCanPause: true });
+      return said("I'll pause when you raise your hand.");
+    }
+    return null;
+  }, [deviceSel.outputId, setDevice, setEyesMode, setPerceptionConfig]);
+
   const send = useCallback(
     async (text: string, convId?: string) => {
       const id = convId ?? activeIdRef.current;
       const trimmed = text.trim();
-      if (!id || !trimmed || sending) return;
+      if (!trimmed || sending) return;
+      // Intercept local commands (audio/eyes/reactivity) before a model turn.
+      if (await handleLocalCommand(trimmed)) return;
+      if (!id) return;
       setSending(true);
       const images = pendingImagesRef.current;
       pendingImagesRef.current = [];
@@ -1003,7 +1058,7 @@ export function useSable() {
         });
       }
     },
-    [sending, refreshConversations, refreshStatus],
+    [sending, refreshConversations, refreshStatus, handleLocalCommand],
   );
 
   const setProvider = useCallback(
