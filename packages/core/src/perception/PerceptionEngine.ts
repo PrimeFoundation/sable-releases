@@ -1,6 +1,7 @@
 import { scoreAttention, type AttentionResult } from "./AttentionScorer.js";
 import { SocialPolicy, type AsideIntent } from "./SocialPolicy.js";
 import { TurnStateMachine, type TurnDirective } from "./TurnStateMachine.js";
+import { scoreVisionEvent } from "./VisionScorer.js";
 import {
   DEFAULT_PERCEPTION_CONFIG,
   type AudioEvent,
@@ -8,6 +9,7 @@ import {
   type PerceptionEvent,
   type TurnState,
   type VisionCue,
+  type VisionEvent,
 } from "./types.js";
 
 /**
@@ -24,6 +26,8 @@ export interface PerceptionDecision {
   attention: AttentionResult;
   aside?: AsideIntent;
   event: PerceptionEvent;
+  /** Soft hint from a vision cue (e.g. shorten the remaining answer on a nod). */
+  hint?: "be_concise";
 }
 
 /** Noisy-OR fusion: two independent cues agreeing raise combined confidence. */
@@ -100,6 +104,32 @@ export class PerceptionEngine {
     }
 
     return { state: decision.state, directive: decision.directive, attention, aside, event };
+  }
+
+  /**
+   * Observe a standalone peripheral-vision event (Phase 2). Vision is a cue: it can
+   * queue a yield or invite a correction, but never overrides a clear spoken command.
+   */
+  observeVision(v: VisionEvent): PerceptionDecision {
+    const result = scoreVisionEvent(v, this.cfg, this.fsm.current);
+    const decision = this.fsm.decide(result.level);
+    const event: PerceptionEvent = {
+      eventType: v.kind,
+      ts: v.ts,
+      vision: { confidence: v.confidence },
+      crossModalConfidence: v.confidence,
+      currentState: this.fsm.current,
+      userTurnLikelihood: result.level === "prepare_to_yield" ? 0.5 : 0.1,
+      socialRelevance: 0.3,
+    };
+    return {
+      state: decision.state,
+      directive: decision.directive,
+      attention: { score: result.level === "ignore" ? 0 : 0.5, level: result.level, reason: result.reason },
+      aside: result.aside,
+      event,
+      hint: result.hint,
+    };
   }
 
   reset(): void {

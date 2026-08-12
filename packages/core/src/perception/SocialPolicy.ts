@@ -12,7 +12,7 @@ import type { AttentionLevel, NonverbalKind, PerceptionConfig, SocialAction } fr
  */
 
 export interface AsideIntent {
-  kind: NonverbalKind | "wellbeing";
+  kind: NonverbalKind | "wellbeing" | "gesture";
   action: SocialAction;
   /** A suggested phrasing in Sable's register; the dialogue layer may re-word it. */
   suggestion: string;

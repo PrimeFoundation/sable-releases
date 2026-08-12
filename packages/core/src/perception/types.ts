@@ -75,7 +75,7 @@ export interface AudioEvent {
   ts: number;
 }
 
-/** Optional visual corroboration (Phase 2 fills this; Phase 1 leaves it undefined). */
+/** Optional visual corroboration for an audio event (fusion). */
 export interface VisionCue {
   handToFaceMotion?: boolean;
   headMotion?: boolean;
@@ -86,6 +86,60 @@ export interface VisionCue {
   lookingToward?: boolean;
   mouthMotion?: boolean;
   confidence: number;
+}
+
+/** Camera modes — attention, not surveillance. `off` is a true hard-off. */
+export type EyesMode = "off" | "on_demand" | "passive" | "conversation" | "active";
+
+/** Structured peripheral-vision events. These are CUES, not facts about intent. */
+export type VisionEventKind =
+  | "user_present"
+  | "user_absent"
+  | "face_visible"
+  | "face_occluded"
+  | "looking_toward"
+  | "looking_away"
+  | "head_nod"
+  | "head_shake"
+  | "hand_raised"
+  | "stop_gesture"
+  | "thumbs_up"
+  | "mouth_motion"
+  | "multiple_people"
+  | "scene_changed"
+  | "visual_confidence_low";
+
+/** A standalone peripheral-vision event (distinct from audio-corroborating VisionCue). */
+export interface VisionEvent {
+  kind: VisionEventKind;
+  confidence: number;
+  ts: number;
+}
+
+/** What a given eyes mode is allowed to run (drives the renderer + governor). */
+export interface EyesCapabilities {
+  captureActive: boolean;
+  peripheral: boolean;
+  /** Heavy VLM only when explicitly triggered. */
+  fovealOnTrigger: boolean;
+  /** Suggested peripheral frame rate; the governor may lower it. */
+  frameRateHint: number;
+}
+
+export function eyesCapabilities(mode: EyesMode): EyesCapabilities {
+  switch (mode) {
+    case "off":
+      return { captureActive: false, peripheral: false, fovealOnTrigger: false, frameRateHint: 0 };
+    case "on_demand":
+      // Camera stays off until an explicit visual question; no continuous peripheral.
+      return { captureActive: false, peripheral: false, fovealOnTrigger: true, frameRateHint: 0 };
+    case "passive":
+      return { captureActive: true, peripheral: true, fovealOnTrigger: false, frameRateHint: 4 };
+    case "conversation":
+      return { captureActive: true, peripheral: true, fovealOnTrigger: true, frameRateHint: 10 };
+    case "active":
+      return { captureActive: true, peripheral: true, fovealOnTrigger: true, frameRateHint: 15 };
+  }
 }
 
 /** A fused multimodal event on the perception bus. */
@@ -122,6 +176,15 @@ export interface PerceptionConfig {
   eventReactions: Partial<Record<NonverbalKind, boolean>>;
   /** Allow gentle wellbeing check-ins on repeated distressful events. */
   wellbeingCheckins: boolean;
+  // --- Vision (Phase 2) preferences ---
+  /** React to gestures at all (hand raised, nod, shake, thumbs up). */
+  gestureSupport: boolean;
+  /** A raised hand may pause Sable at the next boundary. */
+  handRaisedCanPause: boolean;
+  /** Nods/shakes influence the conversation (concise / offer correction). */
+  headGesturesInfluence: boolean;
+  /** Looking away pauses Sable — OFF by default (an assumption, per spec). */
+  lookAwayPauses: boolean;
 }
 
 export const DEFAULT_PERCEPTION_CONFIG: PerceptionConfig = {
@@ -134,6 +197,10 @@ export const DEFAULT_PERCEPTION_CONFIG: PerceptionConfig = {
   reactionCooldownMs: 15_000,
   eventReactions: {},
   wellbeingCheckins: true,
+  gestureSupport: true,
+  handRaisedCanPause: true,
+  headGesturesInfluence: true,
+  lookAwayPauses: false,
 };
 
 /** Stop/urgent words that get a faster interruption path. */
