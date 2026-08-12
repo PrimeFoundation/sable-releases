@@ -30,7 +30,10 @@ export class CurrentTimeTool implements Tool<Record<string, never>> {
  */
 export class CalculatorTool implements Tool<{ expression: string }> {
   name = "calculate";
-  description = "Evaluate a basic arithmetic expression (+ - * / % parentheses).";
+  description =
+    "Evaluate a basic ARITHMETIC expression (+ - * / % parentheses), e.g. '4 + 3 * 2'. " +
+    "Use ONLY when the user gives an actual numeric calculation to compute — never for " +
+    "open-ended, conceptual, or capability questions.";
   permissions = [Permission.ANALYZE];
   schema = z.object({ expression: z.string() });
 
