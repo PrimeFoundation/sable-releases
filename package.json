@@ -1,6 +1,6 @@
 {
   "name": "sable",
-  "version": "0.3.5",
+  "version": "0.3.6",
   "private": true,
   "description": "Sable — a personal AI assistant platform. Desktop shell + core architecture + mock intelligence.",
   "type": "module",
