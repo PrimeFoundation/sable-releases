@@ -1,7 +1,7 @@
 import { createId, now } from "@sable/shared";
 import type { EmbeddingProvider } from "../embeddings/EmbeddingProvider.js";
 import type { EventBus } from "../events/EventBus.js";
-import { KnowledgeVault, type VaultSnapshot, type VaultHit } from "./KnowledgeVault.js";
+import { KnowledgeVault, type VaultSnapshot, type VaultHit, type BeliefTier, type Claim } from "./KnowledgeVault.js";
 import { MissionQueue } from "./MissionQueue.js";
 import { defaultBudget, defaultEvidence, type MissionDepth, type MissionOrigin, type ResearchMission } from "./Mission.js";
 import { ResearchRunner, type ResearchNet, type ResearchModel } from "./ResearchRunner.js";
@@ -617,6 +617,30 @@ export class Aeon {
   /** Aeon's cross-domain insights, newest first — the links he drew across what he knows. */
   listInsights(): Insight[] {
     return [...this.insights.values()].sort((a, b) => b.createdAt - a.createdAt);
+  }
+
+  /**
+   * BELIEF GRADUATION (owner decision — gated in SableCore). Aeon's autonomous research
+   * caps at "validated"; only the owner elevates a claim to "trusted" / "integrated" (or
+   * revokes it). Aeon carries out the promotion but never initiates it — he discovers and
+   * verifies; belief is the owner's to grant.
+   */
+  promoteClaim(id: string, tier: BeliefTier): boolean {
+    return !!this.vault.setTier(id, tier);
+  }
+
+  /** Promote every claim underpinning an understanding — "I trust this whole picture." */
+  promoteUnderstanding(id: string, tier: BeliefTier): number {
+    const u = [...this.understandings.values()].find((x) => x.id === id);
+    if (!u) return 0;
+    let n = 0;
+    for (const cid of u.claimIds) if (this.vault.setTier(cid, tier)) n++;
+    return n;
+  }
+
+  /** Claims the owner has graduated to a given belief tier (e.g. trusted/integrated). */
+  claimsAtTier(...tiers: BeliefTier[]): Claim[] {
+    return this.vault.claimsAtTier(...tiers);
   }
 
   /**

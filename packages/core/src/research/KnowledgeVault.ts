@@ -388,6 +388,23 @@ export class KnowledgeVault {
   getClaim(id: string): Claim | undefined {
     return this.claims.get(id);
   }
+  /**
+   * Set a claim's belief TIER — the graduation lever (directive §21). Autonomous research
+   * is capped at "validated" (see clampTier); this is how the OWNER elevates vetted
+   * knowledge to "trusted" / "integrated" (or revokes it). Belief, unlike evidence
+   * strength (confidence), is a decision — so it's set explicitly, never derived.
+   */
+  setTier(id: string, tier: BeliefTier): Claim | undefined {
+    const c = this.claims.get(id);
+    if (!c) return undefined;
+    c.tier = tier;
+    return c;
+  }
+  /** Claims at or above a given belief tier — e.g. everything the owner has trusted. */
+  claimsAtTier(...tiers: BeliefTier[]): Claim[] {
+    const want = new Set(tiers);
+    return [...this.claims.values()].filter((c) => want.has(c.tier));
+  }
   getContradictions(): Contradiction[] {
     return [...this.contradictions.values()];
   }

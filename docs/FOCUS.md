@@ -91,5 +91,20 @@ cross-domain insight seed a *hypothesis* directly, so Aeon tests his own analogi
 
 Topic-reset + blocked-research fix · hypothesis formation & belief revision ·
 train of thought / focus · selective forgetting · cross-domain association ·
-two-stage retrieval reranker. All committed; 358 core tests green. Not yet
-packaged into an installer.
+two-stage retrieval reranker.
+
+**Then the four-item focus pass (in order):**
+1. **Research quality** — killed placeholder conclusions and junk findings in
+   synthesis; verified live on qwen2.5:3b. `78ccf4b`
+2. **Made the mind visible** — Aeon's Mind panel in the Research view (focus +
+   understandings/hypotheses/insights). `634a1be`
+3. **Tuned the cognitive rhythm** — one config (`research/cognition.ts`), the
+   firing order documented, invariants locked by test. `407fd40`
+4. **Trust graduation** — owner-gated validated → trusted → integrated; trusted
+   claims surface as settled knowledge Sable can state plainly. `407fd40`+
+
+372 core tests green; monorepo typecheck clean. Not yet packaged past 0.2.12.
+
+**Still open from the polish checklist:** a UI control to actually *promote*
+belief (button on a claim/understanding → trusted), a "trusted" badge in the
+Mind panel, and the BGE reranker verification on a real model pull.

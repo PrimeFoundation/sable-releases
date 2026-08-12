@@ -53,6 +53,7 @@ import { CreateTriggerTool } from "./tasks/triggerTool.js";
 import { KnowledgeBase, type ChunkRef } from "./rag/KnowledgeBase.js";
 import { SearchKnowledgeTool } from "./rag/tools.js";
 import { Aeon, type AeonSnapshot } from "./research/Aeon.js";
+import type { BeliefTier } from "./research/KnowledgeVault.js";
 import { DispatchResearchTool, QueryKnowledgeVaultTool, ProposeImprovementTool } from "./research/tools.js";
 import type { ResearchNet } from "./research/ResearchRunner.js";
 import { ResearchScheduler, type ResearchSchedulerStatus } from "./research/ResearchScheduler.js";
@@ -390,9 +391,21 @@ export class SableCore {
             });
           }
           for (const h of await this.aeon.queryVault(query, 5)) {
-            const src = h.sources.map((s) => s.title).join(", ") || "Aeon research";
-            const ev = h.claim.evidence ? ` (evidence: ${h.claim.evidence})` : "";
-            out.push({ text: `${h.claim.statement}${ev}`, source: src, docId: h.claim.id, score: h.score });
+            const t = h.claim.tier;
+            if (t === "trusted" || t === "integrated") {
+              // Owner-graduated belief: Sable may state it plainly (no hedging), and it
+              // outranks unvetted claims so settled knowledge leads the answer.
+              out.push({
+                text: h.claim.statement,
+                source: t === "integrated" ? "established knowledge (owner-integrated)" : "owner-trusted knowledge",
+                docId: h.claim.id,
+                score: h.score + (t === "integrated" ? 0.6 : 0.4),
+              });
+            } else {
+              const src = h.sources.map((s) => s.title).join(", ") || "Aeon research";
+              const ev = h.claim.evidence ? ` (evidence: ${h.claim.evidence})` : "";
+              out.push({ text: `${h.claim.statement}${ev}`, source: src, docId: h.claim.id, score: h.score });
+            }
           }
         }
         return out.sort((a, b) => b.score - a.score);
@@ -812,6 +825,38 @@ export class SableCore {
   /** Aeon's cross-domain insights — the novel links he's drawn across what he knows. */
   listInsights() {
     return this.aeon?.listInsights() ?? [];
+  }
+
+  /**
+   * OWNER-ONLY belief graduation. Autonomous research caps at "validated"; only the owner
+   * elevates a claim to "trusted" / "integrated" — the point at which Sable may state it
+   * plainly and act on it with confidence — or revokes that trust. Non-owners are denied,
+   * so trust can never be self-granted by the system or by a guest profile.
+   */
+  promoteBelief(claimId: string, tier: BeliefTier): boolean {
+    if (!this.activeProfile.isOwner || !this.aeon) return false;
+    const ok = this.aeon.promoteClaim(claimId, tier);
+    if (ok) {
+      this.logger.info("sable.belief_promoted", { claimId, tier });
+      this.schedulePersistAeon();
+    }
+    return ok;
+  }
+
+  /** Owner-only: graduate every claim behind one of Aeon's understandings. Returns the count. */
+  promoteUnderstanding(understandingId: string, tier: BeliefTier): number {
+    if (!this.activeProfile.isOwner || !this.aeon) return 0;
+    const n = this.aeon.promoteUnderstanding(understandingId, tier);
+    if (n > 0) {
+      this.logger.info("sable.belief_promoted", { understandingId, tier, claims: n });
+      this.schedulePersistAeon();
+    }
+    return n;
+  }
+
+  /** Claims the owner has graduated to trusted/integrated belief — Sable's settled knowledge. */
+  trustedKnowledge() {
+    return this.aeon?.claimsAtTier("trusted", "integrated") ?? [];
   }
 
   /**
