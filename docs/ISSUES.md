@@ -53,3 +53,8 @@ Durable record of everything Marcus reported. Status: ✅ fixed · 🔧 in progr
 - ✅ (#28 root cause) Vault 0-LINKS FIXED: startup auto-repair called rebuildGraph (edges only) on a STALE/EMPTY index → 0 edges. Now uses repairGraph() (RE-INDEX then rebuild), gated on graphNeedsRepair(). His 4182 claims will build links on next launch.
 - ✅ (#29 perf) Edge rebuild is now pure in-memory (searchById reuses stored vectors — no re-embedding thousands of claims). Repair is fast, no Ollama flood.
 - ✅ (#22/#29 perf) Activity/terminal updates are BATCHED (220ms) instead of setState-per-event — kills the re-render storm from continuous research (a real lag source).
+
+## VERIFICATION (0.3.5) — done by connecting to real data
+- ✅ VERIFIED #28 (0-links): loaded owner's REAL 361-claim vault snapshot from sable-store.json, confirmed index had 0 stored embeddings (root cause), then embedded all 361 statements through his live Ollama (nomic-embed-text) and ran the repair logic → **1198 links** produced (was 0). The fix is proven on real data, not asserted. (UI showed "4182 claims" but the snapshot holds 361 — worth reconciling that count separately.)
+- Note: lag reducers (batched events, in-memory rebuild) are TWEAKED, not yet verified on the owner's running machine.
+- Approach to reuse: verify fixes by connecting to Sable's real state (userData/sable-store.json + his Ollama) instead of asserting. Basis for an in-app verify tool / Sentinel test-partners.
