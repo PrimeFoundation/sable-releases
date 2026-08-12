@@ -12,6 +12,23 @@ import { toToolSpec, type Tool, type ToolContext, type ToolResult } from "./Tool
 export class ToolRegistry {
   private readonly tools = new Map<string, Tool>();
   private active = 0;
+  /** Metacognition (§18): how often each tool actually succeeds when called — a signal for
+   *  which tool CHOICES tend to fail, feeding future tool-selection and owner-gated Forge. */
+  private readonly stats = new Map<string, { ok: number; fail: number }>();
+
+  private record(name: string, ok: boolean): void {
+    const s = this.stats.get(name) ?? { ok: 0, fail: 0 };
+    if (ok) s.ok++;
+    else s.fail++;
+    this.stats.set(name, s);
+  }
+
+  /** Per-tool reliability, worst first — tools that fail often (over enough calls) surface. */
+  reliability(): { name: string; ok: number; fail: number; failRate: number }[] {
+    return [...this.stats.entries()]
+      .map(([name, s]) => ({ name, ok: s.ok, fail: s.fail, failRate: s.ok + s.fail ? s.fail / (s.ok + s.fail) : 0 }))
+      .sort((a, b) => b.failRate - a.failRate);
+  }
 
   constructor(
     private readonly events: EventBus,
@@ -52,6 +69,7 @@ export class ToolRegistry {
 
     const parsed = tool.schema.safeParse(input);
     if (!parsed.success) {
+      this.record(name, false); // a mis-shaped call is a failed tool CHOICE — track it
       return { ok: false, error: `Invalid input: ${parsed.error.message}` };
     }
 
@@ -62,17 +80,19 @@ export class ToolRegistry {
     );
     if (!permitted) {
       this.events.emit("TOOL_FAILED", { tool: name, reason: "permission_denied" }, ctx.traceId);
-      return { ok: false, error: "Permission denied" };
+      return { ok: false, error: "Permission denied" }; // gating, not a tool failure → not recorded
     }
 
     this.events.emit("TOOL_STARTED", { tool: name }, ctx.traceId);
     this.active++;
     try {
       const result = await tool.execute(parsed.data, ctx);
+      this.record(name, result.ok);
       this.events.emit("TOOL_COMPLETED", { tool: name, ok: result.ok }, ctx.traceId);
       return result;
     } catch (err) {
       const error = err instanceof Error ? err.message : String(err);
+      this.record(name, false);
       this.events.emit("TOOL_FAILED", { tool: name, error }, ctx.traceId);
       return { ok: false, error };
     } finally {

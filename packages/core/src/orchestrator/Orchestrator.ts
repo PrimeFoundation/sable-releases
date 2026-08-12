@@ -133,7 +133,9 @@ export class Orchestrator {
                 "relevant to this turn. Prefer answering from this accumulated knowledge instead of guessing " +
                 "or re-deriving. When you use one, cite it inline by its number, e.g. [1]. If they don't " +
                 "actually answer the question, ignore them and say so rather than forcing a fit — never " +
-                "fabricate a citation.\n\n" +
+                "fabricate a citation. Some items carry Aeon's belief level and confidence in brackets — " +
+                "REFLECT that strength: state well-supported facts plainly, and if a conclusion depends on a " +
+                "low-confidence, uncertain, or disputed item, say so rather than smoothing it into certainty.\n\n" +
                 block,
             ]
               .filter(Boolean)

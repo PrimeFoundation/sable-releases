@@ -393,7 +393,8 @@ export class SableCore {
           // then from individual claims, before ever reaching outside for herself.
           for (const u of this.aeonClient.matchUnderstandings(query).slice(0, 2)) {
             out.push({
-              text: `Aeon's understanding of ${u.topic}: ${u.summary}`,
+              // Carry Aeon's confidence so uncertainty PROPAGATES into Sable's answer (§10/§11).
+              text: `Aeon's understanding of ${u.topic} [${Math.round(u.confidence * 100)}% confident]: ${u.summary}`,
               source: "Aeon (consolidated understanding)",
               docId: u.id,
               score: 1 + u.confidence,
@@ -415,7 +416,10 @@ export class SableCore {
             } else {
               const src = h.sources.map((s) => s.title).join(", ") || "Aeon research";
               const ev = h.claim.evidence ? ` (evidence: ${h.claim.evidence})` : "";
-              out.push({ text: `${h.claim.statement}${ev}`, source: src, docId: h.claim.id, score: h.score });
+              // Claim-level belief marker — so a conclusion resting on a weak/disputed claim
+              // inherits that weakness instead of being smoothed into false certainty.
+              const belief = `[${h.claim.epistemic}, ${Math.round(h.claim.confidence * 100)}% confident]`;
+              out.push({ text: `${h.claim.statement}${ev} ${belief}`, source: src, docId: h.claim.id, score: h.score });
             }
           }
         }
@@ -724,6 +728,15 @@ export class SableCore {
         detail: "Preload the strong model at startup so the first complex turn skips the cold-load. Costs GPU memory — turn on when you have a capable GPU. Toggle in Systems or ask Sable to enable model warm-up.",
       },
     };
+    // Metacognition (§18): flag a tool that keeps failing when chosen — a real signal, not
+    // noise (needs enough calls). Data for future tool-selection and owner-gated Forge.
+    const worstTool = this.tools.reliability().find((t) => t.ok + t.fail >= 4 && t.failRate > 0.5);
+    if (worstTool) {
+      subsystems.metacognition = {
+        status: "watch",
+        detail: `Tool "${worstTool.name}" is failing ${Math.round(worstTool.failRate * 100)}% of the time it's chosen — a candidate to fix, re-scope, or route around.`,
+      };
+    }
     // Self-engineering (Forge/Sentinel) is a DEV capability — it needs the source
     // repo. In an installed build it's intentionally absent, so we simply don't
     // list it rather than flagging a red "unavailable" that reads as broken.
@@ -1796,6 +1809,12 @@ export class SableCore {
   /** The active profile's own memory (most recent first). Each user sees theirs. */
   listMemories(profileId?: string): Promise<MemoryEntry[]> {
     return this.memory.listMemories({ profileId: profileId ?? this.activeProfile.id });
+  }
+
+  /** Tool metacognition — per-tool success/failure when chosen (worst first). Informs future
+   *  tool-selection and, when the owner reviews it, Forge self-improvement proposals. */
+  toolReliability(): { name: string; ok: number; fail: number; failRate: number }[] {
+    return this.tools.reliability();
   }
 
   /** Registered tools, for the Tools view. */

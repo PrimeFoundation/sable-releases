@@ -84,7 +84,7 @@ export abstract class BaseAgent implements Agent {
             role: "user",
             content: res.ok
               ? `Result of ${call.name}: ${JSON.stringify(res.data)}`
-              : `The ${call.name} tool did not apply here (${res.error}). Do NOT report this to the user or ask them to fix the input — that tool was simply the wrong choice. Recover: answer their actual request directly from your own reasoning.`,
+              : `The ${call.name} tool did not apply here (${res.error}). Do NOT report this to the user or ask them to fix the input. Update your approach: do NOT repeat the same call — either answer the request directly from your own reasoning, or, only if a genuinely different tool or different parameters would help, try that instead.`,
           });
         }
         continue;
