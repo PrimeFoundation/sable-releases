@@ -7872,7 +7872,13 @@ var COGNITION = {
     // cross-domain links need breadth across domains
     hypothesis: 14
     // a conjecture needs the most grounding — just above association
-  }
+  },
+  /**
+   * When more than this many missions are already queued, the enqueue drives (curiosity,
+   * association, hypothesis, follow-ups) BACK OFF and Aeon drains the backlog instead of
+   * piling on. Keeps the queue — and the Research view — healthy; internal study still runs.
+   */
+  maxPendingBacklog: 200
 };
 
 // packages/core/src/research/Aeon.ts
@@ -8708,6 +8714,7 @@ If the link would be forced or trivial, reply with exactly: NONE`;
    */
   generateFollowups(parent, report) {
     if ((parent.generation ?? 0) >= MAX_GENERATION) return;
+    if (this.queue.pending() >= COGNITION.maxPendingBacklog) return;
     if ((report.confidence ?? 0) < FOLLOWUP_MIN_CONFIDENCE) return;
     const existing = new Set(this.queue.list().map((m) => normQuestion(m.question)));
     const seeds = [...report.openQuestions ?? [], ...report.recommendedNext ?? []];
@@ -9105,7 +9112,8 @@ var ResearchScheduler = class {
     }
     this.running = true;
     try {
-      if (this.runsSinceCuriosity >= CURIOSITY_EVERY) {
+      const backlogged = this.o.aeon.pendingMissions() >= COGNITION.maxPendingBacklog;
+      if (!backlogged && this.runsSinceCuriosity >= CURIOSITY_EVERY) {
         this.runsSinceCuriosity = 0;
         try {
           await this.o.aeon.enqueueCuriosity();
@@ -9119,7 +9127,7 @@ var ResearchScheduler = class {
         } catch {
         }
       }
-      if (this.runsSinceHypothesis >= HYPOTHESIZE_EVERY) {
+      if (!backlogged && this.runsSinceHypothesis >= HYPOTHESIZE_EVERY) {
         this.runsSinceHypothesis = 0;
         try {
           await this.o.aeon.formHypothesis();
@@ -9133,7 +9141,7 @@ var ResearchScheduler = class {
         } catch {
         }
       }
-      if (this.runsSinceAssociate >= ASSOCIATE_EVERY) {
+      if (!backlogged && this.runsSinceAssociate >= ASSOCIATE_EVERY) {
         this.runsSinceAssociate = 0;
         try {
           await this.o.aeon.findAssociation();
@@ -9862,6 +9870,8 @@ var CONSEQUENTIAL = /\b(delete|remove|erase|wipe|purge|drop|uninstall|format|res
 var COMPLEX_TOPIC = /\b(architect(ure)?|diagnos(e|is|tic)|hypothes[ei]s|trade-?offs?|competing|adversari|prove|derive|optimi[sz]e|refactor|design (a|the|an)|strateg|multi-step|reason through|why (does|is|are|did)|root cause)\b/i;
 var SIMPLE_GREETING = /^\s*(hi|hey|hello|yo|thanks|thank you|ok|okay|cool|nice|got it|sure|yes|no|good (morning|night|evening))\b/i;
 var ARITHMETIC = /^[\s0-9+\-*/%.()x×=?what is,]+$/i;
+var DECISION = /\b(should i|should we|which (is|one|of)|what.?s the best|recommend|decide|choose|pros and cons|trade-?offs?|better to|worth it|is it (better|worth)|pick (one|between))\b/i;
+var DIAGNOSTIC = /\b(why (is|does|are|did|won.?t|isn.?t|can.?t)|diagnos|root cause|debug|troubleshoot|figure out why|what.?s (wrong|causing|going on)|behaving strangely)\b/i;
 function words(text) {
   return text.trim().split(/\s+/).filter(Boolean).length;
 }
@@ -9887,8 +9897,26 @@ function classifyTurn(text) {
     complexity = "moderate";
     reasons.push("moderate-default");
   }
-  const tier = complexity === "simple" && !initiative ? "light" : "strong";
-  return { complexity, initiative, consequential, tier, reasons };
+  const isSimple = complexity === "simple";
+  const decision = !isSimple && DECISION.test(t);
+  const diagnostic = !isSimple && DIAGNOSTIC.test(t);
+  const reasoning = complexity === "complex";
+  const adversarial = complexity === "complex" && (decision || diagnostic);
+  if (decision) reasons.push("decision");
+  if (diagnostic) reasons.push("diagnostic");
+  const tier = isSimple && !initiative ? "light" : "strong";
+  return { complexity, initiative, consequential, reasoning, decision, adversarial, tier, reasons };
+}
+var REASONING_DIRECTIVE = "[REASON] Before answering, model the problem: the real objective, the key constraints, what you know versus what you don't, and which unknowns would actually change the answer \u2014 seek more information only when it could change your conclusion. Then deliver the conclusion, the reasoning that matters, what you are genuinely uncertain about, and a next step. If a conclusion rests on weak or uncertain evidence, say so plainly. No thinking-out-loud transcript.";
+var DECISION_DIRECTIVE = "[DECIDE] This calls for a recommendation. Weigh the real options by benefit, cost, risk, and reversibility against the owner's stated goals, distinguish 'objectively strongest' from 'strongest given your priorities', and recommend one \u2014 do not hand the choice back. Never substitute your preferences for the owner's goals. Consequential/irreversible actions still require the owner's permission.";
+var ADVERSARIAL_DIRECTIVE = "[CHALLENGE] Before committing to your leading conclusion, try to break it: name the most fragile assumption, the strongest counter-argument, and what you'd expect to observe if you were wrong. If it survives, state it with fitting confidence; if not, revise. This is epistemic quality control, not hedging.";
+function cognitiveDirective(plan) {
+  const parts = [];
+  if (plan.initiative && !plan.consequential) parts.push(INITIATIVE_DIRECTIVE);
+  if (plan.reasoning) parts.push(REASONING_DIRECTIVE);
+  if (plan.decision) parts.push(DECISION_DIRECTIVE);
+  if (plan.adversarial) parts.push(ADVERSARIAL_DIRECTIVE);
+  return parts.length ? parts.join("\n\n") : void 0;
 }
 
 // packages/core/src/orchestrator/Orchestrator.ts
@@ -9963,12 +9991,16 @@ ${body}`;
       const plan = classifyTurn(text);
       const routedModel = provider.preferredModel?.(plan.tier);
       if (routedModel) request.model = routedModel;
-      if (plan.initiative && !plan.consequential) {
-        request.system = [request.system, INITIATIVE_DIRECTIVE].filter(Boolean).join("\n\n");
+      const directive = cognitiveDirective(plan);
+      if (directive) {
+        request.system = [request.system, directive].filter(Boolean).join("\n\n");
       }
       this.d.logger.info("orchestrator.cognitive_plan", {
         complexity: plan.complexity,
         initiative: plan.initiative,
+        reasoning: plan.reasoning,
+        decision: plan.decision,
+        adversarial: plan.adversarial,
         consequential: plan.consequential,
         tier: plan.tier,
         model: request.model
@@ -10135,7 +10167,7 @@ function buildDataExport(conversations, memories) {
 }
 
 // packages/core/src/SableCore.ts
-var SABLE_VERSION = "0.2.13";
+var SABLE_VERSION = "0.2.14";
 function isSableBackup(v) {
   if (!v || typeof v !== "object") return false;
   const b = v;

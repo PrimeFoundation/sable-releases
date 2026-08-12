@@ -33,10 +33,19 @@ export class OllamaProvider implements ModelProvider {
   private lastHealthy = false;
   /** Models confirmed installed by the last health probe — the basis for safe routing. */
   private availableModels: string[] = [];
+  /**
+   * How long Ollama keeps a used model resident after a request. Held long (not the 5-min
+   * default) so a model routed to for one turn — especially the heavier "strong" model — is
+   * still warm on the next turn, instead of paying a multi-GB cold-load penalty each time a
+   * complex request comes in after a simple one. Configurable; "-1" keeps it resident.
+   */
+  private keepAlive: string = "30m";
 
   configure(config: ProviderConfig): void {
     if (config.endpoint) this.endpoint = config.endpoint.replace(/\/$/, "");
     if (config.model) this.model = config.model;
+    const ka = (config as { keepAlive?: string }).keepAlive;
+    if (ka) this.keepAlive = ka;
   }
 
   /** Reflects the most recent health probe (see checkHealth). */
@@ -106,6 +115,7 @@ export class OllamaProvider implements ModelProvider {
         model,
         messages: this.toOllamaMessages(req),
         stream: false,
+        keep_alive: this.keepAlive, // keep the (possibly heavy) routed model warm between turns
         options: this.options(req),
         ...(req.tools?.length ? { tools: this.toOllamaTools(req.tools) } : {}),
       }),
@@ -155,6 +165,7 @@ export class OllamaProvider implements ModelProvider {
         model,
         messages: this.toOllamaMessages(req),
         stream: true,
+        keep_alive: this.keepAlive, // keep the routed model warm between turns
         options: this.options(req),
       }),
       signal: ctx?.signal,
