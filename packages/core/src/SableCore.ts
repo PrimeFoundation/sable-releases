@@ -63,6 +63,7 @@ import { RegressionMemory, type FixRecord } from "./forge/RegressionMemory.js";
 import { extractReferences, primarySuspects } from "./forge/diagnose.js";
 import type { SelfEdit } from "./forge/SelfModifier.js";
 import { ContextManager } from "./context/ContextManager.js";
+import { AEON_PERSONA } from "./context/persona.js";
 import { TaskManager } from "./tasks/TaskManager.js";
 import { SkillRegistry } from "./skills/SkillRegistry.js";
 import type { Skill } from "./skills/Skill.js";
@@ -450,8 +451,15 @@ export class SableCore {
           events: this.events,
           net,
           model: {
+            // Aeon reasons as HIMSELF — his persona is the system prompt on every
+            // research/consolidation/curiosity call, so his character (grounded,
+            // precise, curious) shapes all of his thinking.
             synthesize: async (prompt) => {
-              const res = await this.providers.active().complete({ messages: [{ role: "user", content: prompt }], temperature: 0.2 });
+              const res = await this.providers.active().complete({
+                messages: [{ role: "user", content: prompt }],
+                system: AEON_PERSONA,
+                temperature: 0.2,
+              });
               return res.content;
             },
           },
