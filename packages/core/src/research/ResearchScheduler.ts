@@ -1,5 +1,6 @@
 import type { EventBus } from "../events/EventBus.js";
 import type { Aeon } from "./Aeon.js";
+import { COGNITION } from "./cognition.js";
 
 /**
  * The autonomous research loop (directive §4, decision D2). NOT `while(true)`: a
@@ -46,21 +47,16 @@ const DEFAULTS = { cooldownMs: 15_000, maxPerWindow: 30, windowMs: 3_600_000 };
 // -progressing deep research run. Depth over speed: thorough missions are expected.
 const MISSION_TIMEOUT_MS = 15 * 60_000;
 
-// Every Nth autonomous run, let Aeon ask its OWN questions from what it knows
-// (self-direction), instead of only working the fixed interest list.
-const CURIOSITY_EVERY = 4;
-// Less often, Aeon CONSOLIDATES ("sleep") — distilling accumulated claims on a topic
-// into one connected understanding. Heavier, so rarer than curiosity.
-const CONSOLIDATE_EVERY = 8;
-// Occasionally Aeon forms a HYPOTHESIS — a falsifiable conjecture he then tests by
-// research and judges honestly. A mind that predicts and revises, not just answers.
-const HYPOTHESIZE_EVERY = 10;
-// Rarely, Aeon FORGETS — fading stale, weak, isolated claims and pruning pure noise so
-// signal stays high. Conservative; never touches validated or connected knowledge.
-const FORGET_EVERY = 12;
-// Aeon looks for a CROSS-DOMAIN ASSOCIATION — a non-obvious link between two things he
-// knows from different areas. The closest thing to original thought; seeds new inquiry.
-const ASSOCIATE_EVERY = 7;
+// The reflective-act cadences (every Nth autonomous run) come from the single cognitive-
+// rhythm config, so the whole pace tunes in one place: curiosity (ask), associate
+// (connect), consolidate (distill), hypothesize (conjecture), forget (prune noise).
+const {
+  curiosity: CURIOSITY_EVERY,
+  associate: ASSOCIATE_EVERY,
+  consolidate: CONSOLIDATE_EVERY,
+  hypothesize: HYPOTHESIZE_EVERY,
+  forget: FORGET_EVERY,
+} = COGNITION.cadence;
 
 export class ResearchScheduler {
   private enabled = false;

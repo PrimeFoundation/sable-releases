@@ -6,6 +6,7 @@ import { MissionQueue } from "./MissionQueue.js";
 import { defaultBudget, defaultEvidence, type MissionDepth, type MissionOrigin, type ResearchMission } from "./Mission.js";
 import { ResearchRunner, type ResearchNet, type ResearchModel } from "./ResearchRunner.js";
 import type { Reranker } from "../embeddings/Reranker.js";
+import { COGNITION } from "./cognition.js";
 import type { ResearchReport } from "./ResearchReport.js";
 import type { ImprovementProposal } from "./proposal.js";
 
@@ -115,18 +116,18 @@ const FOLLOWUP_MIN_CONFIDENCE = 0.45;
 /** Safety backstops for unattended runs — bookkeeping only; the Vault keeps all knowledge. */
 const MAX_TERMINAL_MISSIONS = 600;
 const MAX_REPORTS = 600;
-/** Aeon needs a base of knowledge before it can ask good questions about it. */
-const MIN_CLAIMS_FOR_CURIOSITY = 12;
+// How much Aeon must already know before each reflective act is worthwhile — the single
+// cognitive-rhythm config, so thresholds tune in one place alongside the cadences.
+const MIN_CLAIMS_FOR_CURIOSITY = COGNITION.minClaims.curiosity;
+const MIN_CLAIMS_FOR_UNDERSTANDING = COGNITION.minClaims.understanding;
+const MIN_CLAIMS_FOR_HYPOTHESIS = COGNITION.minClaims.hypothesis;
+const MIN_CLAIMS_FOR_ASSOCIATION = COGNITION.minClaims.association;
 /** How many self-directed questions one curiosity pass may add (quality over quantity). */
 const MAX_CURIOSITY_PER_GEN = 3;
 /** A curiosity model call that hangs must not stall the loop. */
 const CURIOSITY_TIMEOUT_MS = 60_000;
-/** A topic needs at least this many relevant claims before it's worth consolidating. */
-const MIN_CLAIMS_FOR_UNDERSTANDING = 3;
 /** Consolidation is a heavier synthesis; give it a bit more time before the watchdog. */
 const CONSOLIDATION_TIMEOUT_MS = 90_000;
-/** Aeon needs a real base of knowledge before he can form a WORTHWHILE conjecture. */
-const MIN_CLAIMS_FOR_HYPOTHESIS = 16;
 /** Forming/judging a hypothesis is a bounded model call — don't let it stall the loop. */
 const HYPOTHESIS_TIMEOUT_MS = 60_000;
 /** Prior belief in a fresh hypothesis: genuinely uncertain, evidence will move it. */
@@ -135,8 +136,6 @@ const HYPOTHESIS_PRIOR = 0.5;
 const FOCUS_CAP = 5; // ceiling on how strongly one thread can hold attention
 const FOCUS_BOOST = 2; // reinforcement when Aeon acts on the focused topic
 const FOCUS_DECAY = 1; // attention lost per scheduler tick without reinforcement
-/** Cross-domain association needs a broad enough base to find non-obvious links. */
-const MIN_CLAIMS_FOR_ASSOCIATION = 12;
 /** Forming an insight is a bounded model call — don't let it stall the loop. */
 const ASSOCIATION_TIMEOUT_MS = 60_000;
 
