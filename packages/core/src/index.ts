@@ -212,6 +212,9 @@ export { SkillRegistry } from "./skills/SkillRegistry.js";
 export { parseSkillMarkdown } from "./skills/Skill.js";
 export type { Skill } from "./skills/Skill.js";
 
+export { SelfHistory } from "./self/SelfHistory.js";
+export type { SelfAgent, SelfEvent, SelfEventKind, SelfHistorySnapshot } from "./self/SelfHistory.js";
+
 export { ContextManager } from "./context/ContextManager.js";
 export { buildSystemPrompt } from "./context/persona.js";
 export type { PersonaContext } from "./context/persona.js";

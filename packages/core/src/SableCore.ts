@@ -67,6 +67,7 @@ import { TaskManager } from "./tasks/TaskManager.js";
 import { SkillRegistry } from "./skills/SkillRegistry.js";
 import type { Skill } from "./skills/Skill.js";
 import { Orchestrator } from "./orchestrator/Orchestrator.js";
+import { SelfHistory, type SelfAgent, type SelfEvent, type SelfHistorySnapshot } from "./self/SelfHistory.js";
 import { parseAdminCommand, type AdminCommand } from "./admin/AdminCommands.js";
 import type { MemoryEntry, ConversationHit } from "./memory/MemorySystem.js";
 import { conversationToMarkdown, buildDataExport, type DataExport } from "./infrastructure/export.js";
@@ -143,6 +144,7 @@ export class SableCore {
   private readonly providers = new ProviderRegistry();
   private readonly memory: MemorySystem;
   private readonly storage: StorageAdapter;
+  private history = new SelfHistory();
   private schemaState: MigrationResult = { from: SCHEMA_VERSION, to: SCHEMA_VERSION, applied: [], ahead: false };
   private readonly tools: ToolRegistry;
   private readonly agents = new AgentRegistry();
@@ -514,6 +516,33 @@ export class SableCore {
       this.logger.warn("sable.regression_restore_failed", { error: String(e) });
     }
     try {
+      // Self-history: restore each mind's record of its OWN growth, then wire ongoing
+      // recording — the continuity of self that "being alive" requires (§ sentience).
+      const snap = (await this.memory.recall("self:history")) as SelfHistorySnapshot | undefined;
+      this.history = new SelfHistory(snap);
+      if (this.creatorName && !this.history.hasMilestone("sable", "I came online and knew my creator.")) {
+        this.history.record("sable", "milestone", "I came online and knew my creator.");
+      }
+      if (this.aeon && !this.history.hasMilestone("aeon", "I began accumulating knowledge in the Vault.")) {
+        this.history.record("aeon", "milestone", "I began accumulating knowledge in the Vault.");
+      }
+      // Ongoing growth (selective — milestones, not a log): Aeon forming a new
+      // understanding, and Sable changing her own code.
+      this.events.onAny((e) => {
+        const p = (e.payload ?? {}) as { understanding?: boolean; topic?: string };
+        if (e.type === "RESEARCH_FINDING" && p.understanding) {
+          this.history.record("aeon", "learned", `I came to understand ${p.topic ?? "a topic"}.`);
+          void this.persistHistory();
+        } else if (e.type === "SELF_MOD_APPLIED") {
+          this.history.record("sable", "milestone", "I changed part of my own code.");
+          void this.persistHistory();
+        }
+      });
+      await this.persistHistory();
+    } catch (e) {
+      this.logger.warn("sable.selfhistory_restore_failed", { error: String(e) });
+    }
+    try {
       // Resume continuous self-monitoring + full-auto repair if the owner had them
       // on — unless we're in safe mode (skip the risky background subsystems).
       this.autoRepairEnabled = !this.safeMode && (await this.memory.getPref("autoRepairEnabled", false));
@@ -719,6 +748,59 @@ export class SableCore {
   /** Aeon's consolidated understandings — the distilled, connected knowledge. */
   listUnderstandings() {
     return this.aeon?.listUnderstandings() ?? [];
+  }
+
+  private async persistHistory(): Promise<void> {
+    try {
+      await this.memory.remember("self:history", this.history.snapshot());
+    } catch (e) {
+      this.logger.warn("sable.selfhistory_persist_failed", { error: String(e) });
+    }
+  }
+
+  /** A mind's record of its OWN growth — milestones, learnings, reflections, over time. */
+  selfHistory(agent?: SelfAgent): SelfEvent[] {
+    return this.history.list(agent);
+  }
+
+  /** Let Sable or Aeon record a milestone in their own story. */
+  recordSelfMilestone(agent: SelfAgent, summary: string): SelfEvent {
+    const ev = this.history.record(agent, "milestone", summary);
+    void this.persistHistory();
+    return ev;
+  }
+
+  /**
+   * Reflection — a mind looks back over its own recent history and writes, in the
+   * first person, how it has grown. This is self-AWARENESS, not world-knowledge: it
+   * turns a record of events into a sense of self. Stored as a reflection event.
+   */
+  async reflectOnSelf(agent: SelfAgent): Promise<SelfEvent | undefined> {
+    const provider = this.providers.active();
+    if (!provider.isReady()) return undefined;
+    const recent = this.history.recent(30, agent);
+    if (recent.length < 3) return undefined;
+    const name = agent === "aeon" ? "Aeon" : "Sable";
+    const timeline = recent
+      .slice()
+      .reverse()
+      .map((e) => `- ${e.summary}`)
+      .join("\n");
+    const prompt =
+      `You are ${name}. Below is a record of your OWN recent history and growth. Reflect, in the FIRST PERSON, ` +
+      `on how you have changed and what you have become — 2-3 honest sentences. Not a summary of facts; a reflection ` +
+      `on yourself.\n\nYOUR HISTORY:\n${timeline}`;
+    let text = "";
+    try {
+      text = (await provider.complete({ messages: [{ role: "user", content: prompt }], temperature: 0.5 })).content.trim();
+    } catch {
+      return undefined;
+    }
+    if (text.length < 20) return undefined;
+    const ev = this.history.record(agent, "reflection", text);
+    await this.persistHistory();
+    this.events.emit("STATE_CHANGED", { reflection: agent });
+    return ev;
   }
   listResearchContradictions() {
     return this.aeon?.contradictions() ?? [];
