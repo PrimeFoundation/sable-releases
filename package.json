@@ -18,6 +18,7 @@
     "test": "npm run test --workspace @sable/core && npm run test --workspace @sable/desktop",
     "test:integration": "node scripts/forge-integration.mjs",
     "demo:selfrepair": "node scripts/selfrepair-demo.mjs",
+    "demo:mind": "node scripts/mind-demo.mjs",
     "typecheck": "tsc -b packages/shared packages/core apps/desktop"
   },
   "devDependencies": {

@@ -8,7 +8,9 @@
  * of reasoning (synthesis, understanding, cross-domain insight, hypothesis, and
  * Sable's grounded answer) is REAL model work.
  *
- *   Run:  node scripts/mind-demo.mjs
+ *   Run:  npm run demo:mind   (or: node scripts/mind-demo.mjs)
+ *
+ * Requires a local Ollama with qwen2.5:3b + nomic-embed-text pulled.
  */
 import { build } from "esbuild";
 import { pathToFileURL } from "node:url";
