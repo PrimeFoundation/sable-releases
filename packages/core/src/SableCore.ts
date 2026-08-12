@@ -547,10 +547,16 @@ export class SableCore {
           understanding?: boolean;
           topic?: string;
           hypothesis?: boolean;
+          insight?: boolean;
           statement?: string;
           verdict?: string;
         };
-        if (e.type === "RESEARCH_FINDING" && p.understanding) {
+        if (e.type === "RESEARCH_FINDING" && p.insight) {
+          // A cross-domain connection is the closest thing he does to original thought.
+          this.history.record("aeon", "notable", `I connected two things across domains: ${(p.statement ?? "an insight").slice(0, 140)}`);
+          void this.persistHistory();
+          this.nudgeReflection("aeon");
+        } else if (e.type === "RESEARCH_FINDING" && p.understanding) {
           this.history.record("aeon", "learned", `I came to understand ${p.topic ?? "a topic"}.`);
           void this.persistHistory();
           this.nudgeReflection("aeon");
@@ -791,6 +797,10 @@ export class SableCore {
   /** What Aeon is preoccupied with right now — his current train of thought, if any. */
   currentFocus() {
     return this.aeon?.currentFocus();
+  }
+  /** Aeon's cross-domain insights — the novel links he's drawn across what he knows. */
+  listInsights() {
+    return this.aeon?.listInsights() ?? [];
   }
 
   private async persistHistory(): Promise<void> {

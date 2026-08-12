@@ -58,6 +58,9 @@ const HYPOTHESIZE_EVERY = 10;
 // Rarely, Aeon FORGETS — fading stale, weak, isolated claims and pruning pure noise so
 // signal stays high. Conservative; never touches validated or connected knowledge.
 const FORGET_EVERY = 12;
+// Aeon looks for a CROSS-DOMAIN ASSOCIATION — a non-obvious link between two things he
+// knows from different areas. The closest thing to original thought; seeds new inquiry.
+const ASSOCIATE_EVERY = 7;
 
 export class ResearchScheduler {
   private enabled = false;
@@ -66,6 +69,7 @@ export class ResearchScheduler {
   private runsSinceConsolidate = 0;
   private runsSinceHypothesis = 0;
   private runsSinceForget = 0;
+  private runsSinceAssociate = 0;
   private runs: number[] = [];
   private running = false;
 
@@ -164,6 +168,16 @@ export class ResearchScheduler {
           /* ignore */
         }
       }
+      // Association: hunt for a non-obvious cross-domain link. Any question it seeds is
+      // picked up like other autonomous missions on a later beat.
+      if (this.runsSinceAssociate >= ASSOCIATE_EVERY) {
+        this.runsSinceAssociate = 0;
+        try {
+          await this.o.aeon.findAssociation();
+        } catch {
+          /* ignore */
+        }
+      }
 
       // Priority when idle: queued follow-ups → re-verify a stale claim → seed a
       // standing interest → (fallback) Aeon's self-directed curiosity. Nothing → sleep.
@@ -188,6 +202,7 @@ export class ResearchScheduler {
       this.runsSinceConsolidate++;
       this.runsSinceHypothesis++;
       this.runsSinceForget++;
+      this.runsSinceAssociate++;
       this.lastRunAt = nowMs;
       this.runs.push(nowMs);
       this.o.events?.emit("RESEARCH_STARTED", { missionId: mission.id, question: mission.question, autonomous: true });

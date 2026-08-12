@@ -63,6 +63,21 @@ export interface Focus {
   updatedAt: number;
 }
 
+/**
+ * An INSIGHT — a non-obvious connection Aeon draws between two claims from DIFFERENT
+ * domains: an analogy or shared principle that neither claim states on its own. This is
+ * the closest thing to original thought in the system — not retrieving a fact, but
+ * generating a new link across what he knows — and each insight seeds a fresh question.
+ */
+export interface Insight {
+  id: string;
+  statement: string;
+  question: string;
+  claimAId: string;
+  claimBId: string;
+  createdAt: number;
+}
+
 export interface AeonSnapshot {
   missions: ResearchMission[];
   vault: VaultSnapshot;
@@ -73,6 +88,7 @@ export interface AeonSnapshot {
   understandings?: Understanding[];
   hypotheses?: Hypothesis[];
   focus?: Focus;
+  insights?: Insight[];
 }
 
 export interface DispatchInput {
@@ -118,6 +134,10 @@ const HYPOTHESIS_PRIOR = 0.5;
 const FOCUS_CAP = 5; // ceiling on how strongly one thread can hold attention
 const FOCUS_BOOST = 2; // reinforcement when Aeon acts on the focused topic
 const FOCUS_DECAY = 1; // attention lost per scheduler tick without reinforcement
+/** Cross-domain association needs a broad enough base to find non-obvious links. */
+const MIN_CLAIMS_FOR_ASSOCIATION = 12;
+/** Forming an insight is a bounded model call — don't let it stall the loop. */
+const ASSOCIATION_TIMEOUT_MS = 60_000;
 
 /** Normalize a question for dedup (so we don't re-research the same thing). */
 function normQuestion(q: string): string {
@@ -165,6 +185,8 @@ export class Aeon {
   private readonly hypothesisTests = new Map<string, string>();
   private focus?: Focus;
   private readonly seededFocus = new Set<string>();
+  private readonly insights = new Map<string, Insight>();
+  private readonly seededAssociations = new Set<string>();
 
   constructor(private readonly opts: AeonOptions) {
     this.queue = new MissionQueue(opts.snapshot?.missions);
@@ -180,6 +202,10 @@ export class Aeon {
       if (h.missionId && h.status === "open") this.hypothesisTests.set(h.missionId, h.id);
     }
     this.focus = opts.snapshot?.focus;
+    for (const ins of opts.snapshot?.insights ?? []) {
+      this.insights.set(ins.id, ins);
+      this.seededAssociations.add([ins.claimAId, ins.claimBId].sort().join("|"));
+    }
     this.runner = new ResearchRunner({ vault: this.vault, net: opts.net, model: opts.model, events: opts.events });
   }
 
@@ -521,6 +547,78 @@ export class Aeon {
   }
 
   /**
+   * CROSS-DOMAIN ASSOCIATION — the closest thing to original thought here. Aeon takes two
+   * claims from DIFFERENT domains that his mind finds adjacent (an analogy-band pair) and
+   * asks whether there's a genuine, novel, TESTABLE connection between them — a shared
+   * principle neither states alone. A real insight is stored AND spawns a fresh question
+   * to investigate, so a new link becomes new inquiry. Guarded (model + a broad base of
+   * claims), deduped per pair. Returns the insight, or undefined when there's none.
+   */
+  async findAssociation(): Promise<Insight | undefined> {
+    const model = this.opts.model;
+    if (!model) return undefined;
+    if (this.vault.claimCount() < MIN_CLAIMS_FOR_ASSOCIATION) return undefined;
+
+    const pairs = await this.vault.associationCandidates({ limit: 6 });
+    const pair = pairs.find((p) => !this.seededAssociations.has([p.a.id, p.b.id].sort().join("|")));
+    if (!pair) return undefined;
+    this.seededAssociations.add([pair.a.id, pair.b.id].sort().join("|"));
+
+    const prompt =
+      "You are Aeon, hunting for a NON-OBVIOUS connection across domains — the kind of analogy or shared " +
+      "underlying principle that yields genuine insight, not a strained or surface link. Here are two claims " +
+      "from DIFFERENT areas of what you know:\n" +
+      `A: ${pair.a.statement}\nB: ${pair.b.statement}\n\n` +
+      "If — and ONLY if — there is a real, novel, TESTABLE connection between them, reply as EXACTLY two lines:\n" +
+      "INSIGHT: <one sentence naming the shared principle or analogy>\n" +
+      "QUESTION: <one specific question worth researching to test or exploit it>\n" +
+      "If the link would be forced or trivial, reply with exactly: NONE";
+
+    let out = "";
+    try {
+      out = await Promise.race([
+        model.synthesize(prompt),
+        new Promise<never>((_, reject) => setTimeout(() => reject(new Error("association timeout")), ASSOCIATION_TIMEOUT_MS)),
+      ]);
+    } catch {
+      return undefined;
+    }
+    if (/^\s*NONE\b/i.test(out)) return undefined;
+    const statement = (out.match(/INSIGHT:\s*(.+)/i)?.[1] ?? "").trim().replace(/\s+/g, " ");
+    const question = (out.match(/QUESTION:\s*(.+)/i)?.[1] ?? "").trim().replace(/\s+/g, " ");
+    if (statement.length < 12) return undefined;
+
+    const insight: Insight = {
+      id: createId("ins"),
+      statement,
+      question,
+      claimAId: pair.a.id,
+      claimBId: pair.b.id,
+      createdAt: now(),
+    };
+    this.insights.set(insight.id, insight);
+    this.noteFocus(statement.slice(0, 80)); // a fresh insight pulls his attention
+    // A new link becomes new inquiry — spawn the question as self-directed curiosity.
+    if (question.length > 12 && !this.hasQueued(question)) {
+      const m = this.dispatch({
+        objective: `Explore a cross-domain insight: ${statement}`,
+        question,
+        origin: "aeon",
+        priority: 5,
+        depth: 4,
+      });
+      this.opts.events?.emit("RESEARCH_MISSION_CREATED", { missionId: m.id, question, insight: true });
+    }
+    this.opts.events?.emit("RESEARCH_FINDING", { insight: true, statement });
+    return insight;
+  }
+
+  /** Aeon's cross-domain insights, newest first — the links he drew across what he knows. */
+  listInsights(): Insight[] {
+    return [...this.insights.values()].sort((a, b) => b.createdAt - a.createdAt);
+  }
+
+  /**
    * Stay on the train of thought: if a thread currently holds attention, dispatch ONE
    * deeper mission to pull on it further. Deduped per topic so he deepens rather than
    * loops. Sits in the scheduler's priority chain just below resolving a contradiction.
@@ -816,6 +914,7 @@ export class Aeon {
       understandings: [...this.understandings.values()],
       hypotheses: [...this.hypotheses.values()],
       focus: this.focus,
+      insights: [...this.insights.values()],
     };
   }
 }

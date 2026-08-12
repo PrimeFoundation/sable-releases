@@ -480,6 +480,50 @@ export class KnowledgeVault {
     }
     return { faded, forgotten };
   }
+  /**
+   * Candidate pairs for a CROSS-DOMAIN INSIGHT: two claims whose meanings are ADJACENT —
+   * in an analogy band, close but NOT near-duplicates — that nonetheless come from
+   * DIFFERENT sources and use DIFFERENT words. That combination (similar idea, different
+   * provenance, different vocabulary) is the shape of an analogy ACROSS domains rather
+   * than a restatement of the same fact — the raw material for original insight. Ranked
+   * by how squarely each pair sits in the analogy band (mid-similarity is most fertile).
+   */
+  async associationCandidates(opts?: {
+    minScore?: number;
+    maxScore?: number;
+    sample?: number;
+    limit?: number;
+  }): Promise<{ a: Claim; b: Claim; score: number }[]> {
+    const minScore = opts?.minScore ?? 0.45;
+    const maxScore = opts?.maxScore ?? 0.85;
+    const sample = opts?.sample ?? 24;
+    const limit = opts?.limit ?? 8;
+    const mid = (minScore + maxScore) / 2;
+    const seeds = [...this.claims.values()].sort((a, b) => b.createdAt - a.createdAt).slice(0, sample);
+    const seen = new Set<string>();
+    const out: { a: Claim; b: Claim; score: number }[] = [];
+    for (const seed of seeds) {
+      let hits;
+      try {
+        hits = await this.index.search(seed.statement, 6, minScore);
+      } catch {
+        continue; // embedder unavailable — no analogies this pass
+      }
+      for (const h of hits) {
+        if (h.payload.claimId === seed.id || h.score > maxScore) continue;
+        const other = this.claims.get(h.payload.claimId);
+        if (!other) continue;
+        const key = [seed.id, other.id].sort().join("|");
+        if (seen.has(key)) continue;
+        if (seed.sourceIds.some((s) => other.sourceIds.includes(s))) continue; // same provenance ⇒ same domain
+        if (lexicalOverlap(seed.statement, other.statement) > 0.3) continue; // same words ⇒ a restatement
+        seen.add(key);
+        out.push({ a: seed, b: other, score: h.score });
+      }
+    }
+    return out.sort((x, y) => Math.abs(x.score - mid) - Math.abs(y.score - mid)).slice(0, limit);
+  }
+
   counts(): { sources: number; claims: number; contradictions: number; links: number } {
     return { sources: this.sources.size, claims: this.claims.size, contradictions: this.contradictions.size, links: this.relationships.size };
   }
@@ -492,6 +536,17 @@ export class KnowledgeVault {
       index: this.index.snapshot(),
     };
   }
+}
+
+/** Jaccard overlap of the meaningful words in two statements (0..1) — a restatement scores high. */
+function lexicalOverlap(a: string, b: string): number {
+  const words = (s: string) => new Set(s.toLowerCase().replace(/[^a-z0-9 ]+/g, "").split(/\s+/).filter((w) => w.length > 3));
+  const wa = words(a);
+  const wb = words(b);
+  if (wa.size === 0 || wb.size === 0) return 0;
+  let inter = 0;
+  for (const w of wa) if (wb.has(w)) inter++;
+  return inter / (wa.size + wb.size - inter);
 }
 
 /** Cheap polarity check for the contradiction first pass — does one statement negate where the other affirms? */
