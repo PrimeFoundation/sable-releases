@@ -984,6 +984,19 @@ export class SableCore {
   researchGraph(maxNodes = 40) {
     return this.aeon?.graph(maxNodes) ?? { nodes: [], edges: [] };
   }
+  /**
+   * Repair the knowledge graph — re-index every claim (fixing claims stored while the
+   * embedder was down) then rebuild all relationship edges. The reliable one-click fix
+   * for a Vault showing 0/sparse links. Persists and refreshes when done.
+   */
+  async repairKnowledgeGraph(): Promise<{ indexed: number; links: number }> {
+    if (!this.aeon) return { indexed: 0, links: 0 };
+    const result = await this.aeon.repairGraph();
+    this.logger.info("aeon.graph_repaired", result);
+    await this.persistAeon();
+    this.refreshState();
+    return result;
+  }
   /** Standing research priorities — what Aeon accumulates when idle. Persisted. */
   async setResearchInterests(list: string[]) {
     this.aeon?.setInterests(list);

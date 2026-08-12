@@ -612,6 +612,15 @@ export class Aeon {
    * (active recall + calibration), and strengthen the knowledge graph. Never throws.
    */
   async studyInternally(): Promise<void> {
+    // Self-heal first: if the index fell out of sync with the claims, nothing can be
+    // linked or recalled until it's repaired — re-index one batch before anything else.
+    if (this.vault.indexStale()) {
+      try {
+        await this.vault.reindex();
+      } catch {
+        /* ignore */
+      }
+    }
     const acts: Array<() => Promise<unknown>> = [
       () => this.consolidate(),
       () => this.selfQuiz(),
@@ -1032,6 +1041,10 @@ export class Aeon {
   /** Backfill graph edges for claims stored before edges existed. Returns edge count. */
   rebuildGraph(): Promise<number> {
     return this.vault.rebuildRelationships();
+  }
+  /** One-shot repair for a Vault with 0/sparse links: re-index all claims, then rebuild edges. */
+  repairGraph(): Promise<{ indexed: number; links: number }> {
+    return this.vault.repairGraph();
   }
   pendingMissions(): number {
     return this.queue.pending();

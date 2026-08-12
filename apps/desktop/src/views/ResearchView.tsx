@@ -52,6 +52,7 @@ interface Props {
   graph: { nodes: { id: string; statement: string; epistemic: string; confidence: number; freshness?: string; evidence?: string; sources?: { title: string; url?: string; type?: string }[] }[]; edges: { from: string; to: string; kind: "related" | "corroborates" | "contradicts" }[] };
   mind: { focus?: Focus; understandings: Understanding[]; hypotheses: Hypothesis[]; insights: Insight[]; trustedClaimIds: string[]; history: SelfEvent[] };
   onPromoteUnderstanding: (id: string, trust: boolean) => void;
+  onRepairGraph: () => Promise<{ indexed: number; links: number }>;
   onSetInterests: (list: string[]) => Promise<void>;
   onSetAutonomous: (on: boolean) => Promise<void>;
   onDispatch: (input: { objective: string; question: string; depth?: number }) => Promise<ResearchReport | null>;
@@ -73,9 +74,18 @@ const STATUS_COLOR: Record<string, string> = {
  * intelligence. Phase 1 runs a dispatched mission immediately and shows the
  * cited report; autonomous background research arrives in a later phase.
  */
-export function ResearchView({ available, online, missions, reports, vault, busy, autonomous, active, status, proposals, flow, contradictions, interests, graph, mind, onPromoteUnderstanding, onSetInterests, onSetAutonomous, onDispatch, onPropose, onProposalStatus }: Props) {
+export function ResearchView({ available, online, missions, reports, vault, busy, autonomous, active, status, proposals, flow, contradictions, interests, graph, mind, onPromoteUnderstanding, onRepairGraph, onSetInterests, onSetAutonomous, onDispatch, onPropose, onProposalStatus }: Props) {
   const trustedSet = new Set(mind.trustedClaimIds);
   const isTrusted = (u: Understanding) => u.claimIds.length > 0 && u.claimIds.every((id) => trustedSet.has(id));
+  const [repairing, setRepairing] = useState(false);
+  const repairGraph = async () => {
+    setRepairing(true);
+    try {
+      await onRepairGraph();
+    } finally {
+      setRepairing(false);
+    }
+  };
   const [objective, setObjective] = useState("");
   const [question, setQuestion] = useState("");
   const [depth, setDepth] = useState(2);
@@ -120,9 +130,20 @@ export function ResearchView({ available, online, missions, reports, vault, busy
         <span className="crumb">Research</span>
         <span className="title">Aeon</span>
         <span className="pill" title="Aeon's Knowledge Vault">
-          {vault.claims} claims · {vault.sources} sources
+          {vault.claims} claims · {vault.sources} sources · {vault.links} links
           {vault.contradictions > 0 ? ` · ${vault.contradictions} contradiction${vault.contradictions === 1 ? "" : "s"}` : ""}
         </span>
+        {vault.claims > 1 && vault.links === 0 && (
+          <button
+            className="pill"
+            onClick={repairGraph}
+            disabled={repairing}
+            title="Re-index every claim and rebuild the relationship graph — fixes a Vault showing 0 links."
+            style={{ cursor: repairing ? "default" : "pointer", color: "var(--warn)", borderColor: "var(--warn)" }}
+          >
+            {repairing ? "Repairing graph…" : "Repair graph"}
+          </button>
+        )}
         {!online && <span className="pill" style={{ color: "var(--crimson-bright)" }}>offline — web research unavailable</span>}
       </header>
 

@@ -457,6 +457,36 @@ export class KnowledgeVault {
     return added;
   }
 
+  /** True when some claims aren't in the semantic index (e.g. added while the embedder was
+   *  down) — those can't be found as neighbors, so the graph stays sparse until re-indexed. */
+  indexStale(): boolean {
+    return this.index.size() < this.claims.size;
+  }
+
+  /**
+   * Re-embed and re-index EVERY claim in one batched pass — repairs an index that fell out
+   * of sync with the claims (the root cause of a big Vault with 0 links: claims stored while
+   * the embedder was unavailable are never indexed, so nothing links to them). Batched, so
+   * it's one embed call, not thousands. Returns how many claims were re-indexed.
+   */
+  async reindex(): Promise<number> {
+    const claims = [...this.claims.values()];
+    this.index.clear();
+    await this.index.addMany(claims.map((c) => ({ id: c.id, text: c.statement, payload: { claimId: c.id } })));
+    return this.index.size();
+  }
+
+  /**
+   * One-shot graph repair: re-index all claims (fixing the sync gap), then rebuild every
+   * relationship edge from scratch. This is the reliable fix for a Vault showing 0 links.
+   * Heavier than the incremental linkUnlinked — meant for an explicit repair, not every beat.
+   */
+  async repairGraph(): Promise<{ indexed: number; links: number }> {
+    const indexed = await this.reindex();
+    const links = await this.rebuildRelationships();
+    return { indexed, links };
+  }
+
   /** How many claims currently have no graph edges — the graph's blind spots. */
   unlinkedClaimCount(): number {
     const linked = new Set<string>();

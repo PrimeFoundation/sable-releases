@@ -642,6 +642,13 @@ export function useSable() {
     },
     [refreshResearch],
   );
+  // Repair the knowledge graph — re-index stranded claims + rebuild all edges. Returns
+  // the counts so the caller can report them.
+  const repairKnowledgeGraph = useCallback(async () => {
+    const r = await sable.repairKnowledgeGraph();
+    refreshResearch();
+    return r;
+  }, [refreshResearch]);
   // Owner grants belief: graduate every claim behind an understanding to "trusted"
   // (or revoke it back to "validated"), then refresh so the badge updates.
   const promoteUnderstanding = useCallback(
@@ -1093,6 +1100,7 @@ export function useSable() {
     researchGraph,
     researchMind,
     promoteUnderstanding,
+    repairKnowledgeGraph,
     setResearchInterests,
     researchProposals,
     proposeImprovement,

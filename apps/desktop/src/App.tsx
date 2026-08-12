@@ -210,6 +210,7 @@ export function App() {
             graph={s.researchGraph}
             mind={s.researchMind}
             onPromoteUnderstanding={s.promoteUnderstanding}
+            onRepairGraph={s.repairKnowledgeGraph}
             onSetInterests={s.setResearchInterests}
             onSetAutonomous={s.setResearchAutonomous}
             onDispatch={s.dispatchResearch}
