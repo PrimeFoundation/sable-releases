@@ -47,6 +47,15 @@ export class FovealVision {
     this.loading = true;
     try {
       const t = await import("@huggingface/transformers");
+      // Prefer the bundled Florence-2 (served locally at ./hf/), fully offline.
+      // Remote stays allowed so non-bundled models (e.g. Whisper) still work.
+      try {
+        const env = (t as unknown as { env: { allowLocalModels: boolean; localModelPath?: string } }).env;
+        env.allowLocalModels = true;
+        env.localModelPath = new URL("./hf/", document.baseURI).href;
+      } catch {
+        /* env shape differs — fall back to remote */
+      }
       const mod = t as unknown as {
         Florence2ForConditionalGeneration: { from_pretrained(id: string, o: Record<string, unknown>): Promise<Florence["model"]> };
         AutoProcessor: { from_pretrained(id: string): Promise<Florence["processor"]> };

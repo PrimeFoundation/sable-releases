@@ -1,7 +1,21 @@
 import { app } from "electron";
+import { fileURLToPath } from "node:url";
 import fs from "node:fs";
 import path from "node:path";
 import type { Pcm, SynthRequest, VoiceEngine } from "./types.js";
+
+const __dirname = path.dirname(fileURLToPath(import.meta.url));
+
+/** The bundled HF-model tree (Kokoro/Florence), if present — for fully-offline load. */
+function localHfDir(): string | null {
+  const candidates = app.isPackaged
+    ? [path.join(process.resourcesPath, "hf"), path.join(app.getPath("userData"), "voices", "hf")]
+    : [path.join(__dirname, "..", "..", "..", "models", "hf"), path.join(app.getPath("userData"), "voices", "hf")];
+  for (const c of candidates) {
+    if (fs.existsSync(path.join(c, "onnx-community", "Kokoro-82M-v1.0-ONNX", "config.json"))) return c;
+  }
+  return null;
+}
 
 /**
  * Kokoro-82M — Sable's fallback voice (StyleTTS2-based, runs on onnxruntime-node
@@ -11,7 +25,8 @@ import type { Pcm, SynthRequest, VoiceEngine } from "./types.js";
  * made during normal synthesis.
  */
 
-const MODEL_ID = "onnx-community/Kokoro-82M-ONNX";
+// kokoro-js's own default repo — the one that actually carries the af_heart voice.
+const MODEL_ID = "onnx-community/Kokoro-82M-v1.0-ONNX";
 
 // kokoro-js is ESM + heavy; load it lazily so startup isn't blocked if unused.
 type KokoroTTSType = {
@@ -40,10 +55,21 @@ export class KokoroEngine implements VoiceEngine {
   }
 
   async load(): Promise<void> {
-    // Route transformers.js caching to our local dir; allow the one-time fetch,
-    // then everything runs from cache offline.
-    process.env.HF_HOME = this.cacheDir();
-    process.env.TRANSFORMERS_CACHE = this.cacheDir();
+    // Prefer the bundled model (fully offline, no download). If it isn't present,
+    // fall back to a one-time HF fetch cached under userData, then offline after.
+    const local = localHfDir();
+    const t = (await import("@huggingface/transformers")) as unknown as {
+      env: { allowRemoteModels: boolean; allowLocalModels: boolean; localModelPath?: string };
+    };
+    if (local) {
+      t.env.allowRemoteModels = false;
+      t.env.allowLocalModels = true;
+      t.env.localModelPath = local;
+    } else {
+      t.env.allowRemoteModels = true;
+      process.env.HF_HOME = this.cacheDir();
+      process.env.TRANSFORMERS_CACHE = this.cacheDir();
+    }
     try {
       const mod = (await import("kokoro-js")) as unknown as {
         KokoroTTS: { from_pretrained(id: string, opts: { dtype: string; device: string }): Promise<KokoroTTSType> };

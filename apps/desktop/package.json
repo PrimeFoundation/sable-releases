@@ -13,8 +13,9 @@
     "preview": "vite preview",
     "icon": "node build/make-icon.mjs",
     "stage-piper": "node build/stage-piper.mjs",
-    "package": "npm run build && electron-builder",
-    "package:dir": "npm run build && electron-builder --dir",
+    "stage-models": "node build/stage-models.mjs",
+    "package": "npm run stage-models && npm run build && electron-builder",
+    "package:dir": "npm run stage-models && npm run build && electron-builder --dir",
     "package:portable": "npm run package:dir; node build/finish-win.mjs"
   },
   "dependencies": {
@@ -66,6 +67,14 @@
       {
         "from": "resources/piper",
         "to": "piper"
+      },
+      {
+        "from": "../../models/supertonic",
+        "to": "voices/supertonic"
+      },
+      {
+        "from": "../../models/hf/onnx-community/Kokoro-82M-v1.0-ONNX",
+        "to": "hf/onnx-community/Kokoro-82M-v1.0-ONNX"
       }
     ],
     "win": {
