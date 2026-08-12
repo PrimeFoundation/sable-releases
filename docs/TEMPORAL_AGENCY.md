@@ -63,6 +63,25 @@ same path will serve spoken intent later: "Sable, keep an eye on this" → a `sc
 with a `silent`/`on-change` policy; "what are you watching?" → `listScheduled` + history.
 No architectural change is required to reach the conversational surface — only NL polish.
 
+## Deferred design note — presence-gated delivery + assistant etiquette
+
+(Owner request, 2026-08-12; build later, after outside-app actions + perception presence.)
+
+When a task completes while the owner is away/asleep ("send that email tomorrow morning"),
+Sable should be able to **hold the mention and surface it when he next returns and they
+start talking** — not only fire a push into an empty room. This is NOT a new subsystem; it
+is a small `pending-mentions` queue at the seam of three things we already have:
+
+- **Delivery**: add a `deliver-on-next-presence` option to the scheduler's `notify` policy
+  (parks the outcome instead of / in addition to pinging).
+- **Trigger**: the perception presence signal (`user_present` / conversation-start;
+  app-activation before always-on) flushes the queue.
+- **Etiquette filter**: reuse §16 information-value + §17 proactive-≠-annoying (cognitive
+  doctrine) and the perception attention model to decide what's worth saying — routine/
+  expected completions log silently; meaningful or explicitly-requested ones get mentioned;
+  failures/blocks surface sooner. "Assistant etiquette" = judgment about the interruption,
+  not a fixed response per task. See docs/PERCEPTION.md.
+
 ## Recommended next architectural step
 
 Meaningful-change detection for `on-change` (so monitoring pings only on a real delta),
