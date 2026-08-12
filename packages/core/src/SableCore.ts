@@ -44,6 +44,7 @@ import type { ForgeProvider, CheckName, CheckResult, RuntimeCheck } from "./forg
 import { RUNTIME_CHECKS, isRuntimeCheck } from "./forge/Forge.js";
 import type { SelfModifyProvider } from "./forge/SelfModifier.js";
 import type { EmbeddingProvider } from "./embeddings/EmbeddingProvider.js";
+import { type Reranker, LexicalReranker } from "./embeddings/Reranker.js";
 import { Metrics, type MetricsSnapshot } from "./infrastructure/Metrics.js";
 import { Scheduler, type Schedule, type ScheduledTask } from "./tasks/Scheduler.js";
 import { ScheduleTaskTool } from "./tasks/schedulerTool.js";
@@ -124,6 +125,11 @@ export interface SableCoreOptions {
   /** On-device embedder for semantic memory recall. Absent → confidence ranking. */
   embedder?: EmbeddingProvider;
   /**
+   * Precision second stage for retrieval. Absent + an embedder present → a built-in
+   * LexicalReranker sharpens ordering for free; pass a cross-encoder to upgrade it.
+   */
+  reranker?: Reranker;
+  /**
    * Safe/recovery mode (Stage 30): skip auto-resuming the riskier background
    * subsystems (Sentinel, auto-repair, autonomous research) after repeated failed
    * starts, so a bad persisted state can't keep crashing the app on launch.
@@ -167,6 +173,7 @@ export class SableCore {
   private readonly selfModify?: SelfModifyProvider;
   private readonly forge?: ForgeProvider;
   private embedder?: EmbeddingProvider;
+  private reranker?: Reranker;
   private knowledge?: KnowledgeBase;
   private aeon?: Aeon;
   private didInit = false;
@@ -208,6 +215,9 @@ export class SableCore {
     if (options.embedder) {
       this.embedder = options.embedder;
       this.memory.setEmbedder(options.embedder);
+      // Precision retrieval: a caller-supplied cross-encoder if given, else the built-in
+      // lexical reranker — a free ordering lift on top of the embedder's recall.
+      this.reranker = options.reranker ?? new LexicalReranker();
     }
     this.identity = new IdentityManager(storage, this.events, this.logger);
     this.profiles = new ProfileManager(storage, this.events);
@@ -454,6 +464,7 @@ export class SableCore {
           embedder: this.embedder,
           events: this.events,
           net,
+          reranker: this.reranker,
           model: {
             // Aeon reasons as HIMSELF — his persona is the system prompt on every
             // research/consolidation/curiosity call, so his character (grounded,

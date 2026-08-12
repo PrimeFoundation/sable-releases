@@ -13,6 +13,7 @@ import {
   OllamaEmbeddingProvider,
 } from "@sable/core";
 import { PersistentStorageAdapter } from "./PersistentStorageAdapter";
+import { BgeReranker } from "./BgeReranker";
 import { bundledSkills } from "../skills";
 import type { SableNative } from "../../electron/preload";
 
@@ -92,6 +93,10 @@ export const sable = new SableCore({
   // Local, private semantic recall. Falls back to confidence ranking until the
   // embed model is pulled (`ollama pull nomic-embed-text`).
   embedder: new OllamaEmbeddingProvider(),
+  // Retrieval precision. The default (undefined) uses Core's built-in lexical reranker —
+  // zero download, always on. Set VITE_SABLE_RERANKER=bge to upgrade to the on-device BGE
+  // cross-encoder (~270MB, fetched on first use; degrades back to lexical if unavailable).
+  reranker: import.meta.env?.VITE_SABLE_RERANKER === "bge" ? new BgeReranker() : undefined,
   skills: bundledSkills,
   // Recovery mode: main appends ?safe=1 after repeated failed launches, so the
   // core skips its risky background subsystems until the app proves healthy.

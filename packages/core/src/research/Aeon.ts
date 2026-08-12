@@ -5,6 +5,7 @@ import { KnowledgeVault, type VaultSnapshot, type VaultHit } from "./KnowledgeVa
 import { MissionQueue } from "./MissionQueue.js";
 import { defaultBudget, defaultEvidence, type MissionDepth, type MissionOrigin, type ResearchMission } from "./Mission.js";
 import { ResearchRunner, type ResearchNet, type ResearchModel } from "./ResearchRunner.js";
+import type { Reranker } from "../embeddings/Reranker.js";
 import type { ResearchReport } from "./ResearchReport.js";
 import type { ImprovementProposal } from "./proposal.js";
 
@@ -149,6 +150,7 @@ export interface AeonOptions {
   events?: EventBus;
   net?: ResearchNet;
   model?: ResearchModel;
+  reranker?: Reranker;
   snapshot?: AeonSnapshot;
 }
 
@@ -190,7 +192,7 @@ export class Aeon {
 
   constructor(private readonly opts: AeonOptions) {
     this.queue = new MissionQueue(opts.snapshot?.missions);
-    this.vault = new KnowledgeVault(opts.embedder, opts.snapshot?.vault);
+    this.vault = new KnowledgeVault(opts.embedder, opts.snapshot?.vault, opts.reranker);
     for (const r of opts.snapshot?.reports ?? []) this.reports.set(r.id, r);
     for (const p of opts.snapshot?.proposals ?? []) this.proposals.set(p.id, p);
     this.interests = opts.snapshot?.interests ?? [];

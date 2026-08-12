@@ -2,6 +2,7 @@ import { createId, now } from "@sable/shared";
 import type { EmbeddingProvider } from "../embeddings/EmbeddingProvider.js";
 import { SemanticIndex } from "../embeddings/SemanticIndex.js";
 import type { StoredVector } from "../embeddings/VectorStore.js";
+import type { Reranker } from "../embeddings/Reranker.js";
 
 /**
  * The Knowledge Vault — Aeon's store of world-knowledge WITH provenance. This is
@@ -120,6 +121,11 @@ const FADE_FACTOR = 0.85; // how much confidence a stale, weak claim loses per p
 const PRUNE_FLOOR = 0.12; // below this, a faded ISOLATED claim is noise worth removing
 const MAX_FORGET_PER_PASS = 20; // never delete a lot at once — gentle, bounded
 
+/** Reranking (two-stage retrieval) knobs. */
+const RERANK_CANDIDATES = 30; // how wide the bi-encoder casts before the reranker prunes
+const RERANK_TIMEOUT_MS = 8_000; // a slow reranker falls back to embedding order, never blocks
+const RERANK_BLEND = 0.6; // weight on the reranker vs the (normalized) embedding score
+
 /** A claim returned from a query, with its resolved sources and graph neighbors. */
 export interface VaultHit {
   claim: Claim;
@@ -153,12 +159,20 @@ export class KnowledgeVault {
   private readonly relationships = new Map<string, Relationship>();
   private readonly index: SemanticIndex<{ claimId: string }>;
 
-  constructor(embedder: EmbeddingProvider, snapshot?: VaultSnapshot) {
+  private reranker?: Reranker;
+
+  constructor(embedder: EmbeddingProvider, snapshot?: VaultSnapshot, reranker?: Reranker) {
     this.index = snapshot?.index ? SemanticIndex.restore(embedder, snapshot.index) : new SemanticIndex(embedder);
+    this.reranker = reranker;
     for (const s of snapshot?.sources ?? []) this.sources.set(s.id, s);
     for (const c of snapshot?.claims ?? []) this.claims.set(c.id, c);
     for (const c of snapshot?.contradictions ?? []) this.contradictions.set(c.id, c);
     for (const r of snapshot?.relationships ?? []) this.relationships.set(r.id, r);
+  }
+
+  /** Attach (or replace) the precision-stage reranker used by query(). */
+  setReranker(reranker: Reranker | undefined): void {
+    this.reranker = reranker;
   }
 
   /** Register a source, scoring its authority from its type. */
@@ -317,13 +331,16 @@ export class KnowledgeVault {
 
   /** Semantic query over claims, returning each with its resolved sources. */
   async query(question: string, topK = 5, minScore = -Infinity): Promise<VaultHit[]> {
+    // Two-stage retrieval: when a reranker is present, cast a WIDER net with the bi-encoder
+    // (recall), then let the reranker pick the sharpest few (precision).
+    const candidateK = this.reranker ? Math.max(topK, RERANK_CANDIDATES) : topK;
     let hits;
     try {
-      hits = await this.index.search(question, topK, minScore);
+      hits = await this.index.search(question, candidateK, minScore);
     } catch {
       return []; // embedder unavailable → no semantic results (never throws to callers)
     }
-    const out: VaultHit[] = [];
+    let out: VaultHit[] = [];
     for (const h of hits) {
       const claim = this.claims.get(h.payload.claimId);
       if (!claim) continue;
@@ -336,7 +353,33 @@ export class KnowledgeVault {
           .map((r) => ({ statement: r.claim.statement, kind: r.kind })),
       });
     }
-    return out;
+    if (this.reranker && out.length > 1) out = await this.applyRerank(question, out);
+    return out.slice(0, topK);
+  }
+
+  /**
+   * Precision stage: re-score candidates with the reranker and blend that with the
+   * (normalized) embedding score, so the passages that actually answer the question rise.
+   * Bounded and fail-safe — on error or timeout it returns the embedding order untouched,
+   * so retrieval never gets worse or slower than the bi-encoder alone.
+   */
+  private async applyRerank(question: string, hits: VaultHit[]): Promise<VaultHit[]> {
+    try {
+      const scores = await Promise.race([
+        this.reranker!.rerank(question, hits.map((h) => h.claim.statement)),
+        new Promise<never>((_, reject) => setTimeout(() => reject(new Error("rerank timeout")), RERANK_TIMEOUT_MS)),
+      ]);
+      if (!Array.isArray(scores) || scores.length !== hits.length) return hits;
+      const embs = hits.map((h) => h.score);
+      const lo = Math.min(...embs);
+      const hi = Math.max(...embs);
+      const norm = (s: number) => (hi > lo ? (s - lo) / (hi - lo) : 1);
+      return hits
+        .map((h, i) => ({ ...h, score: RERANK_BLEND * scores[i]! + (1 - RERANK_BLEND) * norm(h.score) }))
+        .sort((a, b) => b.score - a.score);
+    } catch {
+      return hits; // fall back to embedding order — never worse than stage one
+    }
   }
 
   getSource(id: string): Source | undefined {

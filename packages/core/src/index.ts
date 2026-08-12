@@ -100,6 +100,8 @@ export { CreateTriggerTool } from "./tasks/triggerTool.js";
 // The embedding engine — semantic search behind memory recall and RAG.
 export { cosineSimilarity } from "./embeddings/EmbeddingProvider.js";
 export type { EmbeddingProvider } from "./embeddings/EmbeddingProvider.js";
+export { LexicalReranker } from "./embeddings/Reranker.js";
+export type { Reranker } from "./embeddings/Reranker.js";
 export { VectorStore } from "./embeddings/VectorStore.js";
 export type { StoredVector, VectorHit } from "./embeddings/VectorStore.js";
 export { SemanticIndex } from "./embeddings/SemanticIndex.js";
