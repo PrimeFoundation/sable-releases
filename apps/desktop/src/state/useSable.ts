@@ -72,10 +72,7 @@ function toastFor(type: string, payload: Record<string, unknown>): { message: st
       if (!msg) return null;
       return { message: msg, tone: (s("tone") as Toast["tone"]) ?? "info" };
     }
-    case "RESEARCH_FINDING": {
-      const q = s("question");
-      return { message: `Aeon researched: ${q ?? "a question"}`, tone: "info" };
-    }
+    // Aeon's research is NOT toasted — all of it stays in the Research tab, never on-screen.
     default:
       return null;
   }
@@ -1074,28 +1071,25 @@ export function useSable() {
       if (!trimmed || sending) return;
       // Intercept local commands (audio/eyes/reactivity) before a model turn.
       if (await handleLocalCommand(trimmed)) return;
-      // Foveal vision: an explicit visual question triggers a one-off local look
-      // (never continuous). Respects the eyes mode; a poor frame asks for a clearer view.
+      // Foveal vision: an explicit visual question grabs ONE camera frame and lets the
+      // model (Ollama, GPU-accelerated) describe it — far more accurate than the tiny
+      // in-renderer model, and it runs in a separate process so it never freezes the UI.
       const vq = detectVisualQuestion(trimmed);
-      if (vq.visual && eyesRef.current) {
-        pushTerminal("info", "PERCEIVE", `visual question (${vq.kind}) — looking`);
-        const res = await eyesRef.current.look(vq.kind);
-        let reply: string;
-        if (res.declined) reply = "My eyes are off right now — say “eyes on,” then ask me again.";
-        else if (res.ask) reply = res.ask;
-        else if (res.text) {
-          const s = res.text.replace(/\s+/g, " ").trim();
-          reply = vq.kind === "text" ? `It reads: ${s}` : /^(a |an |the |it )/i.test(s) ? s : `Looks like ${s}`;
-        } else reply = "I couldn't quite make that out — want to try again?";
-        if (id) {
-          setMessages((m) => [
-            ...m,
-            { id: `local_${Date.now()}`, conversationId: id, role: "assistant", content: reply, createdAt: Date.now() },
-          ]);
+      if (vq.visual) {
+        if (eyesState.mode === "off") {
+          const reply = "My eyes are off right now — turn them on (top bar) and ask me again.";
+          if (id) setMessages((m) => [...m, { id: `local_${Date.now()}`, conversationId: id, role: "assistant", content: reply, createdAt: Date.now() }]);
+          if (voiceRef.current && spoken) speak(reply, { ...voiceProfilesRef.current.sable });
+          return;
         }
-        if (voiceRef.current) speak(reply, { ...voiceProfilesRef.current.sable });
-        pushTerminal("success", "PERCEIVE", `saw: ${reply.slice(0, 80)}`);
-        return;
+        pushTerminal("info", "PERCEIVE", `visual question (${vq.kind}) — capturing a frame for the model`);
+        const ok = await captureCamera(); // attaches the frame as a pending image
+        if (!ok) {
+          const reply = "I couldn't get a clear frame from the camera — try again?";
+          if (id) setMessages((m) => [...m, { id: `local_${Date.now()}`, conversationId: id, role: "assistant", content: reply, createdAt: Date.now() }]);
+          return;
+        }
+        // Fall through: the normal turn now runs with the camera image attached.
       }
       if (!id) return;
       setSending(true);
@@ -1154,7 +1148,7 @@ export function useSable() {
         });
       }
     },
-    [sending, refreshConversations, refreshStatus, handleLocalCommand],
+    [sending, refreshConversations, refreshStatus, handleLocalCommand, captureCamera, eyesState.mode],
   );
 
   const setProvider = useCallback(

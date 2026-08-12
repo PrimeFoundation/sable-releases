@@ -41,6 +41,8 @@ export interface ModelProvider {
    * hard-coded elsewhere.
    */
   preferredModel?(tier: "light" | "strong"): string | undefined;
+  /** An installed vision-capable model id, if the provider has one (for image turns). */
+  visionModel?(): string | undefined;
 }
 
 /** Thrown when a provider is selected but not yet usable (e.g. missing key). */

@@ -40,10 +40,13 @@ interface ControllerHooks {
 const YAMNET_WINDOW_S = 0.975; // MediaPipe AudioClassifier expects ~0.975s windows
 const MIN_CLASSIFY_INTERVAL_MS = 650; // throttle sound-event inference
 
+const VISION_ASIDE_COOLDOWN_MS = 12_000; // don't repeat a gesture aside within this window
+
 export class PerceptionController {
   private engine: PerceptionEngine;
   private sounds: SoundEventProvider = new MediapipeSoundEvents();
   private hooks: ControllerHooks;
+  private lastVisionAsideAt = 0;
   private buf: Float32Array[] = [];
   private bufLen = 0;
   private lastClassifyAt = 0;
@@ -138,9 +141,16 @@ export class PerceptionController {
     const d = this.engine.observeVision({ kind, confidence, ts: this.nowFn() });
     // Log EVERY cue so camera tracking is visible/verifiable in the Terminal.
     this.hooks.onDebug?.(`saw ${kind} ${(confidence * 100) | 0}% → ${d.directive}`);
-    if (d.directive === "clarify" && d.aside) this.hooks.onAside(d.aside.suggestion);
+    // A spoken gesture aside ("Want to correct me?") must not repeat rapidly.
+    const now = this.nowFn();
+    const speakAside = (text: string) => {
+      if (now - this.lastVisionAsideAt < VISION_ASIDE_COOLDOWN_MS) return;
+      this.lastVisionAsideAt = now;
+      this.hooks.onAside(text);
+    };
+    if (d.directive === "clarify" && d.aside) speakAside(d.aside.suggestion);
     else if (d.directive === "pause_at_boundary") this.hooks.onOfferFloor?.();
-    else if (d.directive === "insert_aside" && d.aside) this.hooks.onAside(d.aside.suggestion);
+    else if (d.directive === "insert_aside" && d.aside) speakAside(d.aside.suggestion);
   }
 
   private flatten(need: number): Float32Array {

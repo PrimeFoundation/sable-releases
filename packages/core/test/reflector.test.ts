@@ -103,7 +103,9 @@ describe("ContextManager memory injection", () => {
     const conv = await memory.create();
     const req = await ctx.build(conv.id);
     expect(req.system).toContain("Ada Lovelace");
-    expect(req.system).toMatch(/created by/i);
+    // The prompt states the creator, and now also draws the line that Sable is NOT them.
+    expect(req.system).toMatch(/creator|created you/i);
+    expect(req.system).toMatch(/you are not ada lovelace/i);
   });
 });
 

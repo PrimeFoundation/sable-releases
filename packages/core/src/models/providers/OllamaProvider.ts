@@ -70,6 +70,12 @@ export class OllamaProvider implements ModelProvider {
     return tier === "light" ? list[0] : list[list.length - 1];
   }
 
+  /** An installed vision-capable model, if any — used to answer image turns accurately. */
+  visionModel(): string | undefined {
+    const isVision = (m: string) => /vl\b|-vl|vision|llava|moondream|minicpm-?v|bakllava|llama3\.2-vision|gemma3/i.test(m);
+    return this.availableModels.find(isVision) ?? this.info.models.find(isVision);
+  }
+
   /** Resolve a per-turn model override safely: honor req.model only if it's actually
    *  installed (per the last health probe), else fall back to the configured model. */
   private resolveModel(reqModel?: string): string {

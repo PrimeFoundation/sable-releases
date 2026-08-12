@@ -37,3 +37,14 @@ Durable record of everything Marcus reported. Status: ✅ fixed · 🔧 in progr
 - Presence-gated delivery of completed tasks + assistant etiquette.
 - Bundle assets over size-optimizing (personal AI, optimize later).
 - Always paste content/checklists in chat (owner can't open doc links).
+
+## Follow-ups (post-0.3.3) — camera works (CPU delegate fixed it), but:
+27. ✅ Camera tracking works now (MediaPipe CPU delegate).
+28. ⏳ Visual DESCRIPTION quality is bad — Florence-2-base hallucinated: called a man a woman, grey shirt→blue, black hair→brown, invented a white blanket. RESEARCH better local VLM (Moondream2 / Florence-2-large / Qwen2-VL-2B / SmolVLM2) + more fluid tracking. SHOW THE WORK.
+29. ⏳ STILL LAGGY — froze ~a minute clicking tabs. Prime suspect: Florence VLM inference blocks the renderer thread; also MediaPipe CPU loop + SableCore-in-renderer contention. Move heavy inference to a Web Worker.
+30. ⏳ "achoo achoo" → she said "you are experiencing some discomfort" (distress), not sneeze→"Bless you". Fix sound-event mapping + verbal "achoo".
+31. ⏳ She repeated "want to correct me" several times — gesture asides (head_shake/clarify) have NO cooldown. Add cooldown/dedup for vision asides.
+32. ⏳ Needless permission approvals — save_note popped a "PERMISSION REQUEST / Execute tool save_note". Benign tools shouldn't prompt every time; relax gating / remember approvals.
+33. ⏳ Aeon posts research at the bottom of the screen (toast). Keep ALL Aeon/research inside the Research tab — suppress research toasts entirely.
+34. ⏳ Dedicated Aeon section in Sable (beyond the Research tab).
+35. ⏳ Accelerate Sentinel's partners (self-testing) to catch these regressions.

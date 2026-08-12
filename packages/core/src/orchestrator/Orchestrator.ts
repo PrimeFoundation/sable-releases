@@ -165,6 +165,13 @@ export class Orchestrator {
       // provider offers one and it's installed (else it safely falls back).
       const routedModel = provider.preferredModel?.(plan.tier);
       if (routedModel) request.model = routedModel;
+      // A turn carrying an image (camera / screenshot) needs a vision-capable model —
+      // route it to one if the provider has it installed, so descriptions are accurate.
+      const hasImage = request.messages.some((m) => m.images?.length);
+      if (hasImage) {
+        const vm = provider.visionModel?.();
+        if (vm) request.model = vm;
+      }
       // Behavioral contract for this turn: initiative (deliver, don't punt), and for genuinely
       // complex/decision/diagnostic turns, compact directives to model the problem, weigh
       // options against the owner's goals, and challenge the leading conclusion. Only the
