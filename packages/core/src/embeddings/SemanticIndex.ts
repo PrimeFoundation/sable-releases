@@ -67,6 +67,36 @@ export class SemanticIndex<T = unknown> {
     return this.store.search(item.vector, topK + 1, minScore).filter((h) => h.id !== id).slice(0, topK);
   }
 
+  /**
+   * Re-embed EVERY stored item in place with the current embedder, keeping ids and payloads.
+   * This is the fix for an index restored from a snapshot a DIFFERENT embedder produced: the old
+   * vectors are meaningless under the new model, but the payloads (and any text they carry) are
+   * intact, so we rebuild the vectors instead of dropping the items. Text to embed comes from
+   * each payload via `textOf`, so nothing external is needed. Batched so it's a few embed calls,
+   * not thousands; each batch is isolated so one flaky embed can't abort the rest. Returns how
+   * many items were successfully re-embedded.
+   */
+  async reembedAll(textOf: (payload: T) => string, batchSize = 100): Promise<number> {
+    const items = this.store.all();
+    let done = 0;
+    for (let i = 0; i < items.length; i += batchSize) {
+      const chunk = items.slice(i, i + batchSize);
+      try {
+        const vectors = await this.embedder.embed(chunk.map((it) => textOf(it.payload)));
+        chunk.forEach((it, j) => {
+          const v = vectors[j];
+          if (v) {
+            this.store.add(it.id, v, it.payload);
+            done++;
+          }
+        });
+      } catch {
+        /* skip this batch; keep going so a transient embed failure doesn't abort the re-embed */
+      }
+    }
+    return done;
+  }
+
   /** Snapshot for persistence — pairs with `SemanticIndex.restore`. */
   snapshot(): StoredVector<T>[] {
     return this.store.toJSON();

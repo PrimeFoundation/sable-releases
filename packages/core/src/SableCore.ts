@@ -467,8 +467,22 @@ export class SableCore {
       // Knowledge base (RAG): restore indexed docs + expose the search tool.
       if (this.embedder) {
         const snapshot = (await this.memory.recall("kb:snapshot")) as StoredVector<ChunkRef>[] | undefined;
-        this.knowledge = new KnowledgeBase(this.embedder, snapshot, this.reranker);
+        const kbEmbedderId = (await this.memory.recall("kb:embedderId")) as string | undefined;
+        this.knowledge = new KnowledgeBase(this.embedder, snapshot, this.reranker, kbEmbedderId);
         this.tools.register(new SearchKnowledgeTool(this.knowledge));
+        // Embedder changed since the snapshot was written? Its vectors are meaningless under the
+        // new model. Re-embed every chunk from its stored text in the BACKGROUND (never blocks
+        // launch), then persist the refreshed snapshot + embedder id. Chunks are preserved, not
+        // dropped — a chunk's text lives only in the index payload, so discarding would lose it.
+        if (this.knowledge.needsReembed()) {
+          void this.knowledge
+            .reembedStaleChunks()
+            .then(async (n) => {
+              if (n > 0) await this.persistKnowledge();
+              this.logger.info("knowledge.reembedded", { chunks: n });
+            })
+            .catch((e) => this.logger.warn("knowledge.reembed_failed", { error: String(e) }));
+        }
       }
     } catch (e) {
       this.logger.warn("sable.kb_restore_failed", { error: String(e) });
@@ -854,11 +868,21 @@ export class SableCore {
   knowledgeAvailable(): boolean {
     return this.knowledge !== undefined;
   }
+  /**
+   * Persist the KB index AND the id of the embedder that produced it. The companion
+   * `kb:embedderId` is what lets a later launch detect an embedder swap and re-embed the chunks
+   * (rather than searching against vectors from a different model) — see KnowledgeBase's ctor.
+   */
+  private async persistKnowledge(): Promise<void> {
+    if (!this.knowledge || !this.embedder) return;
+    await this.memory.remember("kb:snapshot", this.knowledge.snapshot());
+    await this.memory.remember("kb:embedderId", this.embedder.id);
+  }
   /** Ingest a document into the knowledge base; persisted. Returns chunk count. */
   async ingestDocument(docId: string, text: string, meta?: { source?: string }): Promise<number> {
     if (!this.knowledge) throw new Error("Knowledge base is unavailable (no embedder configured).");
     const chunks = await this.knowledge.ingest(docId, text, meta);
-    await this.memory.remember("kb:snapshot", this.knowledge.snapshot());
+    await this.persistKnowledge();
     this.logger.info("knowledge.ingested", { docId, chunks });
     this.refreshState();
     return chunks;
@@ -867,7 +891,7 @@ export class SableCore {
   async removeDocument(docId: string): Promise<number> {
     if (!this.knowledge) return 0;
     const removed = this.knowledge.removeDoc(docId);
-    await this.memory.remember("kb:snapshot", this.knowledge.snapshot());
+    await this.persistKnowledge();
     this.refreshState();
     return removed;
   }

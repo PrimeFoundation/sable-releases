@@ -20,6 +20,22 @@ function bagEmbedder(): EmbeddingProvider {
   };
 }
 
+// Same bag-of-words scheme, DIFFERENT id and a rotated component order — so a text embeds into a
+// vector space misaligned with bagEmbedder's. Vectors from one are meaningless to the other, which
+// is precisely the failure a swapped embedding model creates.
+function bagEmbedderRot(): EmbeddingProvider {
+  return {
+    id: "bag-rot",
+    async embed(texts) {
+      return texts.map((t) => {
+        const w = new Set(t.toLowerCase().split(/\W+/).filter(Boolean));
+        const vec = vocab.map((v) => (w.has(v) ? 1 : 0));
+        return vec.map((_, i) => vec[(i + 3) % vocab.length]!); // rotate → distinct space
+      });
+    },
+  };
+}
+
 describe("chunkText", () => {
   it("packs short paragraphs together and returns one chunk", () => {
     const chunks = chunkText("Para one.\n\nPara two.", { maxChars: 800 });
@@ -79,6 +95,55 @@ describe("KnowledgeBase", () => {
     const restored = new KnowledgeBase(bagEmbedder(), snap);
     const hits = await restored.search("engine torque", 1);
     expect(hits[0]!.docId).toBe("x");
+  });
+
+  it("does not flag re-embed when the embedder id matches", async () => {
+    const kb = new KnowledgeBase(bagEmbedder());
+    await kb.ingest("x", "engine piston torque", { source: "s" });
+    // Same embedder id ("bag") that produced the snapshot → vectors are valid, nothing to redo.
+    const restored = new KnowledgeBase(bagEmbedder(), kb.snapshot(), undefined, "bag");
+    expect(restored.needsReembed()).toBe(false);
+    expect(await restored.reembedStaleChunks()).toBe(0);
+    const hits = await restored.search("engine torque", 1);
+    expect(hits[0]!.docId).toBe("x");
+  });
+
+  it("re-embeds the chunks (never drops them) when the embedder changed", async () => {
+    // Ingest under "bag", then restore under a DIFFERENT embedder whose vector space is misaligned
+    // with bag's (rotated components) — exactly what swapping the embedding model does.
+    const kb = new KnowledgeBase(bagEmbedder());
+    await kb.ingest("pets", "A kitten is a young cat. Feline companions are lovely.", { source: "pets.md" });
+    await kb.ingest("cars", "The engine converts fuel to torque through the piston.", { source: "cars.md" });
+    const snap = kb.snapshot();
+    const chunkCount = kb.size();
+
+    const restored = new KnowledgeBase(bagEmbedderRot(), snap, undefined, "bag");
+    expect(restored.needsReembed()).toBe(true);
+    // Documents are preserved through the swap, not discarded — the chunk text lives in the payload.
+    expect(restored.size()).toBe(chunkCount);
+    expect(restored.docIds().sort()).toEqual(["cars", "pets"]);
+    // Against the STALE (bag-space) vectors, an engine query is misaligned and mis-ranks.
+    expect((await restored.search("engine torque", 1))[0]!.docId).toBe("pets");
+
+    // Re-embed from the stored chunk text with the new embedder — every chunk refreshed.
+    expect(await restored.reembedStaleChunks()).toBe(chunkCount);
+    expect(restored.needsReembed()).toBe(false);
+    // Retrieval now works under the new embedder, and no document was lost.
+    expect((await restored.search("engine torque", 1))[0]!.docId).toBe("cars");
+    expect((await restored.search("cat feline", 1))[0]!.docId).toBe("pets");
+    expect(await restored.reembedStaleChunks()).toBe(0); // idempotent — already fresh
+  });
+
+  it("detects an embedder change by vector dimension when no id was recorded", async () => {
+    const kb = new KnowledgeBase(bagEmbedder());
+    await kb.ingest("x", "engine piston torque", { source: "s" });
+    const snap = kb.snapshot(); // 7-dim vectors
+    // A pre-embedderId snapshot (no expected id) restored under a 3-dim embedder → stale by size.
+    const threeDim: EmbeddingProvider = { id: "three", dimensions: 3, async embed(t) { return t.map(() => [1, 0, 0]); } };
+    const restored = new KnowledgeBase(threeDim, snap);
+    expect(restored.needsReembed()).toBe(true);
+    expect(await restored.reembedStaleChunks()).toBe(kb.size());
+    expect(restored.needsReembed()).toBe(false);
   });
 });
 
