@@ -25,6 +25,12 @@ export const DEFAULT_POLICY: PermissionPolicy = {
   [Permission.MODIFY]: "prompt",
   [Permission.EXECUTE]: "prompt",
   [Permission.EXTERNAL_ACTION]: "prompt",
+  // Core memory. Sable's own long-term memory, mirroring the research Vault (D3):
+  // a local, non-destructive note write is auto-granted so save_note and the
+  // passive reflection loop are never blocked on a per-note prompt. It is
+  // DECLARED rather than silent, so every write emits PERMISSION_REQUESTED/DECIDED
+  // and a planted-memory attempt is at least auditable.
+  [Permission.MEMORY_WRITE]: "granted",
   // Self-engineering. Sable is meant to be MOSTLY AUTONOMOUS, so reading its own
   // source and running whitelisted, non-destructive self-checks (typecheck /
   // tests / build) is auto-granted — those have no side effects and were the

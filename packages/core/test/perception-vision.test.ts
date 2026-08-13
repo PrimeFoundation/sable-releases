@@ -55,6 +55,28 @@ describe("Vision cues never override; gestures gated by settings", () => {
     expect(d.aside?.context).toMatch(/shook/);
   });
 
+  it("[#31] does not repeat the correction aside within the cooldown", () => {
+    const first = eng.observeVision({ kind: "head_shake", confidence: 0.85, ts: T0 });
+    expect(first.directive).toBe("clarify");
+    expect(first.aside?.suggestion.toLowerCase()).toContain("correct");
+    // A second shake moments later must NOT re-fire the spoken aside — notice, say nothing.
+    const soon = eng.observeVision({ kind: "head_shake", confidence: 0.85, ts: T0 + 3_000 });
+    expect(soon.directive).toBe("continue");
+    expect(soon.aside).toBeUndefined();
+    expect(eng.state()).toBe("sable_speaking");
+  });
+
+  it("[#31] offers the correction again once the cooldown elapses", () => {
+    eng.observeVision({ kind: "head_shake", confidence: 0.85, ts: T0 });
+    const later = eng.observeVision({
+      kind: "head_shake",
+      confidence: 0.85,
+      ts: T0 + DEFAULT_PERCEPTION_CONFIG.reactionCooldownMs + 1,
+    });
+    expect(later.directive).toBe("clarify");
+    expect(later.aside?.suggestion.toLowerCase()).toContain("correct");
+  });
+
   it("a nod is positive feedback: keep talking, maybe be concise", () => {
     const d = eng.observeVision(v("head_nod"));
     expect(d.directive).toBe("continue");

@@ -92,12 +92,28 @@ describe("cognitiveDirective — assembles only the pieces that apply", () => {
     expect(d).toContain("[CHALLENGE]");
   });
 
-  it("a simple turn gets no directive at all", () => {
-    expect(cognitiveDirective(classifyTurn("hi there"))).toBeUndefined();
+  it("[#25] even a simple turn carries the VOICE directive (but no cognitive-depth pushes)", () => {
+    const d = cognitiveDirective(classifyTurn("hi there"));
+    expect(d).toContain("[VOICE]");
+    expect(d).not.toContain("[INITIATIVE]");
+    expect(d).not.toContain("[REASON]");
+    expect(d).not.toContain("[DECIDE]");
+    expect(d).not.toContain("[CHALLENGE]");
+  });
+
+  it("[#25] the VOICE directive is present on every turn — trivial, initiative, and complex", () => {
+    for (const q of ["ok", "Demonstrate your intelligence!", "Diagnose the root cause and recommend a fix."]) {
+      expect(cognitiveDirective(classifyTurn(q))).toContain("[VOICE]");
+    }
+  });
+
+  it("[#25] the VOICE directive names the banned corporate reflexes", () => {
+    const d = cognitiveDirective(classifyTurn("hello"));
+    expect(d.toLowerCase()).toContain("how can i assist you");
   });
 
   it("a consequential action gets no initiative push", () => {
-    const d = cognitiveDirective(classifyTurn("Delete the old files.")) ?? "";
+    const d = cognitiveDirective(classifyTurn("Delete the old files."));
     expect(d).not.toContain("[INITIATIVE]");
   });
 });

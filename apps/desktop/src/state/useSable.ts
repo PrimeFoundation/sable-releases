@@ -1013,13 +1013,13 @@ export function useSable() {
   }, []);
 
   // Local spoken/typed commands handled by Sable directly (no model turn): audio
-  // routing, eyes control, and reactivity. Returns a confirmation to speak, or null
-  // if the text isn't one of these commands.
+  // routing, eyes control, and reactivity. Returns a confirmation string, or null
+  // if the text isn't one of these commands. The caller decides whether to SPEAK it
+  // (spoken input) or SHOW it as text (typed input) — see #26.
   const handleLocalCommand = useCallback(async (text: string): Promise<string | null> => {
     const t = text.toLowerCase().replace(/[.!?]+$/g, "").trim();
     const said = (msg: string) => {
       pushTerminal("success", "VOICE", `command: ${msg}`);
-      speak(msg, { ...voiceProfilesRef.current.sable });
       return msg;
     };
     // --- Audio output routing ---
@@ -1070,7 +1070,18 @@ export function useSable() {
       const trimmed = text.trim();
       if (!trimmed || sending) return;
       // Intercept local commands (audio/eyes/reactivity) before a model turn.
-      if (await handleLocalCommand(trimmed)) return;
+      const localReply = await handleLocalCommand(trimmed);
+      if (localReply !== null) {
+        // #26: speak the confirmation only when you SPOKE the command (and voice is
+        // on); a typed command gets a visible text bubble instead of a redundant
+        // read-aloud — matching how the model-reply path below treats typed input.
+        if (voiceRef.current && spoken) {
+          speak(localReply, { ...voiceProfilesRef.current.sable });
+        } else if (id) {
+          setMessages((m) => [...m, { id: `local_${Date.now()}`, conversationId: id, role: "assistant", content: localReply, createdAt: Date.now() }]);
+        }
+        return;
+      }
       // Foveal vision: an explicit visual question grabs ONE camera frame and lets the
       // model (Ollama, GPU-accelerated) describe it — far more accurate than the tiny
       // in-renderer model, and it runs in a separate process so it never freezes the UI.

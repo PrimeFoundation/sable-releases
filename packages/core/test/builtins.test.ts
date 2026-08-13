@@ -1,4 +1,5 @@
 import { describe, it, expect } from "vitest";
+import { Permission } from "@sable/shared";
 import { CurrentTimeTool, CalculatorTool, SaveNoteTool } from "../src/tools/builtins.js";
 
 describe("CurrentTimeTool", () => {
@@ -24,6 +25,11 @@ describe("CalculatorTool", () => {
 });
 
 describe("SaveNoteTool", () => {
+  it("declares MEMORY_WRITE so the write is audited, not invisible", () => {
+    const tool = new SaveNoteTool(async () => true);
+    expect(tool.permissions).toEqual([Permission.MEMORY_WRITE]);
+  });
+
   it("delegates to the save callback with a category", async () => {
     const saved: { text: string; category: string }[] = [];
     const tool = new SaveNoteTool(async (text, category) => {

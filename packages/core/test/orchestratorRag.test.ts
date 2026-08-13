@@ -76,14 +76,17 @@ describe("Orchestrator ambient RAG", () => {
       { text: "unrelated", source: "b", docId: "b", score: 0.1 },
     ]);
     await orch.runTurn("c1", "q");
-    expect(getSystem()).toBe("BASE");
+    // No RAG grounding injected (the cognitive VOICE directive is orthogonal).
+    expect(getSystem()).toContain("BASE");
+    expect(getSystem()).not.toContain("Knowledge (from");
     expect(knowledgeEvents).toHaveLength(0);
   });
 
   it("proceeds normally when no retriever is configured", async () => {
     const { orch, getSystem, knowledgeEvents } = harness(undefined);
     await orch.runTurn("c1", "q");
-    expect(getSystem()).toBe("BASE");
+    expect(getSystem()).toContain("BASE");
+    expect(getSystem()).not.toContain("Knowledge (from");
     expect(knowledgeEvents).toHaveLength(0);
   });
 
@@ -93,6 +96,7 @@ describe("Orchestrator ambient RAG", () => {
     });
     const reply = await orch.runTurn("c1", "q");
     expect(reply.content).toBe("ok"); // turn still completed
-    expect(getSystem()).toBe("BASE");
+    expect(getSystem()).toContain("BASE");
+    expect(getSystem()).not.toContain("Knowledge (from");
   });
 });

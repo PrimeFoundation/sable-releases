@@ -2,6 +2,7 @@ import {
   BACKCHANNELS,
   STOP_WORDS,
   type AttentionLevel,
+  type NonverbalKind,
   type PerceptionConfig,
   type PerceptionEvent,
 } from "./types.js";
@@ -33,6 +34,33 @@ export function isBackchannel(text: string | undefined): boolean {
   const t = text.trim().toLowerCase().replace(/[.!?,]+$/g, "");
   if (t.split(/\s+/).length > 3) return false;
   return BACKCHANNELS.includes(t);
+}
+
+// Onomatopoeia that ASR transcribes for a nonverbal sound. A sneeze reaches the
+// transcript path as a *word* ("achoo") rather than through the YAMNet sound
+// classifier, so without this it would be sent to the model as a user turn and
+// answered literally (e.g. read as distress). Matched on a punctuation-stripped,
+// separator-collapsed form so "ah-choo", "at choo", "Achoo!!" all land the same.
+const VERBAL_NONVERBAL: Array<[RegExp, NonverbalKind]> = [
+  // achoo / atchoo / ahchoo / achew / atishoo, optionally repeated ("achoo achoo").
+  [/^(a[ht]{0,3}(choo+|chew+)|atishoo+)+$/, "sneeze"],
+];
+
+/**
+ * When a nonverbal sound arrives as text (ASR heard "achoo"), map it to the
+ * matching {@link NonverbalKind} so it's handled as that event — a light "Bless
+ * you", not a turn for the model. Returns null for ordinary speech. Only short,
+ * bare utterances qualify, so it never swallows a real sentence.
+ */
+export function verbalNonverbal(text: string | undefined): NonverbalKind | null {
+  if (!text) return null;
+  const t = text.trim().toLowerCase().replace(/[.!?,]+$/g, "");
+  if (!t || t.split(/\s+/).length > 3) return null;
+  const compact = t.replace(/[\s_-]/g, "");
+  for (const [re, kind] of VERBAL_NONVERBAL) {
+    if (re.test(compact)) return kind;
+  }
+  return null;
 }
 
 const REACTIVITY_BIAS: Record<PerceptionConfig["reactivity"], number> = {

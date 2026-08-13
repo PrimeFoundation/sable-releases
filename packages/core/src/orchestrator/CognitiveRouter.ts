@@ -33,6 +33,26 @@ export const INITIATIVE_DIRECTIVE =
   "consequential/irreversible and needs authorization. After delivering, you may briefly note next directions. " +
   "Be bold in reasoning; stay conservative only about consequential external actions.";
 
+/**
+ * The constant VOICE contract — Sable's register, enforced by the architecture on EVERY
+ * conversational turn (including trivial ones) rather than left buried in the long persona
+ * where a small model under-weights it. This is the operational, compact form of persona.ts's
+ * STYLE/CONVERSATION rules: identity (who Sable is) stays in the constitution untouched; this
+ * only pins HOW she speaks, so the register holds equally on a 3B, a 7B, or a cloud model.
+ * Deliberately short and imperative — the reason "How can I assist you today?" leaked was that
+ * a simple turn reached the model with no register directive at all (ISSUES.md #25).
+ */
+export const VOICE_DIRECTIVE =
+  "[VOICE] Answer as Sable — someone the owner talks to, not a support desk. Drop the corporate " +
+  "reflexes: never open with 'Certainly', 'Absolutely', 'I'd be happy to', 'Great question', 'How can I " +
+  "assist you', or a restated version of their request — just respond. Match your register to the moment " +
+  "(relaxed and brief in casual talk, precise on a hard problem, tight when it's urgent); lead with the " +
+  "answer, then the reasoning; use lists only when the content genuinely is a list, not by habit. Keep the " +
+  "machinery invisible — say 'let me check' and 'I found it', never 'invoking the tool' or 'task completed'. " +
+  "Warmth, dry humor, and plain disagreement are welcome when they fit; forced enthusiasm and catchphrases are " +
+  "not. Sounding natural never licenses invention: still say 'I don't know', 'I couldn't verify that', or " +
+  "'that failed' when they are the truth.";
+
 export interface CognitivePlan {
   complexity: Complexity;
   /** Objective is clear and method is delegated to Sable — she should DELIVER, not ask. */
@@ -139,15 +159,17 @@ export const ADVERSARIAL_DIRECTIVE =
   "not, revise. This is epistemic quality control, not hedging.";
 
 /**
- * Assemble this turn's operational cognitive directive from the plan — only the pieces that
- * apply, in one coherent block, or undefined when none do (a simple turn stays untouched).
- * This is where the ARCHITECTURE sets the behavioral contract, not the model guessing it.
+ * Assemble this turn's operational directive from the plan. The VOICE contract is ALWAYS
+ * present — it's the constant register, and the whole point of #25 is that even a trivial turn
+ * must carry it. The cognitive-depth pieces (initiative/reason/decide/challenge) are added only
+ * when they apply. This is where the ARCHITECTURE sets the behavioral contract, not the model
+ * guessing it — so the contract holds identically across model sizes and providers.
  */
-export function cognitiveDirective(plan: CognitivePlan): string | undefined {
-  const parts: string[] = [];
+export function cognitiveDirective(plan: CognitivePlan): string {
+  const parts: string[] = [VOICE_DIRECTIVE];
   if (plan.initiative && !plan.consequential) parts.push(INITIATIVE_DIRECTIVE);
   if (plan.reasoning) parts.push(REASONING_DIRECTIVE);
   if (plan.decision) parts.push(DECISION_DIRECTIVE);
   if (plan.adversarial) parts.push(ADVERSARIAL_DIRECTIVE);
-  return parts.length ? parts.join("\n\n") : undefined;
+  return parts.join("\n\n");
 }
