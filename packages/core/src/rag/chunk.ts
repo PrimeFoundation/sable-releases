@@ -50,7 +50,7 @@ export function chunkText(text: string, opts: ChunkOptions = {}): Chunk[] {
       pieces.push(...hardSplit(p, maxChars));
       continue;
     }
-    if (buf.length + p.length + 2 > maxChars) { pieces.push(buf.trim()); buf = p; }
+    if (buf.length + p.length + 2 > maxChars) { if (buf) pieces.push(buf.trim()); buf = p; }
     else buf = buf ? `${buf}\n\n${p}` : p;
   }
   if (buf.trim()) pieces.push(buf.trim());
