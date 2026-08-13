@@ -47,6 +47,11 @@ Thumbs.db
 # Sable runtime data (local persistence)
 .sable/
 sable-data/
-models/
+# ML model binaries live only at the repo root (<repo>/models/hf/... for Florence-2,
+# <repo>/models/<engine>/ for Supertonic/Kokoro voice), staged by build/stage-models.mjs
+# and resolved by electron/voice/models.ts. Anchor to root so this does NOT swallow the
+# source tree packages/core/src/models/ (ModelProvider, providers/*) — an unanchored
+# `models/` silently ignored any new provider file added there.
+/models/
 vendor/
 apps/desktop/public/hf/

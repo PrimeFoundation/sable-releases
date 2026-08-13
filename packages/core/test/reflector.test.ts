@@ -1,7 +1,7 @@
 import { describe, it, expect } from "vitest";
 import { MemorySystem } from "../src/memory/MemorySystem.js";
 import { MemoryStorageAdapter } from "../src/infrastructure/storage/StorageAdapter.js";
-import { MemoryReflector, parseEntries } from "../src/memory/MemoryReflector.js";
+import { MemoryReflector, parseEntries, classifyVisibility } from "../src/memory/MemoryReflector.js";
 import { EventBus } from "../src/events/EventBus.js";
 import { Logger } from "../src/logging/Logger.js";
 import { ContextManager } from "../src/context/ContextManager.js";
@@ -45,6 +45,53 @@ describe("parseEntries", () => {
       { category: "other", text: "x", visibility: "private" },
     ]);
     expect(parseEntries("no json")).toEqual([]);
+  });
+});
+
+describe("classifyVisibility", () => {
+  // Suffixed forms of unambiguous sensitive stems must be caught. Before the
+  // per-stem fix these fell through to "private" because the pattern only
+  // matched whole words (e.g. "diagnos" would not match "diagnosis").
+  it.each([
+    "my diagnosis was confirmed",
+    "the diagnostic came back positive",
+    "I was diagnosed last year",
+    "the doctor prescribed antibiotics",
+    "here is my prescription",
+    "I take daily medication",
+    "my medical records",
+    "renewing my passport soon",
+    "my driver's license number",
+  ])("classifies suffixed sensitive terms as sensitive: %s", (text) => {
+    expect(classifyVisibility(text)).toBe("sensitive");
+  });
+
+  // Whole-word sensitive terms still fire.
+  it.each([
+    "my home address is 5 Main St",
+    "my bank details",
+    "the secret code",
+    "enter your pin",
+    "my ssn",
+    "call me at 555-123-4567",
+  ])("classifies whole-word sensitive terms as sensitive: %s", (text) => {
+    expect(classifyVisibility(text)).toBe("sensitive");
+  });
+
+  // Benign superwords of AMBIGUOUS stems must NOT be flagged — no over-reach.
+  it.each([
+    "she works as a secretary",
+    "we walked along the embankment",
+    "he loves playing pinball",
+    "the bankruptcy... wait", // "bank" must stay whole-word; not "bankruptcy"
+  ])("keeps benign superwords private: %s", (text) => {
+    expect(classifyVisibility(text)).toBe("private");
+  });
+
+  it("respects an explicit model 'sensitive' tag but never auto-publics", () => {
+    expect(classifyVisibility("likes coffee")).toBe("private");
+    expect(classifyVisibility("likes coffee", "sensitive")).toBe("sensitive");
+    expect(classifyVisibility("first name is Alex", "public")).toBe("private");
   });
 });
 
