@@ -220,6 +220,19 @@ export type { SelfAgent, SelfEvent, SelfEventKind, SelfHistorySnapshot } from ".
 export { ContextManager } from "./context/ContextManager.js";
 export { buildSystemPrompt } from "./context/persona.js";
 export type { PersonaContext } from "./context/persona.js";
+export {
+  scorePersonaAdherence,
+  runPersonaEval,
+  PERSONA_PROBES,
+  CORPORATE_REFLEXES,
+} from "./eval/personaAdherence.js";
+export type {
+  AdherenceResult,
+  AdherenceViolation,
+  PersonaProbe,
+  ProbeResult,
+  PersonaEvalReport,
+} from "./eval/personaAdherence.js";
 export { TaskManager } from "./tasks/TaskManager.js";
 export type { Task, TaskStatus, TaskStep } from "./tasks/TaskManager.js";
 export { Orchestrator } from "./orchestrator/Orchestrator.js";
