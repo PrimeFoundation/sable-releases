@@ -25,9 +25,50 @@ const EXTRACT_SYSTEM =
 const MAX_PER_TURN = 8;
 const MAX_FACT_LEN = 240;
 
+// Stems that are UNAMBIGUOUSLY sensitive: any word starting with them is still
+// sensitive, so we match with a trailing `\w*` to catch inflected/derived forms
+// (diagnosis/diagnostic/diagnosed, prescription/prescribed, medication/medical,
+// passports, driver's licence). No benign English word begins with these.
+const SENSITIVE_STEMS = [
+  "diagnos", // diagnosis, diagnostic, diagnosed
+  "prescri", // prescription, prescribe, prescribed
+  "medic", // medical, medication, medicine
+  "passport",
+  "passphrase",
+  "password",
+  "driver.?s? licen", // driver's license, drivers licence
+];
+
+// Whole-word terms: these have benign superwords, so matching a longer word that
+// merely STARTS with them would misfire (secret→secretary, bank→embankment,
+// pin→pinball, postal→...). Anchor both sides with `\b` to require a full word.
+const SENSITIVE_WORDS = [
+  "address",
+  "street",
+  "apt",
+  "apartment",
+  "zip ?code",
+  "postal",
+  "ssn",
+  "social security",
+  "credit card",
+  "debit card",
+  "bank",
+  "account (?:number|no)",
+  "routing number",
+  "pin",
+  "api key",
+  "secret",
+  "phone number",
+];
+
 /** Patterns that force `sensitive` regardless of what the model tagged. */
-const SENSITIVE_PATTERN =
-  /\b(address|street|apt|apartment|zip ?code|postal|ssn|social security|passport|driver.?s? licen|credit card|debit card|bank|account (number|no)|routing number|password|passphrase|pin\b|api key|secret|medical|diagnos|prescription|phone number|\d{3}[-.\s]?\d{3}[-.\s]?\d{4})\b/i;
+const SENSITIVE_PATTERN = new RegExp(
+  `(?:\\b(?:${SENSITIVE_STEMS.join("|")})\\w*)` + // suffix-matched sensitive stems
+    `|(?:\\b(?:${SENSITIVE_WORDS.join("|")})\\b)` + // whole-word sensitive terms
+    `|(?:\\d{3}[-.\\s]?\\d{3}[-.\\s]?\\d{4})`, // phone-number-shaped digit runs
+  "i",
+);
 
 export function classifyVisibility(text: string, modelChoice?: string): Visibility {
   // Nothing is ever made public automatically. The owner's ONLY shareable fact
