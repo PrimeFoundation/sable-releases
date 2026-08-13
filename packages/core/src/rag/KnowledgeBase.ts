@@ -26,16 +26,63 @@ export interface Passage {
 
 const chunkId = (docId: string, i: number): string => `${docId}#${i}`;
 
+/**
+ * True when a restored snapshot's vectors came from a DIFFERENT embedder than the live one —
+ * detected by the recorded model id (if we persisted which embedder produced it) or, failing
+ * that, by a vector-dimension mismatch. Either way the stored vectors are meaningless under the
+ * current model, so every chunk must be re-embedded. An empty/absent snapshot is never stale.
+ */
+function embedderChanged(embedder: EmbeddingProvider, snapshot: StoredVector<ChunkRef>[] | undefined, producedBy: string | undefined): boolean {
+  if (!snapshot || snapshot.length === 0) return false;
+  if (producedBy !== undefined && producedBy !== embedder.id) return true;
+  const dim = snapshot[0]?.vector.length;
+  return embedder.dimensions !== undefined && dim !== undefined && dim !== embedder.dimensions;
+}
+
 export class KnowledgeBase {
   private readonly index: SemanticIndex<ChunkRef>;
   private readonly docs = new Set<string>();
 
   private reranker?: Reranker;
+  /**
+   * True when the restored snapshot's vectors were produced by a DIFFERENT embedder than the
+   * live one (by model id or vector dimension) — so its vectors are meaningless and every chunk
+   * must be re-embedded before search returns anything sensible. Set at construction; cleared
+   * once `reembedStaleChunks()` rebuilds the vectors. See `needsReembed()`.
+   */
+  private stale = false;
 
-  constructor(embedder: EmbeddingProvider, snapshot?: StoredVector<ChunkRef>[], reranker?: Reranker) {
+  /**
+   * @param expectedEmbedderId  the id of the embedder that PRODUCED `snapshot` (persisted
+   *   alongside it). When it differs from the live embedder's id — or the stored vectors'
+   *   dimension differs — the snapshot's vectors are stale and the chunks are re-embedded
+   *   (never dropped: unlike claims, a chunk's text lives ONLY in the index payload).
+   */
+  constructor(embedder: EmbeddingProvider, snapshot?: StoredVector<ChunkRef>[], reranker?: Reranker, expectedEmbedderId?: string) {
     this.index = snapshot ? SemanticIndex.restore(embedder, snapshot) : new SemanticIndex(embedder);
     this.reranker = reranker;
     for (const v of snapshot ?? []) this.docs.add(v.payload.docId);
+    this.stale = embedderChanged(embedder, snapshot, expectedEmbedderId);
+  }
+
+  /** True when the restored index was embedded by a DIFFERENT embedder than the current one, so
+   *  its vectors are stale and search would be meaningless until `reembedStaleChunks()` runs. */
+  needsReembed(): boolean {
+    return this.stale;
+  }
+
+  /**
+   * Re-embed every restored chunk from its stored payload text with the CURRENT embedder — the
+   * safe response to an embedder change. Discarding stale vectors (as the Vault does with claims)
+   * would LOSE the documents here, because a chunk's text lives only in the index payload; so we
+   * preserve every chunk and just refresh its vector. No-op (returns 0) unless the index was
+   * restored stale. Returns the number of chunks re-embedded.
+   */
+  async reembedStaleChunks(): Promise<number> {
+    if (!this.stale) return 0;
+    const n = await this.index.reembedAll((p) => p.text);
+    this.stale = false;
+    return n;
   }
 
   /** Attach (or replace) the precision-stage reranker used by search(). */
