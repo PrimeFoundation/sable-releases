@@ -68,15 +68,19 @@ const CATEGORIES = [
 ] as const;
 
 /**
- * Explicitly save something to long-term memory. Requires CREATE, which is
- * prompt-gated — so the owner approves before Sable writes a memory this way.
- * Distinct from the passive reflection loop.
+ * Explicitly save something to long-term memory. Declares MEMORY_WRITE, which is
+ * auto-granted (like the research Vault) — so the write is never blocked on a
+ * per-note prompt, keeping Sable autonomous, while still flowing through the
+ * PermissionManager so each save emits PERMISSION_REQUESTED/DECIDED audit events.
+ * This is the model-driven memory write; the passive reflection loop
+ * (MemoryReflector) writes on its own internal path and is not gated here.
  */
 export class SaveNoteTool implements Tool<{ text: string; category?: MemoryCategory }> {
   name = "save_note";
   description = "Save a durable note to long-term memory when the user asks you to remember something.";
-  // Local, non-destructive memory write — no approval prompt needed for a benign note.
-  permissions = [];
+  // Auto-granted local memory write: no blocking prompt, but declared so the
+  // write is audited rather than invisible.
+  permissions = [Permission.MEMORY_WRITE];
   schema = z.object({ text: z.string(), category: z.enum(CATEGORIES).optional() });
 
   constructor(private readonly save: (text: string, category: MemoryCategory) => Promise<boolean>) {}

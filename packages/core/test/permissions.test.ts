@@ -39,6 +39,19 @@ describe("PermissionManager", () => {
     expect(types).toContain("PERMISSION_DECIDED");
   });
 
+  it("auto-grants MEMORY_WRITE without a broker prompt, but still audits it", async () => {
+    const bus = new EventBus();
+    const types: string[] = [];
+    bus.onAny((e) => types.push(e.type));
+    // DenyByDefault broker would reject a prompt-level permission; MEMORY_WRITE
+    // must be granted anyway (autonomy) yet emit audit events (visibility).
+    const pm = new PermissionManager(bus, new DenyByDefaultBroker());
+    const granted = await pm.check({ permission: Permission.MEMORY_WRITE, requestedBy: "save_note", reason: "r" });
+    expect(granted).toBe(true);
+    expect(types).toContain("PERMISSION_REQUESTED");
+    expect(types).toContain("PERMISSION_DECIDED");
+  });
+
   it("ranks permissions by danger", () => {
     expect(PermissionManager.rank(Permission.READ)).toBeLessThan(
       PermissionManager.rank(Permission.EXTERNAL_ACTION),

@@ -10,6 +10,11 @@ export enum Permission {
   MODIFY = "MODIFY",
   EXECUTE = "EXECUTE",
   EXTERNAL_ACTION = "EXTERNAL_ACTION",
+  // --- Core memory (Sable writing its own long-term memory) ---
+  // Autonomous like the research Vault: a local, non-destructive note write is
+  // auto-granted so save_note and the passive reflection loop flow freely — but
+  // the capability is DECLARED, so every write is visible to the audit system.
+  MEMORY_WRITE = "MEMORY_WRITE", // write a durable note to long-term memory (local)
   // --- Self-engineering (Sable operating on its own software) ---
   // Ability is never authorization: these are the most dangerous capabilities
   // and are owner-gated. SELF_INSPECT is read-only; the rest can change Sable.
@@ -34,6 +39,7 @@ export const PERMISSION_ORDER: Permission[] = [
   Permission.SELF_INSPECT,
   Permission.RESEARCH_READ,
   Permission.RESEARCH_WRITE,
+  Permission.MEMORY_WRITE,
   Permission.CREATE,
   Permission.MODIFY,
   Permission.RESEARCH_WEB,

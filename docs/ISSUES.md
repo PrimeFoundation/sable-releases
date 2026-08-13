@@ -44,7 +44,7 @@ Durable record of everything Marcus reported. Status: ✅ fixed · 🔧 in progr
 29. ⏳ STILL LAGGY — froze ~a minute clicking tabs. Prime suspect: Florence VLM inference blocks the renderer thread; also MediaPipe CPU loop + SableCore-in-renderer contention. Move heavy inference to a Web Worker.
 30. ⏳ "achoo achoo" → she said "you are experiencing some discomfort" (distress), not sneeze→"Bless you". Fix sound-event mapping + verbal "achoo".
 31. ⏳ She repeated "want to correct me" several times — gesture asides (head_shake/clarify) have NO cooldown. Add cooldown/dedup for vision asides.
-32. ⏳ Needless permission approvals — save_note popped a "PERMISSION REQUEST / Execute tool save_note". Benign tools shouldn't prompt every time; relax gating / remember approvals.
+32. ✅ Needless permission approvals — save_note popped a "PERMISSION REQUEST / Execute tool save_note". Fixed: save_note now declares the new auto-granted MEMORY_WRITE capability (mirrors RESEARCH_WRITE) — never prompts, but still flows through the PermissionManager so each write emits PERMISSION_REQUESTED/DECIDED audit events instead of bypassing the system silently. Resolves the code/doc mismatch (tool previously declared `permissions=[]` under a stale "requires CREATE" docstring).
 33. ⏳ Aeon posts research at the bottom of the screen (toast). Keep ALL Aeon/research inside the Research tab — suppress research toasts entirely.
 34. ⏳ Dedicated Aeon section in Sable (beyond the Research tab).
 35. ⏳ Accelerate Sentinel's partners (self-testing) to catch these regressions.
