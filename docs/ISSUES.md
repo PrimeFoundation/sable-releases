@@ -30,7 +30,7 @@ Durable record of everything Marcus reported. Status: ✅ fixed · 🔧 in progr
 23. 🔧 Every conversation turn pops up as a Task — stop showing turns in the Tasks tab (ties to #12).
 24. ⏳ "I don't need a chat box for every conversation — Sable should just keep our conversations in her memory." Rethink the chats-as-sessions model toward continuous memory.
 25. ⏳ She feels "stale" — corporate replies like "How can I assist you today?" (the persona forbids this; small 3B model may be ignoring it — verify persona is applied / consider stronger model for chat).
-26. ⏳ When the owner TYPES a message, she speaks the reply aloud (redundant) — only speak replies to SPOKEN input.
+26. ✅ When the owner TYPES a message, she speaks the reply aloud (redundant) — only speak replies to SPOKEN input. Fixed: the model-reply path already gated on `spoken`, but local-command confirmations (eyes/audio/reactivity, e.g. "eyes off") were spoken unconditionally via handleLocalCommand's `said()`. Now the speak/show decision lives in `send`: spoken input → speak (voice on), typed input → a visible assistant text bubble instead of a read-aloud. UI-layer change (useSable.ts) — verified by typecheck + reasoning; no unit harness for that hook.
 
 ## Big directions (filed to memory, not immediate)
 - Self-operating & self-healing: hands (computer-use) + screen-sight + Sentinel test partners + self-detect/heal + owner-gated Forge.
