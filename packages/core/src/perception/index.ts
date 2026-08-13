@@ -1,5 +1,5 @@
 export * from "./types.js";
-export { scoreAttention, isStopWord, isBackchannel, type AttentionResult } from "./AttentionScorer.js";
+export { scoreAttention, isStopWord, isBackchannel, verbalNonverbal, type AttentionResult } from "./AttentionScorer.js";
 export { SocialPolicy, type AsideIntent } from "./SocialPolicy.js";
 export { TurnStateMachine, type TurnDirective, type TurnDecision } from "./TurnStateMachine.js";
 export { scoreVisionEvent, type VisionResult } from "./VisionScorer.js";

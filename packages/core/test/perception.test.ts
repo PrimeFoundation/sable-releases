@@ -2,6 +2,7 @@ import { describe, it, expect, beforeEach } from "vitest";
 import {
   PerceptionEngine,
   scoreAttention,
+  verbalNonverbal,
   DEFAULT_PERCEPTION_CONFIG,
   type AudioEvent,
   type PerceptionEvent,
@@ -24,6 +25,29 @@ function pe(a: AudioEvent): PerceptionEvent {
     socialRelevance: 0,
   };
 }
+
+describe("verbalNonverbal (#30 — ASR transcribes a sneeze as 'achoo')", () => {
+  it("recognizes sneeze onomatopoeia across spellings and separators", () => {
+    for (const s of ["achoo", "Achoo!", "atchoo", "ah-choo", "ahchoo", "achew", "atishoo", "ACHOO!!", "achoo achoo"]) {
+      expect(verbalNonverbal(s)).toBe("sneeze");
+    }
+  });
+
+  it("does not misfire on ordinary speech or empty input", () => {
+    for (const s of ["", "  ", "a", "chew", "choose a color", "what is the achoo protocol", "hello there"]) {
+      expect(verbalNonverbal(s)).toBeNull();
+    }
+  });
+
+  it("[#30] a transcribed sneeze routes to a 'Bless you' aside, not a model turn", () => {
+    const kind = verbalNonverbal("Achoo!");
+    expect(kind).toBe("sneeze");
+    const eng = new PerceptionEngine();
+    eng.sableStartedSpeaking();
+    const d = eng.observe(audio({ class: "human_nonverbal", nonverbal: kind!, confidence: 0.9, ts: T0 }));
+    expect(d.aside?.suggestion.toLowerCase()).toContain("bless you");
+  });
+});
 
 describe("AttentionScorer", () => {
   const cfg = DEFAULT_PERCEPTION_CONFIG;

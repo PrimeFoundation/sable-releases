@@ -2,6 +2,7 @@ import {
   PerceptionEngine,
   isStopWord,
   isBackchannel,
+  verbalNonverbal,
   type AudioClass,
   type PerceptionConfig,
   type PerceptionDecision,
@@ -82,6 +83,24 @@ export class PerceptionController {
   onTranscript(text: string): TranscriptDecision {
     const t = text.trim();
     if (!t) return { yield: false, send: false };
+
+    // ASR sometimes transcribes a nonverbal sound as a word ("achoo"). Route it
+    // as the nonverbal event so Sable answers with a light "Bless you" instead of
+    // sending it to the model as a turn (which read a sneeze as distress — #30).
+    const asVerbalNonverbal = verbalNonverbal(t);
+    if (asVerbalNonverbal) {
+      const d = this.engine.observe({
+        class: "human_nonverbal",
+        nonverbal: asVerbalNonverbal,
+        confidence: 0.9,
+        text: t,
+        fromPlayback: false,
+        ts: this.nowFn(),
+      });
+      this.debug(d, `heard verbal ${asVerbalNonverbal} "${t}"`);
+      return { yield: false, send: false, aside: d.aside?.suggestion };
+    }
+
     const cls: AudioClass = isStopWord(t) ? "urgent_command" : isBackchannel(t) ? "backchannel" : "directed_speech";
     const d = this.engine.observe(
       {
