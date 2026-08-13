@@ -14,7 +14,7 @@ Durable record of everything Marcus reported. Status: ✅ fixed · 🔧 in progr
 9. ⏳ UI overhaul needs a LOT more work — research proper web + app UI/UX design and redo, not off-the-cuff.
 10. ⏳ Redesign the Research tab (it's a mess).
 11. ⏳ Smooth the border/divider lines — make it feel more seamless.
-12. 🔧 Tasks tab is redundant → show ONLY scheduled tasks (not every conversation turn).
+12. ✅ Tasks tab is redundant → show ONLY scheduled tasks (not every conversation turn). Verified by data-flow trace: TasksView renders only its `scheduled` prop, sourced from `sable.listScheduled()` → `scheduler.list()` (SableCore.ts:782) — conversation turns live in the separate messages/conversation store and are never passed in. Static guarantee, no runtime needed. (If turns still surface anywhere, it's a different activity/notifications surface — see #33.)
 13. ⏳ Connected-apps tab (Gmail, Discord, Twitch, any app) — lives in the profile MENU, not the sidebar. Future.
 14. ⏳ Pulsing status dots cut into the "Connected" line — fix spacing.
 15. ⏳ Sable Core rail needs to look clean/professional (design-tutorial quality, not ad-hoc).
@@ -27,7 +27,7 @@ Durable record of everything Marcus reported. Status: ✅ fixed · 🔧 in progr
 ## Follow-ups (post-0.3.2)
 21. 🔎 "Can you see me?" → "I couldn't quite make that out" — foveal vision returns empty. Investigate (Florence local-load / webgpu / frame quality).
 22. ⏳ UI is laggy — clicking Notifications took a second to register. Reduce renderer churn (task/activity re-renders, perception loop contention).
-23. 🔧 Every conversation turn pops up as a Task — stop showing turns in the Tasks tab (ties to #12).
+23. ✅ Every conversation turn pops up as a Task — stop showing turns in the Tasks tab (ties to #12). Resolved with #12: the Tasks tab is fed only by `listScheduled()`; turns are never injected. TasksView's own header comment states it ("Ordinary back-and-forth conversation is NOT a task and never shows here").
 24. ⏳ "I don't need a chat box for every conversation — Sable should just keep our conversations in her memory." Rethink the chats-as-sessions model toward continuous memory.
 25. ⏳ She feels "stale" — corporate replies like "How can I assist you today?" (the persona forbids this; small 3B model may be ignoring it — verify persona is applied / consider stronger model for chat).
 26. ✅ When the owner TYPES a message, she speaks the reply aloud (redundant) — only speak replies to SPOKEN input. Fixed: the model-reply path already gated on `spoken`, but local-command confirmations (eyes/audio/reactivity, e.g. "eyes off") were spoken unconditionally via handleLocalCommand's `said()`. Now the speak/show decision lives in `send`: spoken input → speak (voice on), typed input → a visible assistant text bubble instead of a read-aloud. UI-layer change (useSable.ts) — verified by typecheck + reasoning; no unit harness for that hook.
