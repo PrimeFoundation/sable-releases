@@ -43,6 +43,8 @@ export class PerceptionEngine {
   private cfg: PerceptionConfig;
   private fsm = new TurnStateMachine();
   private policy = new SocialPolicy();
+  /** Last time each kind of *spoken* vision aside fired — its own cooldown. */
+  private lastVisionAsideAt = new Map<string, number>();
 
   constructor(cfg?: Partial<PerceptionConfig>) {
     this.cfg = { ...DEFAULT_PERCEPTION_CONFIG, ...cfg };
@@ -113,6 +115,24 @@ export class PerceptionEngine {
   observeVision(v: VisionEvent): PerceptionDecision {
     const result = scoreVisionEvent(v, this.cfg, this.fsm.current);
     const decision = this.fsm.decide(result.level);
+    let directive = decision.directive;
+    let aside = result.aside;
+
+    // Vision asides are *spoken* ("Want to correct me?"), and a sustained head
+    // shake re-scores every frame — without a cooldown Sable would repeat the
+    // same aside several times in a row (issue #31). Like the audio path, an
+    // aside that's still on cooldown is downgraded to a silent "continue":
+    // notice, say nothing. Keyed by aside kind so distinct asides don't share one.
+    if (aside && (directive === "clarify" || directive === "insert_aside")) {
+      const last = this.lastVisionAsideAt.get(aside.kind) ?? -Infinity;
+      if (v.ts - last < this.cfg.reactionCooldownMs) {
+        aside = undefined;
+        directive = "continue";
+      } else {
+        this.lastVisionAsideAt.set(aside.kind, v.ts);
+      }
+    }
+
     const event: PerceptionEvent = {
       eventType: v.kind,
       ts: v.ts,
@@ -124,9 +144,9 @@ export class PerceptionEngine {
     };
     return {
       state: decision.state,
-      directive: decision.directive,
+      directive,
       attention: { score: result.level === "ignore" ? 0 : 0.5, level: result.level, reason: result.reason },
-      aside: result.aside,
+      aside,
       event,
       hint: result.hint,
     };
@@ -134,5 +154,6 @@ export class PerceptionEngine {
 
   reset(): void {
     this.policy.reset();
+    this.lastVisionAsideAt.clear();
   }
 }
