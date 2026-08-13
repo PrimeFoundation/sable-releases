@@ -291,7 +291,21 @@ const isWin = process.platform === "win32";
 
 export async function runCheck(check: string) {
   const script = CHECK_SCRIPTS[check];
-  if (!script) throw new Error(`Unknown check: ${check}`);
+  // runCheck's contract (ForgeProvider.runCheck → Promise<CheckResult>) is that it
+  // never throws — a thrown error crosses the IPC boundary awkwardly. Runtime checks
+  // (provider/storage/vault/memory) have no source npm script; core routes those
+  // in-process via runHealthCheck and never dispatches them here, but if one ever
+  // reaches this path, report a well-formed failing CheckResult instead of throwing.
+  if (!script) {
+    return {
+      check,
+      ok: false,
+      exitCode: null,
+      output: `no source script for "${check}" (runtime checks run in-process)`,
+      timedOut: false,
+      durationMs: 0,
+    };
+  }
   const root = repoRoot();
   // In an INSTALLED build there is no source tree, so source checks (typecheck/
   // test/build) don't apply. Report a clean SKIP (ok, not a failure) so the
